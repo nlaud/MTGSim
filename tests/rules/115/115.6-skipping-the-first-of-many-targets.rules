@@ -1,0 +1,72 @@
+rule 115.6
+rule 608.2b
+rule 707.10c
+title Each target that may be none is left out by itself
+
+card "Test Wave" {0} Sorcery: For each opponent, destroy up to one target artifact that player controls.
+card "Test Raker" {0} Creature - Human 1/1: When ~ enters, for each opponent, destroy up to one target artifact that player controls.
+card "Test Split" {0} Sorcery: Destroy up to one target creature. Return up to one target artifact to its owner's hand.
+card "Test Lift" {0} Instant: Up to two target creatures gain flying until end of turn. You gain 3 life.
+card "Test Shroud" {0} Instant: Target creature gains hexproof until end of turn.
+card "Test Echo" {0} Instant: Copy target instant spell you control. You may choose new targets for the copy.
+card "Test Gear" {0} Artifact
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ogre" {0} Creature - Ogre 3/3
+
+test "a player leaves out the first opponent and takes a target of the second"
+    given seat 1 hand: Test Wave x1
+    and seat 2 battlefield: Test Gear x1
+    and seat 3 battlefield: Test Gear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wave targeting seat 3 "Test Gear"
+    and all pass
+    then seat 3 graveyard has Test Gear x1
+    and seat 2 battlefield has Test Gear x1
+
+test "a trigger leaves out the first opponent too"
+    given seat 1 hand: Test Raker x1
+    and seat 2 battlefield: Test Gear x1
+    and seat 3 battlefield: Test Gear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raker
+    and all pass
+    and seat 1 targets seat 3 "Test Gear"
+    and all pass
+    then seat 3 graveyard has Test Gear x1
+    and seat 2 battlefield has Test Gear x1
+
+test "a target after one that is left out keeps its own effect"
+    given seat 1 hand: Test Split x1
+    and seat 2 battlefield: Test Bear x1, Test Gear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Split targeting seat 2 "Test Gear"
+    and all pass
+    then seat 2 hand has Test Gear x1
+    and seat 2 battlefield has Test Bear x1
+
+test "a spell with fewer targets than it may have does nothing when they all become illegal"
+    given seat 1 hand: Test Lift x1
+    and seat 2 hand: Test Shroud x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lift targeting seat 2 "Test Bear"
+    and seat 1 passes priority
+    and seat 2 casts Test Shroud targeting seat 2 "Test Bear"
+    and all pass
+    then seat 2 "Test Bear" does not have the keyword flying
+    and seat 1 life is 20
+
+test "a copy gets a new target for each target of the spell and no more"
+    given seat 1 hand: Test Lift x1, Test Echo x1
+    and seat 1 battlefield: Test Bear x1, Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lift targeting seat 1 "Test Bear"
+    and seat 1 casts Test Echo targeting seat 1 "Test Lift"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 is asked to choose targets
+    when seat 1 targets seat 1 "Test Ogre"
+    and all pass
+    then seat 1 "Test Bear" has the keyword flying
+    and seat 1 "Test Ogre" has the keyword flying
+    and seat 1 life is 26

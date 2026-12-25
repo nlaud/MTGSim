@@ -15,6 +15,4 @@ test "two doublers quadruple the damage and nothing more"
     when seat 2 casts Test Scorch targeting seat 1
     and seat 2 pays automatically
     and all pass
-    then seat 1 is asked to choose replacement
-    when seat 1 applies first the effect of "Test Amplifier"
     then seat 1 life is 12

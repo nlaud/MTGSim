@@ -1,0 +1,55 @@
+rule 702.57a
+rule 702.57b
+title Forecast works from the hand, in the upkeep of its owner, once each turn
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Almanac" {5} Sorcery: You gain 5 life.\nForecast - {1}, Reveal this card from your hand: You gain 1 life.
+card "Test Herald" {0} Creature - Human 1/1: Forecast - {0}, Reveal this creature from your hand: You gain 1 life.
+card "Test Flock" {3} Creature - Bird 1/1: Forecast - Tap two untapped Goblins you control, Reveal this card from your hand: Target player loses 2 life.
+card "Test Goblin" {0} Creature - Goblin 1/1
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "it can be activated once in the upkeep, and the card stays in the hand"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Almanac x1
+    and seat 1 library: Test Bear x3
+    given turn 1 upkeep, seat 1
+    when seat 1 activates Test Almanac
+    and seat 1 pays automatically
+    then seat 1 has Test Almanac revealed on the table
+    and seat 1 is refused activating Test Almanac
+    when all pass
+    then seat 1 life is 21
+    and seat 1 hand has Test Almanac x1
+    and seat 1 has Test Almanac revealed on the table
+    and seat 1 is refused activating Test Almanac
+    when the game reaches turn 1 main1
+    then seat 1 has no revealed opening hand cards
+    and seat 1 is refused activating Test Almanac
+
+test "each copy in the hand can be activated once"
+    given seat 1 hand: Test Herald x2
+    given turn 1 upkeep, seat 1
+    when seat 1 activates Test Herald
+    and seat 1 activates Test Herald
+    and all pass
+    and all pass
+    then seat 1 life is 22
+    and seat 1 is refused activating Test Herald
+
+test "it does not work in the upkeep of another player or from the battlefield"
+    given seat 1 battlefield: Test Herald x1
+    and seat 2 hand: Test Herald x1
+    given turn 1 upkeep, seat 1
+    then seat 1 is refused activating Test Herald
+    when seat 1 passes priority
+    then seat 2 is refused activating Test Herald
+
+test "a forecast cost can tap creatures"
+    given seat 1 battlefield: Test Goblin x3
+    and seat 1 hand: Test Flock x1
+    given turn 1 upkeep, seat 1
+    when seat 1 activates Test Flock targeting seat 2
+    then seat 1 battlefield has Test Goblin tapped x2
+    when all pass
+    then seat 2 life is 18

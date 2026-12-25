@@ -1,0 +1,154 @@
+rule 702.177a
+rule 702.177b
+title An exhaust ability is activated only once
+
+card "Test Runner" {0} Creature - Goblin 1/1: Exhaust — {0}: Put a +1/+1 counter on this creature.\nExhaust — {0}: You gain 2 life.
+card "Test Lamp" {0} Artifact: Exhaust — {T}: Add {R}{R}{R}.
+card "Test Untap" {0} Instant: Untap target artifact.
+card "Test Fan" {0} Creature - Human 1/1: Whenever you activate an exhaust ability, you gain 1 life.
+card "Test Coach" {0} Creature - Human 1/1: Exhaust abilities of other permanents you control cost {1} less to activate.
+card "Test Hulk" {0} Creature - Ogre 1/1: Exhaust — {1}: Put three +1/+1 counters on this creature.
+card "Test Veteran" {0} Creature - Human 1/1: During your turn, you may activate exhaust abilities as though they haven't been activated.
+card "Test Rookie" {0} Creature - Human 1/1: As long as you haven't activated an exhaust ability this turn, you may activate exhaust abilities as though they haven't been activated.
+card "Test Serum" {0} Enchantment: Each exhaust ability of permanents you control can be activated an additional time.
+card "Test Blink" {0} Instant: Exile target creature, then return it to the battlefield under its owner's control.
+card "Test Cheer" {0} Enchantment: Each creature you control with an exhaust ability gets +0/+2.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Clone" {0} Sorcery: Create a token that's a copy of target creature an opponent controls.
+card "Test Bell" {0} Artifact: {0}: You gain 1 life. Activate only once.
+
+test "each exhaust ability works once for the whole game"
+    given seat 1 battlefield: Test Runner x1
+    and seat 1 life: 10
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Runner ability 0
+    and all pass
+    then Test Runner is 2/2
+    and seat 1 is refused activating Test Runner ability 0
+    when seat 1 activates Test Runner ability 1
+    and all pass
+    then seat 1 life is 12
+    when the game reaches turn 3 main1
+    then seat 1 is refused activating Test Runner ability 0
+    and seat 1 is refused activating Test Runner ability 1
+
+test "each creature of a pile has its own"
+    given seat 1 battlefield: Test Runner x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Runner ability 0
+    and all pass
+    then seat 1 has 2 piles of Test Runner
+    when seat 1 activates Test Runner ability 0
+    and all pass
+    then seat 1 has 1 piles of Test Runner
+    and Test Runner is 2/2
+
+test "a permanent that comes back is a new object"
+    given seat 1 battlefield: Test Runner x1
+    and seat 1 hand: Test Blink x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Runner ability 0
+    and all pass
+    and seat 1 casts Test Blink targeting seat 1 "Test Runner"
+    and all pass
+    then Test Runner is 1/1
+    when seat 1 activates Test Runner ability 0
+    and all pass
+    then Test Runner is 2/2
+
+test "a token copy has not used it"
+    given seat 1 hand: Test Clone x1
+    and seat 2 battlefield: Test Runner x1
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 activates Test Runner ability 0
+    and all pass
+    then seat 2 "Test Runner" is 2/2
+    when seat 1 casts Test Clone targeting seat 2 "Test Runner"
+    and all pass
+    and seat 1 activates Test Runner ability 0
+    and all pass
+    then seat 1 "Test Runner" is 2/2
+
+test "a mana ability with exhaust is used once and counts as an exhaust ability"
+    given seat 1 battlefield: Test Lamp x1, Test Fan x1
+    and seat 1 hand: Test Untap x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Lamp
+    then seat 1 has 3 red mana
+    when seat 1 casts Test Untap targeting seat 1 "Test Lamp"
+    and all pass
+    then seat 1 life is 11
+    and seat 1 is refused activating Test Lamp
+
+test "whenever you activate an exhaust ability"
+    given seat 1 battlefield: Test Runner x1, Test Fan x1
+    and seat 2 battlefield: Test Fan x1
+    and seat 1 life: 10
+    and seat 2 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Runner ability 0
+    and all pass
+    and all pass
+    then seat 1 life is 11
+    and seat 2 life is 10
+
+test "exhaust abilities can cost less"
+    given seat 1 battlefield: Test Hulk x1, Test Coach x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hulk
+    and all pass
+    then Test Hulk is 4/4
+
+test "as though they haven't been activated, once each turn"
+    given seat 1 battlefield: Test Runner x1, Test Rookie x1
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Runner ability 0
+    and all pass
+    then seat 1 is refused activating Test Runner ability 0
+    when the game reaches turn 3 main1
+    and seat 1 activates Test Runner ability 0
+    and all pass
+    then Test Runner is 3/3
+    and seat 1 is refused activating Test Runner ability 0
+
+test "as though they haven't been activated, only during your turn"
+    given seat 1 battlefield: Test Runner x1, Test Veteran x1
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Runner ability 0
+    and all pass
+    and seat 1 activates Test Runner ability 0
+    and all pass
+    then Test Runner is 3/3
+    when the game reaches turn 2 main1
+    then seat 1 is refused activating Test Runner ability 0
+
+test "an additional time"
+    given seat 1 battlefield: Test Runner x1, Test Serum x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Runner ability 0
+    and all pass
+    and seat 1 activates Test Runner ability 0
+    and all pass
+    then Test Runner is 3/3
+    and seat 1 is refused activating Test Runner ability 0
+
+test "a creature with an exhaust ability"
+    given seat 1 battlefield: Test Runner x1, Test Bear x1, Test Cheer x1
+    given turn 1 main1, seat 1
+    then Test Runner is 1/3
+    and Test Bear is 2/2
+
+test "activate only once without the keyword"
+    given seat 1 battlefield: Test Bell x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Bell
+    and all pass
+    then seat 1 is refused activating Test Bell

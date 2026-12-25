@@ -1,0 +1,35 @@
+rule 605.5a
+rule 605.1b
+title A trigger that adds mana is a mana ability only when mana makes it trigger
+
+card "Test Cobra" {0} Creature - Snake 2/1: Whenever a land you control enters, add one mana of any color.
+card "Test Forest" Land - Forest
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Market" {0} Enchantment: Whenever a creature dies, put a charge counter on ~.\nAt the beginning of your first main phase, add {B} for each charge counter on ~.
+card "Test Kill" {0} Instant: Destroy target creature.
+
+test "a trigger of a land that enters uses the stack, and each creature of a pile adds its own mana"
+    given seat 1 battlefield: Test Cobra x2
+    and seat 1 hand: Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Forest
+    then the stack has Test Cobra
+    when all pass
+    then seat 1 is asked to choose color
+    when seat 1 chooses the colors red:1
+    and all pass
+    and seat 1 chooses the colors blue:1
+    then seat 1 has 1 red mana
+    and seat 1 has 1 blue mana
+
+test "a trigger of the first main phase uses the stack"
+    given seat 1 battlefield: Test Market x2, Test Bear x1
+    and seat 1 hand: Test Kill x1
+    given turn 1 upkeep, seat 1
+    when seat 1 casts Test Kill targeting seat 1 "Test Bear"
+    and all pass
+    and all pass
+    and the game reaches turn 1 main1
+    then the stack has Test Market
+    when all pass
+    then seat 1 has 2 black mana

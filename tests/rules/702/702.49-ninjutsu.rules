@@ -1,0 +1,196 @@
+rule 702.49a
+rule 702.49b
+rule 702.49c
+rule 702.49d
+title Ninjutsu puts a creature from the hand onto the battlefield attacking in place of an unblocked attacker
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Goat" {1} Creature - Goat 1/1
+card "Test Guard" {1} Creature - Soldier 0/5
+card "Test Sneak" {4}{B} Creature - Ninja 3/3: Ninjutsu {1}
+card "Test Shade" {4}{B} Creature - Ninja 2/2: Ninjutsu {1}\nWhenever ~ attacks, you gain 5 life.\nWhen ~ enters, you gain 1 life.
+card "Test Veteran" {4}{B} Creature - Ninja 1/1: Ninjutsu abilities you activate cost {2} less to activate.\nWhenever you activate a ninjutsu ability, you gain 1 life.
+card "Test Scroll" {2} Artifact: Each creature card in your hand has ninjutsu {1}.
+card "Test Captain" {2}{B} Legendary Creature - Ninja 2/3: Commander ninjutsu {1}
+card "Test Sage" {3} Legendary Planeswalker - Sage loyalty 4: +1: You gain 1 life.
+card "Test Rift" {0} Instant: Return target creature to its owner's hand.
+card "Test Purge" {0} Instant: Destroy target planeswalker.
+card "Test Theft" {0} Instant: Target player discards a card.
+
+test "it trades places with an unblocked attacker and enters tapped and attacking"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x1
+    and seat 1 hand: Test Shade x1
+    and seat 1 life: 20
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Goat against seat 2
+    then seat 1 is refused activating Test Shade
+    when seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 activates Test Shade
+    and seat 1 pays automatically
+    then seat 1 hand has Test Goat x1
+    and seat 2 log says: Test Shade
+    and seat 1 battlefield has Test Shade x0
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then Test Shade is tapped
+    and the stack has Test Shade
+    when all pass
+    then seat 2 life is 18
+    and seat 1 life is 21
+
+test "only an unblocked attacker can be returned, and only once blockers are declared"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x2
+    and seat 2 battlefield: Test Guard x1
+    and seat 1 hand: Test Sneak x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Goat x1 against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Goat with Test Guard
+    then seat 1 is refused activating Test Sneak
+
+test "of a pile where one attacker is blocked the unblocked one goes back"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x3
+    and seat 2 battlefield: Test Guard x1
+    and seat 1 hand: Test Sneak x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Goat x3 against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Goat with Test Guard
+    and seat 1 activates Test Sneak
+    and seat 1 pays automatically
+    then seat 1 hand has Test Goat x1
+    when all pass
+    then seat 2 life is 16
+
+test "a second copy in hand returns another attacker, also after the first"
+    given seat 1 battlefield: Test Wastes x3, Test Goat x2
+    and seat 1 hand: Test Sneak x2
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Goat x2 against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 activates Test Sneak
+    and seat 1 pays automatically
+    and seat 1 activates Test Sneak
+    and seat 1 pays automatically
+    then seat 1 hand has Test Goat x2
+    when all pass
+    then seat 2 life is 14
+
+test "the player chooses which of two different attackers to return"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x1, Test Guard x1
+    and seat 1 hand: Test Sneak x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Goat against seat 2 and Test Guard against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 activates Test Sneak
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test Guard"
+    and seat 1 pays automatically
+    then seat 1 hand has Test Guard x1
+    when all pass
+    then seat 2 life is 16
+
+test "it attacks the planeswalker that the returned creature attacked"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x1
+    and seat 2 battlefield: Test Sage x1
+    and seat 1 hand: Test Sneak x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Goat against seat 2 "Test Sage"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 activates Test Sneak
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 20
+    and Test Sage has 1 loyalty counters
+
+test "with the attacked planeswalker gone it enters tapped and attacks nothing"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x1
+    and seat 2 battlefield: Test Sage x1
+    and seat 1 hand: Test Sneak x1, Test Purge x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Goat against seat 2 "Test Sage"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 activates Test Sneak
+    and seat 1 pays automatically
+    and seat 1 casts Test Purge targeting seat 2 "Test Sage"
+    and all pass
+    then Test Sneak is tapped
+    and seat 2 life is 20
+
+test "a card that left the hand does not enter"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x1
+    and seat 1 hand: Test Sneak x1, Test Theft x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Goat against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 activates Test Sneak
+    and seat 1 pays automatically
+    and seat 1 casts Test Theft targeting seat 1
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 discards Test Sneak
+    and all pass
+    then seat 1 graveyard has Test Sneak x1
+    and seat 2 life is 20
+
+test "a cost reduction and a watcher of ninjutsu abilities see the ability"
+    given seat 1 battlefield: Test Veteran x1, Test Goat x1
+    and seat 1 hand: Test Sneak x1
+    and seat 1 life: 20
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Goat against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 activates Test Sneak
+    and all pass
+    then seat 2 life is 17
+    and seat 1 life is 21
+
+test "cards in hand can be given ninjutsu"
+    given seat 1 battlefield: Test Wastes x1, Test Scroll x1, Test Goat x1
+    and seat 1 hand: Test Guard x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Goat against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 activates Test Guard
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Guard x1
+    and seat 2 life is 20
+
+test "commander ninjutsu works from the command zone"
+    given option format commander
+    and seat 1 commander: Test Captain
+    and seat 1 battlefield: Test Wastes x2, Test Goat x2
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Goat x2 against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 activates Test Captain
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 battlefield has Test Captain x1
+    when all pass
+    then seat 2 life is 37
+
+test "commander ninjutsu works from the hand too"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x1
+    and seat 1 hand: Test Captain x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Goat against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 activates Test Captain
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18

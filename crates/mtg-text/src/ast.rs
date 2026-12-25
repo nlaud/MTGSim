@@ -11,6 +11,7 @@ use mtg_ir::zone::ZoneKind;
 pub enum DeterminerAst {
     Target,
     UpToTarget(i64),
+    UpToOtherTarget(i64),
     NTarget(i64),
     Each,
     All,
@@ -33,6 +34,7 @@ pub enum AdjectiveAst {
     Token,
     Nontoken,
     Attacking,
+    Unblocked,
     Blocking,
     Enchanted,
     Equipped,
@@ -40,7 +42,14 @@ pub enum AdjectiveAst {
     Triggered,
     Modified,
     Historic,
+    Kicked,
     FaceDown,
+    Transformed,
+    RingBearer,
+    Suspected,
+    Renowned,
+    Harnessed,
+    Saddled,
     Worthy,
     Commander,
     CardType(CardType),
@@ -77,11 +86,16 @@ pub enum HeadNounAst {
     ThatPermanent,
     ThatSpell,
     ThoseCreatures,
+    PairedCreatures,
+    SelfOrEquipped,
+    AmassedArmy,
+    ActedOn(mtg_ir::KeywordAction),
     SelfToken,
     Commander,
     GranterToken,
     Subtype(String),
     CompoundOr(Vec<HeadNounAst>),
+    OfBothTypes(CardType, CardType),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,10 +111,11 @@ pub enum QualifierAst {
     YouOwn,
     AnOpponentControls,
     ThatPlayerControls,
+    EnchantedPlayerControls,
     YouDontControl,
     OfAnOpponentsChoice,
-    WithKeyword(KeywordId),
-    WithoutKeyword(KeywordId),
+    WithKeyword(Vec<KeywordId>),
+    WithoutKeyword(Vec<KeywordId>),
     PropertyCompare {
         prop: ObjProperty,
         cmp: Cmp,
@@ -109,10 +124,18 @@ pub enum QualifierAst {
     Action(ActionQualifier),
     AttachedToIt,
     DealtDamageThisTurn,
+    BandedWithSource,
+    ConvokedSource,
+    CrewedSource,
+    SaddledSource,
+    TougherThanPower,
     OfTheChosenColor,
     WithTheChosenName,
     OfTheChosenType,
+    InTheChosenSector,
     CreatedWithSource,
+    AssimilatedWithSource,
+    HauntedBySource,
     ActivatedThisTurn,
     HasAdventure,
     HasOmen,
@@ -172,6 +195,7 @@ pub enum SubjectAst {
     EachOpponent,
     ItsController,
     ThatPlayer,
+    EnchantedPlayer,
     DefendingPlayer,
     SelfToken,
     GranterToken,
@@ -184,6 +208,7 @@ pub enum CombatEntryAst {
         tapped: bool,
         defender: Option<SubjectAst>,
     },
+    Tapped,
     Blocking(NounPhraseAst),
 }
 
@@ -192,6 +217,10 @@ pub enum ValueAst {
     Fixed(i64),
     Variable(char),
     EventAmount,
+    TimesKicked(Option<Vec<CostAst>>),
+    ColorsSpentToCast,
+    Devoured(Box<NounPhraseAst>),
+    SpellsCastBefore,
     Property {
         of: Box<NounPhraseAst>,
         prop: ObjProperty,
@@ -203,13 +232,20 @@ pub enum ValueAst {
     SpellsCastThisTurn,
     GreatestPower(Box<NounPhraseAst>),
     ExcessDamage,
+    LifeLostThisWay,
     CardsDrawnThisTurn {
         opponents: bool,
     },
     CreaturesAttackedThisTurn,
+    CreaturesBlocking {
+        of: Box<NounPhraseAst>,
+        beyond: u32,
+    },
+    VotesFor(String),
     ChosenAmount,
     LinkedExiled(ObjProperty),
     PlayerStat(mtg_ir::PlayerStat),
+    StatOf(mtg_ir::PlayerStat, mtg_ir::PlayerRef),
     DieResult,
     StoredDieSum,
     CommanderProperty(ObjProperty),
@@ -257,6 +293,47 @@ pub enum VerbAst {
         target: NounPhraseAst,
         cant_be_regenerated: bool,
     },
+    Regenerate {
+        target: NounPhraseAst,
+    },
+    ScalePt {
+        target: NounPhraseAst,
+        factor: i32,
+        power: bool,
+        toughness: bool,
+        duration: DurationAst,
+    },
+    DoubleLife {
+        player: SubjectAst,
+    },
+    DoubleCounters {
+        target: NounPhraseAst,
+        counter: Option<mtg_ir::obj_ref::CounterKind>,
+    },
+    DoubleMana {
+        player: SubjectAst,
+    },
+    Fight {
+        first: NounPhraseAst,
+        second: NounPhraseAst,
+    },
+    ExchangeControl {
+        first: NounPhraseAst,
+        second: NounPhraseAst,
+    },
+    ExchangeLifeTotals {
+        first: SubjectAst,
+        second: SubjectAst,
+    },
+    ExchangeZones {
+        player: SubjectAst,
+        first: mtg_ir::zone::ZoneKind,
+        second: mtg_ir::zone::ZoneKind,
+    },
+    ExchangeLifeWithToughness {
+        player: SubjectAst,
+        target: NounPhraseAst,
+    },
     Exile {
         target: NounPhraseAst,
         until: Option<mtg_ir::effect::ExileUntil>,
@@ -279,6 +356,10 @@ pub enum VerbAst {
     Draw {
         player: SubjectAst,
         count: ValueAst,
+    },
+    PlayCardIfAble {
+        player: SubjectAst,
+        from: mtg_ir::effect::CardToPlay,
     },
     DrawRevealDiscardUnlessLand {
         player: SubjectAst,
@@ -411,6 +492,15 @@ pub enum VerbAst {
         name: String,
         until_end_of_turn: bool,
     },
+    NextSpellGains {
+        spells: NounPhraseAst,
+        gains: Vec<KeywordAbilityAst>,
+    },
+    CopySpellTimes {
+        target: NounPhraseAst,
+        count: ValueAst,
+        choose_new_targets: bool,
+    },
     NextSpellCostReduction {
         reduction: mtg_ir::mana::ManaCost,
     },
@@ -445,6 +535,8 @@ pub enum VerbAst {
         ability: Box<TriggeredAbilityAst>,
     },
     ChooseColor,
+    ChooseSector,
+    LimitBlocksToSectors,
     NoteAmount {
         value: ValueAst,
     },
@@ -466,6 +558,7 @@ pub enum VerbAst {
         duration: DurationAst,
     },
     CreateTokenCopy {
+        combat: Option<CombatEntryAst>,
         target: NounPhraseAst,
         count: ValueAst,
         exceptions: Vec<ContinuousModificationAst>,
@@ -530,6 +623,7 @@ pub enum VerbAst {
     },
     Manifest {
         kind: mtg_ir::effect::ManifestKind,
+        count: ValueAst,
     },
     TurnFaceDown {
         target: NounPhraseAst,
@@ -600,7 +694,7 @@ pub enum VerbAst {
     },
     UnlessPays {
         cost: Vec<CostAst>,
-        verb: Box<VerbAst>,
+        sentence: Box<SentenceAst>,
         if_paid: bool,
     },
     BecomesArtifactCreatureUntilEndOfTurn,
@@ -621,6 +715,19 @@ pub enum VerbAst {
         to: mtg_ir::zone::ZoneKind,
     },
     MayCastExiled,
+    PlayExiled,
+    GainSuspend,
+    BecomePlotted,
+    MayPlay {
+        window: mtg_ir::PlayWindow,
+    },
+    BecomeForetold {
+        ability: Option<KeywordAbilityAst>,
+    },
+    GrantToCards {
+        cards: NounPhraseAst,
+        abilities: Vec<AbilityAst>,
+    },
     PutInLibrary {
         target: NounPhraseAst,
         position: mtg_ir::effect::LibraryPosition,
@@ -637,6 +744,187 @@ pub enum VerbAst {
     },
     PutTopOntoBattlefield {
         player: SubjectAst,
+    },
+    Scry {
+        count: ValueAst,
+        player: SubjectAst,
+    },
+    Surveil {
+        count: ValueAst,
+        player: SubjectAst,
+    },
+    Fateseal {
+        count: ValueAst,
+        player: SubjectAst,
+    },
+    Shuffle {
+        player: SubjectAst,
+        optional: bool,
+    },
+    ShuffleIntoLibrary {
+        cards: Option<NounPhraseAst>,
+        player: SubjectAst,
+    },
+    RevealCards {
+        count: ValueAst,
+        player: SubjectAst,
+        zone: mtg_ir::RevealZone,
+    },
+    RevealUntil {
+        player: SubjectAst,
+        filter: mtg_ir::Filter,
+        count: ValueAst,
+        found_to: mtg_ir::LibraryCardDest,
+        rest_to: mtg_ir::LibraryRestDest,
+        put_all_revealed: bool,
+    },
+    SearchLibrary {
+        searcher: SubjectAst,
+        library_owner: SubjectAst,
+        filter: Option<mtg_ir::Filter>,
+        count: ValueAst,
+        up_to: bool,
+        reveal: bool,
+        dest: mtg_ir::LibraryCardDest,
+        tapped: bool,
+        shuffle: bool,
+        shuffle_before_put: bool,
+        also_graveyard: bool,
+        may: bool,
+        undefined_quality: bool,
+        outside_game: bool,
+    },
+    LookAtTop {
+        player: SubjectAst,
+        count: ValueAst,
+        pick_count: ValueAst,
+        up_to: bool,
+        filter: Option<mtg_ir::Filter>,
+        reveal: bool,
+        reveal_all: bool,
+        chosen_to: mtg_ir::LibraryCardDest,
+        rest_to: mtg_ir::LibraryRestDest,
+        tapped: bool,
+        plus_counters: u32,
+        hexproof_until_next_turn: bool,
+        shuffle: bool,
+    },
+    DrawAndReveal {
+        count: ValueAst,
+        player: SubjectAst,
+        may_cast_one_free: bool,
+    },
+    Clash {
+        with: SubjectAst,
+    },
+    Vote {
+        options: Vec<String>,
+    },
+    Explore {
+        target: NounPhraseAst,
+    },
+    Connive {
+        target: NounPhraseAst,
+        count: ValueAst,
+    },
+    Incubate {
+        count: ValueAst,
+        player: SubjectAst,
+    },
+    HealDamage {
+        target: NounPhraseAst,
+    },
+    Recruit {
+        player: SubjectAst,
+    },
+    RingTempts {
+        player: SubjectAst,
+    },
+    BecomeBlocked {
+        target: NounPhraseAst,
+    },
+    PhaseOut {
+        target: NounPhraseAst,
+        until: Option<mtg_ir::effect::ExileUntil>,
+    },
+    Suspect {
+        target: NounPhraseAst,
+    },
+    EndSuspected {
+        target: NounPhraseAst,
+    },
+    BecomeSaddled {
+        target: NounPhraseAst,
+    },
+    Harness {
+        target: NounPhraseAst,
+    },
+    VillainousChoice {
+        player: SubjectAst,
+        option_a: String,
+        option_b: String,
+        effects_a: Vec<VerbAst>,
+        effects_b: Vec<VerbAst>,
+    },
+    Endure {
+        target: NounPhraseAst,
+        count: ValueAst,
+    },
+    TimeTravel {
+        player: SubjectAst,
+    },
+    Discover {
+        player: SubjectAst,
+        value: ValueAst,
+    },
+    Blight {
+        player: SubjectAst,
+        count: ValueAst,
+    },
+    Airbend {
+        target: NounPhraseAst,
+    },
+    Earthbend {
+        count: ValueAst,
+    },
+    EmpowerJace {
+        player: SubjectAst,
+        count: ValueAst,
+    },
+    Assimilate {
+        target: NounPhraseAst,
+        graveyard: Option<GraveyardOwnerAst>,
+    },
+    Learn,
+    ClaimPrize,
+    Detain {
+        target: NounPhraseAst,
+    },
+    Monstrosity {
+        count: ValueAst,
+    },
+    Proliferate,
+    Populate,
+    Bolster {
+        count: ValueAst,
+    },
+    Support {
+        count: u32,
+    },
+    Adapt {
+        count: ValueAst,
+    },
+    Amass {
+        subtype: String,
+        count: ValueAst,
+    },
+    Goad {
+        target: NounPhraseAst,
+    },
+    EachPlayerLosesLifeUnless {
+        life: ValueAst,
+        discard: bool,
+        sacrifice_filter: Option<mtg_ir::Filter>,
     },
     MayCastResult {
         without_paying: bool,
@@ -667,6 +955,8 @@ pub enum ForEachAst {
     Trailing(NounPhraseAst),
     SpellsCastThisTurn,
     CreaturesAttackedThisTurn,
+    VotesFor(String),
+    Value(ValueAst),
     Leading(SubjectAst),
 }
 
@@ -677,32 +967,112 @@ pub struct SentenceAst {
     pub where_x: Option<ValueAst>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GraveyardOwnerAst {
+    Any,
+    You,
+    Opponent,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CostAst {
+    PromiseGift(mtg_ir::Gift),
     Tap,
     Untap,
+    ExertSelf,
     Mana(ManaCost),
+    GenericMana(ValueAst),
     SacrificeSelf,
     SacrificeGranter,
     ExileSelfFromGraveyard,
-    Sacrifice(NounPhraseAst),
+    DiscardSelf,
+    RevealSelfFromHand,
+    Mill(u32),
+    Sacrifice {
+        count: i64,
+        what: NounPhraseAst,
+    },
     PayLife(ValueAst),
     Loyalty(i64),
     Crew(u32),
+    Saddle(u32),
+    Waterbend(ManaCost),
+    CollectEvidence(u32),
+    Craft {
+        materials: Option<NounPhraseAst>,
+        min: u32,
+        max: Option<u32>,
+    },
+    Forage,
+    ExileOthersFromGraveyard(u32),
+    Blight(u32),
+    Optional {
+        cost: Box<CostAst>,
+        or_pay: Option<ManaCost>,
+    },
     Discard(ValueAst),
-    Kicker(ManaCost),
-    Flashback(ManaCost),
-    Morph(ManaCost),
-    Megamorph(ManaCost),
-    Disguise(ManaCost),
+    HandCard {
+        what: NounPhraseAst,
+        action: mtg_ir::cost::HandCardAction,
+    },
+    TapUntapped {
+        count: i64,
+        what: NounPhraseAst,
+    },
+    ReturnToHand {
+        count: i64,
+        what: NounPhraseAst,
+    },
+    Morph(Vec<CostAst>),
+    Megamorph(Vec<CostAst>),
+    Disguise(Vec<CostAst>),
     Mutate(ManaCost),
     Alternative(ManaCost),
     PayPlayerCounters(CounterKind, ValueAst),
+    RemoveCounters(CounterKind, ValueAst),
     ManaCostOf(Box<NounPhraseAst>),
     MayExileFromGraveyard {
         cards: Box<NounPhraseAst>,
         max: Option<u32>,
     },
+    Behold {
+        quality: Box<NounPhraseAst>,
+        or_pay: Option<ManaCost>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeywordAbilityAst {
+    pub kind: KeywordId,
+    pub quality: Option<KeywordQualityAst>,
+    pub value: Option<ValueAst>,
+    pub cost: Vec<CostAst>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KeywordQualityAst {
+    Objects(NounPhraseAst),
+    Known(mtg_ir::KeywordQuality),
+}
+
+impl KeywordAbilityAst {
+    pub fn plain(kind: KeywordId) -> Self {
+        Self {
+            kind,
+            quality: None,
+            value: None,
+            cost: Vec::new(),
+        }
+    }
+
+    pub fn with_quality(kind: KeywordId, quality: KeywordQualityAst) -> Self {
+        Self {
+            kind,
+            quality: Some(quality),
+            value: None,
+            cost: Vec::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -713,12 +1083,18 @@ pub enum AbilityAst {
         effects: Vec<SentenceAst>,
         is_mana_ability: bool,
         restrictions: Vec<mtg_ir::ability::ActivationRestriction>,
+        keyword: Option<KeywordId>,
+    },
+    ActivatedKeyword {
+        kind: KeywordId,
+        value: Option<ValueAst>,
+        cost: Vec<CostAst>,
     },
     Triggered(TriggeredAbilityAst),
     Static(StaticAbilityAst),
     Enchant(NounPhraseAst),
+    Keyword(KeywordAbilityAst),
     Multiple(Vec<AbilityAst>),
-    Ward(Vec<CostAst>),
     CastOnlyAtCombatTiming(mtg_ir::ability::CombatTiming),
     CastOnlyAfterUpkeep {
         opponents_turn: bool,
@@ -790,6 +1166,7 @@ pub enum ReplacementKindAst {
     AsEntersChoose {
         choice: AsEntersChoice,
     },
+    BecomesDay,
     AsEntersExileFromGraveyard {
         cards: NounPhraseAst,
     },
@@ -803,6 +1180,9 @@ pub enum ReplacementKindAst {
     AsTurnedFaceUpAttach {
         filter: Option<NounPhraseAst>,
         optional: bool,
+    },
+    AsTransformsGetEmblem {
+        abilities: Vec<AbilityAst>,
     },
     EntersAsCopy {
         filter: Option<NounPhraseAst>,
@@ -831,6 +1211,11 @@ pub enum ReplacementKindAst {
         filter: Option<NounPhraseAst>,
     },
     TokenCreation {
+        player: SubjectAst,
+        multiplier: u32,
+        card_type: Option<mtg_ir::card_type::CardType>,
+    },
+    Mill {
         player: SubjectAst,
         multiplier: u32,
     },
@@ -865,6 +1250,10 @@ pub enum ReplacementKindAst {
         player: SubjectAst,
         filter: NounPhraseAst,
         multiplier: u32,
+    },
+    SearchLibraryTop {
+        player: mtg_ir::trigger::PlayerFilter,
+        count: u32,
     },
 }
 
@@ -914,21 +1303,31 @@ pub enum ContinuousModificationAst {
     RemoveKeyword(KeywordId),
     CantHaveKeyword(KeywordId),
     PlayerKeyword(KeywordId),
+    PlayerKeywordWith(KeywordAbilityAst),
+    MayBlockCreaturesWith(KeywordId),
+    AsThoughWithout {
+        keyword: KeywordAbilityAst,
+        for_you: bool,
+    },
+    ProtectionKeep(mtg_ir::keyword::ProtectionKeep),
     CantBeCountered,
     CantBeCopied,
     CastableFromGraveyard,
+    CastableFromGraveyardFor(mtg_ir::KeywordId),
     CantGainLife(mtg_ir::continuous::PlayerScope),
     CantLoseLife(mtg_ir::continuous::PlayerScope),
     CantDraw(mtg_ir::continuous::PlayerScope),
     CantDrawMoreThanOne(mtg_ir::continuous::PlayerScope),
     SpendManaAsAnyColor,
     RevealFirstDraw,
+    PutLandAsYouCascade,
     CantHaveCounters(Option<mtg_ir::obj_ref::CounterKind>),
     DoubleCountersYouPut(Option<mtg_ir::obj_ref::CounterKind>),
     AddAbility(Box<AbilityAst>),
     LoseAllAbilities,
     HasStickerAbilities,
     AddType(CardType),
+    RemoveType(CardType),
     SetType(CardType),
     AddSubtype(String),
     SetSubtype(String),
@@ -940,9 +1339,23 @@ pub enum ContinuousModificationAst {
     CantAttackAlone,
     CantAttackPlayer(SubjectAst),
     CantBlock,
+    CantCrew,
+    CrewsAs(mtg_ir::continuous::CrewPower),
     CantBeBlocked,
+    CantBeRegenerated,
+    CantTransform,
+    CantBeBeamedUp,
+    StaticRegenerate,
+    CantPhaseIn,
     DoesntUntap,
     AdditionalLandPlays(u32),
+    ExtraVillainousChoice(u32),
+    SurveilBonus(u32),
+    ExtraVotes {
+        count: u32,
+        optional: bool,
+    },
+    MayExertAsItAttacks,
     AttackTax {
         generic: u32,
         walkers: bool,
@@ -951,7 +1364,12 @@ pub enum ContinuousModificationAst {
         generic: u32,
     },
     BlocksEachCombatIfAble,
+    BlocksSourceIfAble,
     RevealTopOfLibrary,
+    LookAtTopOfLibrary,
+    PlotOnLibraryTop,
+    DiscardToLibraryTop,
+    MayPlotFromLibraryTop,
     MayCastFromLibraryTop,
     AttacksEachCombatIfAble,
     CostReduction(ManaCost),
@@ -965,7 +1383,7 @@ pub enum ContinuousModificationAst {
     AllCreatureTypes,
     FullTextOfTopGraveyardCreature,
     CopyChosenObject,
-    SpellsCastGainKeyword(mtg_ir::KeywordId),
+    SpellsCastGain(Vec<KeywordAbilityAst>),
     CastFromGraveyard {
         gains: Vec<TriggeredAbilityAst>,
     },
@@ -976,9 +1394,25 @@ pub enum ContinuousModificationAst {
     CastOnlyDuring(mtg_ir::continuous::CastTiming),
     CastFromFaceDownExile,
     DelayedWhenCastFromFaceDownExile(Box<TriggeredAbilityAst>),
+    ActivateAgain {
+        keyword: mtg_ir::KeywordId,
+        more: Option<u32>,
+    },
+    KeywordCostChange {
+        keyword: mtg_ir::KeywordId,
+        generic: u32,
+        increase: bool,
+        payer: mtg_ir::trigger::PlayerFilter,
+    },
+    CardsHave {
+        zone: Option<mtg_ir::zone::ZoneKind>,
+        of_each_player: bool,
+        abilities: Vec<AbilityAst>,
+    },
     CantActivateAbilities {
         except_mana: bool,
         any_zone: bool,
+        keyword: Option<mtg_ir::KeywordId>,
     },
     TriggersAdditionalTime {
         cause: TriggerCauseAst,
@@ -988,6 +1422,7 @@ pub enum ContinuousModificationAst {
         increase: bool,
         floor_one: bool,
         except_mana: bool,
+        keyword: Option<KeywordId>,
     },
     LoyaltyCostChange {
         delta: i64,
@@ -1008,6 +1443,11 @@ pub enum ContinuousModificationAst {
     },
     LinkedTrigger {
         ability: Box<TriggeredAbilityAst>,
+    },
+    KeywordsAmong {
+        kinds: Vec<KeywordId>,
+        card_type: Option<CardType>,
+        place: mtg_ir::continuous::KeywordPlace,
     },
 }
 
@@ -1088,11 +1528,26 @@ pub enum ConditionAst {
         value: ValueAst,
     },
     HasCounter {
+        object: HeadNounAst,
         counter: CounterKind,
     },
     Not(Box<ConditionAst>),
     TargetsMatch(NounPhraseAst),
-    WasKicked,
+    WasKicked {
+        with: Option<Vec<CostAst>>,
+        times: u32,
+    },
+    WasCastFor(KeywordId),
+    WonClash,
+    WonVote {
+        choice: String,
+        or_tied: bool,
+    },
+    Monstrous,
+    ItIsRenowned,
+    Paired,
+    Attached,
+    AdditionalCostPaid(Option<mtg_ir::KeywordAction>),
     AttackedThisTurn,
     HadToAttack,
     AllTriggerConditionsThisTurn,
@@ -1127,9 +1582,25 @@ pub enum EventPatternAst {
         filter: NounPhraseAst,
         not_mana: bool,
     },
+    KeywordActivated {
+        player: mtg_ir::PlayerFilter,
+        keyword: KeywordId,
+        of: Option<NounPhraseAst>,
+    },
+    KeywordDone {
+        keyword: KeywordId,
+        filter: NounPhraseAst,
+        other: Option<NounPhraseAst>,
+    },
     Attacks {
         filter: NounPhraseAst,
         alone: bool,
+    },
+    AttacksWith {
+        filter: NounPhraseAst,
+        others: NounPhraseAst,
+        stronger: bool,
+        count: u32,
     },
     AttacksTarget {
         attacker: NounPhraseAst,
@@ -1169,11 +1640,18 @@ pub enum EventPatternAst {
     },
     Discards {
         player: mtg_ir::trigger::PlayerFilter,
+        filter: Option<NounPhraseAst>,
     },
     BecomesTapped {
         filter: NounPhraseAst,
     },
     BecomesUntapped {
+        filter: NounPhraseAst,
+    },
+    PhasesOut {
+        filter: NounPhraseAst,
+    },
+    PhasesIn {
         filter: NounPhraseAst,
     },
     CounterAdded {
@@ -1182,8 +1660,13 @@ pub enum EventPatternAst {
         nth: Option<u32>,
     },
     CounterRemoved {
+        last: bool,
         filter: NounPhraseAst,
         counter: Option<CounterKind>,
+        in_exile: bool,
+    },
+    Championed {
+        filter: NounPhraseAst,
     },
     TokenCreated {
         filter: NounPhraseAst,
@@ -1220,6 +1703,7 @@ pub enum EventPatternAst {
     },
     Transforms {
         filter: NounPhraseAst,
+        into: Option<NounPhraseAst>,
     },
     TurnedFaceUp {
         filter: NounPhraseAst,
@@ -1250,6 +1734,10 @@ pub enum EventPatternAst {
     BattleDefeated {
         filter: NounPhraseAst,
     },
+    DayNightChanges,
+    Foretells {
+        player: mtg_ir::trigger::PlayerFilter,
+    },
     Scry {
         player: mtg_ir::trigger::PlayerFilter,
     },
@@ -1259,12 +1747,33 @@ pub enum EventPatternAst {
     Explore {
         filter: NounPhraseAst,
     },
+    Mentors {
+        filter: NounPhraseAst,
+    },
+    Connive {
+        filter: NounPhraseAst,
+    },
+    KeywordAction {
+        action: mtg_ir::KeywordAction,
+        player: mtg_ir::trigger::PlayerFilter,
+    },
+    BecomesMonstrous {
+        filter: NounPhraseAst,
+    },
+    Exert {
+        filter: NounPhraseAst,
+        as_it_attacks: bool,
+    },
     Cycle {
         player: mtg_ir::trigger::PlayerFilter,
         filter: NounPhraseAst,
     },
     Crew {
         vehicle: NounPhraseAst,
+    },
+    Crews {
+        creature: NounPhraseAst,
+        saddles: bool,
     },
     Equip {
         equipment: NounPhraseAst,

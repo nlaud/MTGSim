@@ -2,6 +2,7 @@ use crate::decision::{Decision, DecisionError, DecisionRequest, DieModifierOptio
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::qty::Qty;
+use crate::queued_choices::{Part, PartsToRun, QueuedChoice};
 use crate::replacement::collect_active_replacement_effects;
 use crate::resolution::{PendingResolutionChoice, ResolutionContext};
 use mtg_ir::cost::Cost;
@@ -15,7 +16,7 @@ pub enum DieRollPhase {
     IgnoreLowest,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DieRollEntry {
     pub sides: u32,
     pub natural: u32,
@@ -23,7 +24,7 @@ pub struct DieRollEntry {
     pub ignored: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AvailableDieModifier {
     pub source_name: String,
     pub modifier: DieRollModifier,
@@ -32,7 +33,7 @@ pub struct AvailableDieModifier {
     pub used: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PendingDieRoll {
     pub roller: usize,
     pub dice_spec: Vec<u32>,
@@ -339,7 +340,7 @@ impl Game {
         let mut options = Vec::new();
         for &idx in indices {
             let m = &state.modifiers[idx];
-            let can_pay = m.cost.is_empty() || self.can_pay_ward_cost(state.roller, &m.cost);
+            let can_pay = m.cost.is_empty() || self.can_pay_without_choices(state.roller, &m.cost);
             options.push(DieModifierOption {
                 description: PendingDieRoll::describe_modifier(m.modifier),
                 source_name: m.source_name.clone(),
@@ -435,7 +436,7 @@ impl Game {
             }
             let cost = state.modifiers[mod_idx].cost.clone();
             if !cost.is_empty()
-                && let Err(e) = self.pay_ward_cost(state.roller, &cost)
+                && let Err(e) = self.pay_ward_cost(state.roller, &cost, crate::object::GroupId(0))
             {
                 restore(self, res, state);
                 return Err(e);
@@ -474,9 +475,6 @@ impl Game {
             self.advance_die_roll(state, roller, None);
             if self.pending_request.is_none() {
                 self.collect_triggers();
-                if let Some(req) = self.process_pending_triggers_apnap() {
-                    self.pending_request = Some(req);
-                }
                 self.priority_player = Some(self.active_player);
             }
         }
@@ -528,9 +526,6 @@ impl Game {
             let roller = state.roller;
             self.finalize_die_roll(state, roller, None);
             self.collect_triggers();
-            if let Some(req) = self.process_pending_triggers_apnap() {
-                self.pending_request = Some(req);
-            }
             self.priority_player = Some(self.active_player);
         }
         Ok(())
@@ -595,76 +590,83 @@ impl Game {
             });
         }
 
-        let track = ctx.activity_tracker.is_some();
-        let saved_branches = track.then(|| {
-            std::mem::replace(&mut ctx.activity_branches, state.activity_branches.clone())
+        let doubles = kept_results.len() >= 2 && kept_results.windows(2).all(|w| w[0] == w[1]);
+        let lookup = sum.max(0) as u32;
+        let row = state
+            .results_table
+            .iter()
+            .find(|row| lookup >= row.min && row.max.is_none_or(|m| lookup <= m));
+        let on_doubles = doubles.then(|| ("die(doubles)".to_string(), &state.on_doubles));
+        let on_row = row.map(|row| {
+            let end = row.max.map_or("+".to_string(), |max| format!("-{max}"));
+            (format!("die({}{end})", row.min), &row.effects)
         });
-        if !state.on_doubles.is_empty()
-            && kept_results.len() >= 2
-            && kept_results.windows(2).all(|w| w[0] == w[1])
-        {
-            if track {
-                ctx.activity_branches.push("die(doubles)".to_string());
-            }
-            for eff in &state.on_doubles {
-                self.execute_effect(eff, controller, ctx);
-            }
-            if track {
-                ctx.activity_branches.pop();
-            }
+        let parts = on_doubles
+            .into_iter()
+            .chain([("die(effects)".to_string(), &state.effects)])
+            .chain(on_row)
+            .filter(|(_, effects)| !effects.is_empty())
+            .map(|(label, effects)| Part {
+                effects: effects.clone(),
+                label,
+            })
+            .collect();
+        let rolls_again = row.is_some_and(|row| row.roll_again);
+        let run = PartsToRun {
+            parts,
+            controller,
+            outer_base: None,
+            activity_branches: state.activity_branches.clone(),
+        };
+        let asked = self.pending_request.clone();
+        self.run_parts(run, ctx);
+        if !rolls_again {
+            return;
         }
+        if self.pending_request != asked || !ctx.queued_choices.is_empty() {
+            ctx.queued_choices.push(QueuedChoice::RollAgain {
+                roll: Box::new(state),
+                controller,
+            });
+        } else {
+            self.roll_again(&state, controller, ctx);
+        }
+    }
 
-        if track && !state.effects.is_empty() {
-            ctx.activity_branches.push("die(effects)".to_string());
+    pub(crate) fn roll_again(
+        &mut self,
+        last: &PendingDieRoll,
+        controller: usize,
+        context: &mut ResolutionContext,
+    ) {
+        const MOST_ROLLS: u32 = 64;
+        if last.reroll_count >= MOST_ROLLS {
+            return;
         }
-        for eff in &state.effects {
-            self.execute_effect(eff, controller, ctx);
-        }
-        if track && !state.effects.is_empty() {
-            ctx.activity_branches.pop();
-        }
-
-        if !state.results_table.is_empty() {
-            let lookup = sum.max(0) as u32;
-            let matched = state
-                .results_table
-                .iter()
-                .find(|row| lookup >= row.min && row.max.is_none_or(|m| lookup <= m))
-                .cloned();
-            if let Some(row) = matched {
-                if track && !row.effects.is_empty() {
-                    let max_s = row.max.map_or("+".to_string(), |m| format!("-{m}"));
-                    ctx.activity_branches
-                        .push(format!("die({}{max_s})", row.min));
-                }
-                for eff in &row.effects {
-                    self.execute_effect(eff, controller, ctx);
-                }
-                if track && !row.effects.is_empty() {
-                    ctx.activity_branches.pop();
-                }
-                if row.roll_again && state.reroll_count < 64 {
-                    self.begin_die_roll(
-                        DieRollSpec {
-                            roller: state.roller,
-                            dice: &state.dice_spec,
-                            instruction_modifier: state.instruction_modifier,
-                            ignore_lowest: state.ignore_lowest,
-                            results_table: &state.results_table,
-                            effects: &state.effects,
-                            on_doubles: &state.on_doubles,
-                            store_on_source: state.store_on_source,
-                            reroll_count: state.reroll_count + 1,
-                            is_visit: false,
-                        },
-                        controller,
-                        ctx,
-                    );
-                }
-            }
-        }
-        if let Some(prev) = saved_branches {
-            ctx.activity_branches = prev;
+        let around = context.activity_tracker.is_some().then(|| {
+            std::mem::replace(
+                &mut context.activity_branches,
+                last.activity_branches.clone(),
+            )
+        });
+        self.begin_die_roll(
+            DieRollSpec {
+                roller: last.roller,
+                dice: &last.dice_spec,
+                instruction_modifier: last.instruction_modifier,
+                ignore_lowest: last.ignore_lowest,
+                results_table: &last.results_table,
+                effects: &last.effects,
+                on_doubles: &last.on_doubles,
+                store_on_source: last.store_on_source,
+                reroll_count: last.reroll_count + 1,
+                is_visit: false,
+            },
+            controller,
+            context,
+        );
+        if let Some(around) = around {
+            context.activity_branches = around;
         }
     }
 

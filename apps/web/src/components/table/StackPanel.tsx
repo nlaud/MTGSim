@@ -12,10 +12,12 @@ import { kindKey } from './zoneAnimation';
 import { STACK_HEAD_PX as HEAD_PX, stackLinkPath } from './arrowGeometry';
 import { formatCardText, summarizeEffects } from './abilitySummary';
 import { castNotes } from './castNotes';
+import { KEYWORD_NAMES } from './keywordNames';
 
 interface StackPanelProps {
   stack: (GroupView | Group)[];
   texts?: StackText[] | undefined;
+  splitSecond?: readonly GroupId[] | undefined;
   battlefield?: (GroupView | Group)[] | undefined;
   tokenArt?: Record<string, string | null> | undefined;
   cardCache: Record<string, CardDetail>;
@@ -43,6 +45,7 @@ function stackTargetsTitle(
 export function StackPanel({
   stack,
   texts = [],
+  splitSecond = [],
   battlefield = [],
   tokenArt = {},
   cardCache,
@@ -59,9 +62,9 @@ export function StackPanel({
   const links = useMemo(() => {
     const onStack = new Set(stack.map((g) => g.id));
     return stack.flatMap((g) =>
-      g.state.targets
-        .filter((t) => t.kind === 'object' && onStack.has(t.value))
-        .map((t) => ({ from: g.id, to: t.value })),
+      g.state.targets.flatMap((t) =>
+        t.kind === 'object' && onStack.has(t.value) ? [{ from: g.id, to: t.value }] : [],
+      ),
     );
   }, [stack]);
   const hoveredId = useRef<GroupId | null>(null);
@@ -151,7 +154,7 @@ export function StackPanel({
             const sourceCardId = abilityData?.sourceCardId;
             const sourceCard = sourceCardId ? cardCache[sourceCardId] : null;
             const entryText = texts.find((entry) => entry.groupId === group.id);
-            const sourceName = sourceCard?.name ?? entryText?.sourceName ?? null;
+            const sourceName = entryText?.sourceName ?? sourceCard?.name ?? null;
 
             const info = getGroupCardInfo(group, cardCache);
             const controllerName =
@@ -178,7 +181,10 @@ export function StackPanel({
                   displayName,
                 )
               : null;
-            const notes = castNotes(group);
+            const notes = [
+              ...(splitSecond.includes(group.id) ? [KEYWORD_NAMES.splitSecond] : []),
+              ...castNotes(group),
+            ];
             const zoomSrcs = sourceInfo
               ? zoomUrls(sourceInfo)
               : sourceCard
@@ -188,7 +194,11 @@ export function StackPanel({
             return (
               <div
                 key={group.id}
-                className={['stk', targetable && 'target-legal', !hasCard && 'stk-no-art']
+                className={[
+                  'stk',
+                  targetable && 'target-legal',
+                  !hasCard && !artUrl && 'stk-no-art',
+                ]
                   .filter(Boolean)
                   .join(' ')}
                 data-stack-group-id={group.id.toString()}

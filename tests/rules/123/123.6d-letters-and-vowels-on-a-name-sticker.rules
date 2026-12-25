@@ -15,6 +15,7 @@ test "an upper case letter counts as its lower case form and a repeated letter c
     and all pass
     and seat 1 chooses sticker 1
     and seat 1 puts the sticker on "Test-Bear"
+    and seat 1 puts the sticker after word 1
     then seat 1 life is 22
 
 test "y is a vowel"
@@ -26,6 +27,7 @@ test "y is a vowel"
     and all pass
     and seat 1 chooses sticker 1
     and seat 1 puts the sticker on "Test-Bear"
+    and seat 1 puts the sticker after word 1
     then seat 1 life is 21
 
 test "every letter of the sticker is counted"
@@ -37,4 +39,5 @@ test "every letter of the sticker is counted"
     and all pass
     and seat 1 chooses sticker 1
     and seat 1 puts the sticker on "Test-Bear"
+    and seat 1 puts the sticker after word 1
     then seat 1 life is 25

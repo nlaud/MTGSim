@@ -2,6 +2,10 @@ rule 709.3
 rule 709.4
 title A split card is cast as one half, and has both halves off the stack
 
+card "Test Slow" {W} Sorcery: You gain 9 life.
+card "Test Fast" {W} Instant: You gain 3 life.
+multiface split "Test Slow // Test Fast" = "Test Slow" + "Test Fast"
+card "Test Field" Land - Plains
 card "Test Spark" {R} Instant: ~ deals 2 damage to any target.
 card "Test Mend" {1}{W} Instant: You gain 3 life.
 card "Test Mountain" Land - Mountain
@@ -25,3 +29,12 @@ test "a split card is cast as one half, and has both halves off the stack"
     and all pass
     then seat 1 life is 13
     and seat 1 graveyard has Test Spark // Test Mend x2
+
+test "a half that is a sorcery keeps its timing beside an instant"
+    given seat 1 battlefield: Test Field x1
+    and seat 1 hand: Test Slow // Test Fast x1
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    and seat 1 casts Test Slow // Test Fast
+    and all pass
+    then seat 1 life is 23

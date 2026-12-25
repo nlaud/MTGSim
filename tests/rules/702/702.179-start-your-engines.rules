@@ -1,0 +1,46 @@
+rule 702.179a
+rule 702.179b
+rule 702.179c
+rule 702.179f
+title Start your engines! gives a speed to a player who has none
+
+card "Test Racer" {0} Creature - Goblin 2/2: Start your engines!
+card "Test Bolt" {0} Instant: Test Bolt deals 1 damage to target player.
+card "Test Zap" {0} Instant: Destroy target creature.
+card "Test Nitro" {0} Instant: You gain life equal to your speed.
+
+test "the speed becomes 1 as a state-based action"
+    given seat 1 hand: Test Racer x1, Test Nitro x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    then seat 1 speed is 0
+    when seat 1 casts Test Nitro
+    and all pass
+    then seat 1 life is 10
+    when seat 1 casts Test Racer
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then the stack is empty
+    and seat 1 speed is 1
+    and seat 2 speed is 0
+
+test "a player without a speed does not get faster"
+    given seat 1 hand: Test Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 2
+    and all pass
+    then the stack is empty
+    and seat 1 speed is 0
+
+test "the speed stays when the permanent is gone and a second one changes nothing"
+    given seat 1 battlefield: Test Racer x1
+    and seat 1 hand: Test Racer x1, Test Bolt x1, Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 2
+    and all pass
+    then seat 1 speed is 2
+    when seat 1 casts Test Racer
+    and all pass
+    and seat 1 casts Test Zap targeting seat 1 "Test Racer"
+    and all pass
+    then seat 1 speed is 2

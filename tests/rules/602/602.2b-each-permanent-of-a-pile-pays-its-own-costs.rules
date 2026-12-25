@@ -1,0 +1,34 @@
+rule 602.2b
+title Each permanent of a pile pays life, mana, cards and permanents for its own ability
+
+card "Test Burnt Land" Land: {T}, Pay 1 life: Add {R}.
+card "Test Mixer" {0} Artifact: {1}, {T}: Add {U}{R}.
+card "Test Shears" {0} Artifact: Sacrifice a permanent: You gain 1 life.
+card "Test Island" Land - Island
+
+test "two lands that ask for life take it twice"
+    given seat 1 battlefield: Test Burnt Land x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Burnt Land
+    and seat 1 activates Test Burnt Land
+    then seat 1 has 2 red mana
+    and seat 1 life is 18
+
+test "two artifacts that ask for mana take it twice"
+    given seat 1 battlefield: Test Mixer x2, Test Island x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Island x3
+    and seat 1 activates Test Mixer
+    and seat 1 activates Test Mixer
+    then seat 1 has 2 red mana
+    and seat 1 has 3 blue mana
+
+test "each ability takes a permanent of its own"
+    given seat 1 battlefield: Test Shears x2, Test Island x4
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Shears sacrificing "Test Island"
+    and seat 1 activates Test Shears sacrificing "Test Island"
+    then seat 1 battlefield has Test Island x2
+    when all pass
+    and all pass
+    then seat 1 life is 22

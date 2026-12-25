@@ -1,0 +1,87 @@
+rule 702.58a
+rule 702.58b
+title Graft gives a permanent counters and lets it hand them to creatures that enter
+
+card "Test Sprout" {0} Creature - Plant 0/0: Graft 2
+card "Test Twin Sprout" {0} Creature - Plant 0/0: Graft 1\nGraft 2
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Wall Rock" {0} Artifact
+card "Test Litter" {0} Sorcery: Create two 1/1 green Insect creature tokens.
+
+test "it enters with its counters and moves one to a creature that enters"
+    given seat 1 hand: Test Sprout x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sprout
+    and all pass
+    then Test Sprout is 2/2
+    and the stack is empty
+    when seat 1 casts Test Bear
+    and all pass
+    and all pass
+    and seat 1 accepts the optional effect
+    then Test Sprout is 1/1
+    and Test Bear is 3/3
+
+test "the controller may keep the counter, and only creatures trigger it"
+    given seat 1 battlefield: Test Sprout counters p1p1: 2 x1
+    and seat 1 hand: Test Bear x1, Test Wall Rock x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wall Rock
+    and all pass
+    then the stack is empty
+    when seat 1 casts Test Bear
+    and all pass
+    and all pass
+    and seat 1 declines the optional effect
+    then Test Sprout is 2/2
+    and Test Bear is 2/2
+
+test "a creature that an opponent controls can get the counter"
+    given seat 1 hand: Test Bear x1
+    and seat 2 battlefield: Test Sprout counters p1p1: 2 x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and all pass
+    and all pass
+    and seat 2 accepts the optional effect
+    then Test Sprout is 1/1
+    and Test Bear is 3/3
+
+test "it does not trigger without a counter"
+    given seat 1 battlefield: Test Sprout counters p1p1: 1 x1
+    and seat 1 hand: Test Litter x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Litter
+    and all pass
+    and all pass
+    and seat 1 accepts the optional effect
+    then seat 1 graveyard has Test Sprout x1
+    when all pass
+    then the stack is empty
+    when seat 1 casts Test Bear
+    and all pass
+    then the stack is empty
+    and Test Bear is 2/2
+
+test "each instance and each copy of a pile works on its own"
+    given seat 1 battlefield: Test Twin Sprout counters p1p1: 3 x2
+    and seat 1 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and all pass
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    and seat 1 declines the optional effect
+    then Test Bear is 5/5
+
+test "a permanent with two instances enters with the counters of both"
+    given seat 1 hand: Test Twin Sprout x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Sprout
+    and all pass
+    then Test Twin Sprout is 3/3

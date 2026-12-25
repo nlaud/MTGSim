@@ -1,0 +1,48 @@
+rule 702.70a
+rule 702.70b
+title Poisonous gives poison counters for combat damage to a player
+
+card "Test Adder" {0} Creature - Snake 1/1: Poisonous 2\n{0}: This creature deals 1 damage to any target.
+card "Test Twin Adder" {0} Creature - Snake 1/1: Poisonous 1\nPoisonous 2
+
+test "the damaged player gets the counters, and still loses life"
+    given seat 1 battlefield: Test Adder x2
+    and seat 3 life: 20
+    given turn 4 declare attackers, seat 1
+    when seat 1 attacks with Test Adder against seat 2 and Test Adder against seat 3
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 2 has 2 poison counters
+    and seat 3 has 2 poison counters
+    and seat 1 has 0 poison counters
+    and seat 2 life is 19
+
+test "other damage gives none"
+    given seat 1 battlefield: Test Adder x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Adder targeting seat 2
+    and all pass
+    then seat 2 life is 19
+    and seat 2 has 0 poison counters
+    and the stack is empty
+
+test "each instance triggers separately"
+    given seat 1 battlefield: Test Twin Adder x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Adder against seat 2
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 2 has 3 poison counters
+
+test "ten poison counters lose the game"
+    given seat 1 battlefield: Test Adder x5
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Adder x5 against seat 2
+    and all pass
+    and all pass
+    and all pass
+    then seat 2 has lost

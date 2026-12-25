@@ -1,0 +1,64 @@
+rule 702.93a
+title Undying returns a permanent once, with a +1/+1 counter
+
+card "Test Revenant" {0} Creature - Spirit 2/2: Undying
+card "Test Bolt" {0} Instant: Test Bolt deals 3 damage to any target.
+card "Test Wither" {0} Instant: Put a -1/-1 counter on target creature.
+card "Test Warden" {0} Creature - Spirit 9/9: Other creatures you control have undying.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Sweep" {0} Sorcery: Destroy all creatures.
+card "Test Doubler" {0} Enchantment: If you would put one or more +1/+1 counters on a permanent, put twice that many instead.
+
+test "it comes back with a +1/+1 counter, and stays dead the second time"
+    given seat 1 battlefield: Test Revenant x1
+    and seat 1 hand: Test Bolt x2
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Bolt targeting seat 1 "Test Revenant"
+    and all pass
+    and all pass
+    then Test Revenant has 1 +1/+1 counters
+    and Test Revenant is 3/3
+    when seat 1 casts Test Bolt targeting seat 1 "Test Revenant"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then the stack is empty
+    and seat 1 graveyard has Test Bolt x2, Test Revenant x1
+
+test "a -1/-1 counter that cancels the +1/+1 counter lets it return again"
+    given seat 1 battlefield: Test Revenant x1 counters +1/+1: 1
+    and seat 1 hand: Test Wither x1, Test Bolt x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Wither targeting seat 1 "Test Revenant"
+    and all pass
+    and seat 1 casts Test Bolt targeting seat 1 "Test Revenant"
+    and all pass
+    and all pass
+    then Test Revenant has 1 +1/+1 counters
+
+test "a creature that has undying from another permanent returns"
+    given seat 1 battlefield: Test Warden x1, Test Bear x1
+    and seat 1 hand: Test Bolt x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Bolt targeting seat 1 "Test Bear"
+    and all pass
+    and all pass
+    then Test Bear has 1 +1/+1 counters
+
+test "effects that change the number of counters change this one"
+    given seat 1 battlefield: Test Doubler x1, Test Revenant x1
+    and seat 1 hand: Test Bolt x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Bolt targeting seat 1 "Test Revenant"
+    and all pass
+    and all pass
+    then Test Revenant has 2 +1/+1 counters
+
+test "a creature that dies together with the permanent that gave it undying still returns"
+    given seat 1 battlefield: Test Warden x1, Test Bear x2
+    and seat 1 hand: Test Sweep x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Sweep
+    and all pass
+    then seat 1 battlefield has Test Bear x2
+    and Test Bear has 1 +1/+1 counters
+    and seat 1 graveyard has Test Warden x1, Test Sweep x1

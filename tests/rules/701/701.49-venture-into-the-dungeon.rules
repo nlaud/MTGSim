@@ -1,0 +1,92 @@
+rule 701.49a
+rule 701.49b
+rule 701.49c
+rule 701.49d
+title Venturing enters a dungeon, moves through its rooms, completes it, and handles named dungeons
+
+card "Test Plains" Land - Plains
+card "Test Delve" {W} Instant: Venture into the dungeon.
+card "Test Deep" {W} Instant: Venture into Undercity.
+card "Test Crypt" Dungeon: Test Entry -> Test Hall, Test Vault: You gain 1 life.\nTest Hall -> Test Pit: You gain 2 life.\nTest Vault -> Test Pit: You gain 3 life.\nTest Pit: You gain 4 life.
+card "Test Under" Dungeon - Undercity: Test Gate: You gain 5 life.\nTest Core: You gain 6 life.
+
+test "venturing with no dungeon puts one in the command zone at the topmost room"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Delve x1
+    and seat 1 dungeons: Test Crypt
+    given turn 1 main1, seat 1
+    then seat 1 has no dungeon
+    when seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 dungeon is Test Crypt in room Test Entry
+    and seat 1 life is 21
+
+test "venturing in a room with multiple arrows lets the player choose the next room"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Delve x2
+    and seat 1 dungeons: Test Crypt
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to room
+    when seat 1 chooses the room Test Hall
+    then seat 1 dungeon is Test Crypt in room Test Hall
+    when all pass
+    then seat 1 life is 23
+
+test "venturing from the bottommost room completes the dungeon and enters a new one"
+    given seat 1 battlefield: Test Plains x4
+    and seat 1 hand: Test Delve x4
+    and seat 1 dungeons: Test Crypt
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the room Test Hall
+    and all pass
+    and seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has completed 1 dungeon
+    and seat 1 dungeon is Test Crypt in room Test Entry
+    and seat 1 life is 28
+
+test "venturing into Undercity picks an Undercity dungeon only when the player has none"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Deep x1
+    and seat 1 dungeons: Test Crypt, Test Under
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Deep
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 dungeon is Test Under in room Test Gate
+    and seat 1 life is 25
+
+test "venturing into Undercity advances an existing dungeon instead of starting another"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Delve x1, Test Deep x1
+    and seat 1 dungeons: Test Crypt, Test Under
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 dungeon is Test Crypt in room Test Entry
+    when seat 1 casts Test Deep
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to room
+    when seat 1 chooses the room Test Vault
+    then seat 1 dungeon is Test Crypt in room Test Vault
+    when all pass
+    then seat 1 life is 24

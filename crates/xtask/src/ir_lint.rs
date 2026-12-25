@@ -230,7 +230,7 @@ impl Walker<'_> {
                 scope.targets.is_some() && scope.effect_depth == 1 && scope.effect_index == 0
             }
             ObjRef::AttachedTo => !self.attachable,
-            ObjRef::Source | ObjRef::Granter => false,
+            ObjRef::Source | ObjRef::Granter | ObjRef::ActedOn(_) => false,
         };
         if unbound {
             self.report(Kind::UnboundReference, tag(obj));
@@ -266,6 +266,7 @@ impl VisitMut for Walker<'_> {
                 effects,
                 is_mana_ability,
                 restrictions,
+                keyword: _,
             } => {
                 if effects.is_empty() && !*is_mana_ability && !nested {
                     self.report(Kind::EmptyAbility, "activated ability with no effects");
@@ -293,6 +294,14 @@ impl VisitMut for Walker<'_> {
                     self.visit_cost(cost);
                 }
                 self.effects(effects);
+                self.scope_mut().site = Site::InterveningIf;
+                for restriction in restrictions.iter_mut() {
+                    if let mtg_ir::ActivationRestriction::OnlyIf(condition) = restriction {
+                        self.path.push("onlyIf");
+                        self.visit_condition(condition);
+                        self.path.pop();
+                    }
+                }
                 self.scopes.pop();
             }
             Ability::Triggered(ta) => {
@@ -310,6 +319,11 @@ impl VisitMut for Walker<'_> {
             Ability::OpeningHand(OpeningHandAbility::Reveal { effects }) => {
                 self.open(inherited, Site::Resolution, None);
                 self.effects(effects);
+                self.scopes.pop();
+            }
+            Ability::KeywordWith(_) => {
+                self.open(inherited, Site::Resolution, targets);
+                mtg_ir::visit::visit_ability_mut(self, node);
                 self.scopes.pop();
             }
             other => mtg_ir::visit::visit_ability_mut(self, other),
@@ -351,7 +365,22 @@ impl VisitMut for Walker<'_> {
             }
             _ => {}
         }
-        visit_effect_mut(self, node);
+        if let Effect::VillainousChoice {
+            player,
+            effects_a,
+            effects_b,
+            ..
+        } = node
+        {
+            self.visit_player_ref(player);
+            let supplied = std::mem::replace(&mut self.scope_mut().supplies.player, true);
+            for effect in effects_a.iter_mut().chain(effects_b) {
+                self.visit_effect(effect);
+            }
+            self.scope_mut().supplies.player = supplied;
+        } else {
+            visit_effect_mut(self, node);
+        }
         self.scope_mut().effect_depth -= 1;
         self.path.pop();
     }
@@ -380,6 +409,7 @@ impl VisitMut for Walker<'_> {
             node,
             ContinuousModification::SetPtCda { .. }
                 | ContinuousModification::SetPt { .. }
+                | ContinuousModification::SetToughness(_)
                 | ContinuousModification::ModifyPtValue { .. }
         );
         let site = self.scope().site;
@@ -982,12 +1012,12 @@ Enchanted creature gets +2/+2 as long as its toughness is 4 or greater.",
 
     #[test]
     fn a_static_condition_that_is_always_true_or_false_is_found() {
-        let your_turn = static_ability(json!(["cantAttack"]), json!("yourTurn"));
-        assert_eq!(
-            kinds(&lint(vec![your_turn])),
-            vec![Kind::UnevaluatedCondition]
+        let paid = static_ability(json!(["cantAttack"]), json!("paidAsEntered"));
+        assert_eq!(kinds(&lint(vec![paid])), vec![Kind::UnevaluatedCondition]);
+        let kicked = static_ability(
+            json!(["cantAttack"]),
+            json!({"wasKicked": {"with": null, "times": 1}}),
         );
-        let kicked = static_ability(json!(["cantAttack"]), json!("wasKicked"));
         assert!(lint(vec![kicked]).is_empty());
     }
 

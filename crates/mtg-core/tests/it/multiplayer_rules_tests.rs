@@ -247,8 +247,11 @@ fn rule_802_1_attack_multiple_players_allowed() {
         (bears, Qty::ONE, mtg_core::AttackTarget::Player(2)),
         (bears, Qty::ONE, mtg_core::AttackTarget::Player(3)),
     ];
-    game.submit(Decision::DeclareAttackers { attacks })
-        .expect("multiple attacks allowed");
+    game.submit(Decision::DeclareAttackers {
+        attacks,
+        bands: Vec::new(),
+    })
+    .expect("multiple attacks allowed");
     assert_eq!(game.attacks.len(), 3);
 }
 
@@ -283,6 +286,7 @@ fn rule_802_1_attack_multiple_players_rejected_when_disabled() {
     let err = game
         .submit(Decision::DeclareAttackers {
             attacks: mixed_attacks,
+            bands: Vec::new(),
         })
         .unwrap_err();
     assert!(matches!(err, DecisionError::InvalidDecision(_)));
@@ -293,6 +297,7 @@ fn rule_802_1_attack_multiple_players_rejected_when_disabled() {
     ];
     game.submit(Decision::DeclareAttackers {
         attacks: single_defender_attacks,
+        bands: Vec::new(),
     })
     .expect("single defender attacks allowed");
     assert_eq!(game.attacks.len(), 2);
@@ -527,6 +532,8 @@ fn rule_800_4a_non_card_stack_objects_cease_and_stolen_cards_exiled() {
         trigger_context: None,
         granter: None,
         copy_link: None,
+        joins_attack: None,
+        stationed_by: None,
     });
     game.stack
         .push_top(Group::new(ability_id, Qty::ONE, ability_state));
@@ -561,6 +568,7 @@ fn rule_800_4b_no_tokens_or_objects_enter_under_leaving_player() {
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 2,
         definition: mtg_core::TokenDef::new("Token", vec![CardType::Creature], Some(1), Some(1)),
+        back_up: false,
         qty: Qty::from(3),
     });
     assert!(
@@ -886,6 +894,7 @@ fn rule_800_4d_nothing_owned_by_a_player_who_left_is_created_or_triggers() {
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 2,
         definition: mtg_core::TokenDef::new("Token", vec![CardType::Creature], Some(1), Some(1)),
+        back_up: false,
         qty: Qty::from(2),
     });
     assert!(

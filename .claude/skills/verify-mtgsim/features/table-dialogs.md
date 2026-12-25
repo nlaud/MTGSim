@@ -14,7 +14,13 @@ They share `TableDialog`, which sets their focus, Escape and Tab behavior.
 - Tab moves through the dialog and stays in it.
 - The coin call (Heads or Tails), and the result of a coin flip or a die roll.
 - A card target dialog, for a target in a zone the table does not show (a library, a graveyard).
-- Putting cards in order on the library, with the top marked.
+- Arranging library cards: one row of face-up cards, the highest card first, each with its place on a badge.
+  A card moves with a drag or with Alt and an arrow key, and the others make room.
+  A card held at the edge of a row that does not fit scrolls the row.
+  Scry, surveil and fateseal have a divider between the top and the other side, Top and Bottom or Graveyard buttons, and bulk buttons.
+  Cards that go back "in any order", on top or on the bottom, and cards put on the library together have no divider.
+- The offer to shuffle after cards went back on top.
+- Choosing cards from a library (search library, look at top): face-up cards in a row, optional name filter when more than 7 cards are shown, click to select, live chosen count, and a Fail to find or Confirm button.
 - The order of triggers, when two or more trigger at the same time.
 - The Why inspector: the pinned zoom of a permanent has a Why button that lists the effects that change it, by layer.
   Each step names what it changes in plain words (Power and toughness, Abilities, Types), and the arrow keys, Home and End move between its tabs.
@@ -31,6 +37,7 @@ A pass with Space often opens one, since the question comes when the spell or tr
 - Open it with `page.keyboard.press('Space')` when a pass opens it, then assert `dialog.locator(':focus-visible')` has a count of 0.
 - Capture the dialog alone with the `part` argument of `shot`, and the hover state of a card with `hoverShot(page, feature, name, caption, card, dialog)`.
 - Journey: `apps/web/verify/choices.spec.ts` (coin, die, the Why inspector, card target, library order, trigger order). Its captures go in the `table-dialogs` folder.
+- Journey: `apps/web/verify/library_actions.spec.ts` (Scry 2 dialog, Search the library dialog, an Aura from the library that asks for its creature on the table, and entering a dungeon room that scries). Its captures go in the `library-actions` folder.
 - Cards: Synthetic Coin Call and Synthetic Die Cast, Synthetic Anthem (for the Why inspector), Synthetic Reshelf (library order), Synthetic Raider and Synthetic Vanguard (two triggers at once).
 - The Why inspector: right click a tile to pin its zoom, then `getByRole('button', { name: 'Why?' })`.
 - The dungeon pick journey in `verify/dungeon.spec.ts` and the Choose face step in `verify/room.spec.ts` are examples.

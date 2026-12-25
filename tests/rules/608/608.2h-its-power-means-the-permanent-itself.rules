@@ -1,0 +1,40 @@
+rule 608.2h
+rule 113.7a
+title "Its power" is the power of the permanent the ability is on, not of its target
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Guest" {0} Creature - Bear 3/4: When ~ dies, target player loses life equal to its toughness.
+card "Test Traitor" {0} Creature - Spirit 1/1: When ~ dies, target opponent loses life equal to the number of +1/+1 counters on it.
+card "Test Sniper" {0} Creature - Elf Archer 3/3: Whenever you cast an instant spell that targets a creature you don't control, ~ deals damage equal to its power to target creature.
+card "Test Ogre" {0} Creature - Ogre 4/4
+card "Test Kill" {0} Instant: Destroy target creature.
+card "Test Tickle" {0} Instant: Target creature gets +0/+2 until end of turn.
+
+test "a player loses life equal to the last known toughness"
+    given seat 1 battlefield: Test Guest x1
+    and seat 1 hand: Test Kill x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Kill targeting seat 1 "Test Guest"
+    and all pass
+    and seat 1 targets seat 2
+    and all pass
+    then seat 2 life is 16
+
+test "a player loses life equal to the counters it had"
+    given seat 1 battlefield: Test Traitor x1 counters +1/+1: 4
+    and seat 1 hand: Test Kill x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Kill targeting seat 1 "Test Traitor"
+    and all pass
+    and all pass
+    then seat 2 life is 16
+
+test "an ability about a spell deals damage equal to the power of its creature"
+    given seat 1 battlefield: Test Sniper x1
+    and seat 2 battlefield: Test Ogre x1, Test Bear x1
+    and seat 1 hand: Test Tickle x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tickle targeting seat 2 "Test Ogre"
+    and all pass
+    then seat 2 "Test Ogre" is 4/6
+    and Test Ogre has 3 damage

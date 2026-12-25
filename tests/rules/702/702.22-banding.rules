@@ -1,0 +1,465 @@
+rule 702.22a
+rule 702.22b
+rule 702.22c
+rule 702.22d
+rule 702.22e
+rule 702.22f
+rule 702.22g
+rule 702.22h
+rule 702.22i
+rule 702.22j
+rule 702.22k
+rule 702.22m
+rule 508.1e
+rule 802.3b
+title Banding and bands with other
+
+card "Test Forest" Land - Forest
+card "Test Card" {5} Sorcery: Draw a card.
+card "Test Bander" {0} Creature - Human Knight 1/1: Banding
+card "Test Twice" {0} Creature - Human Knight 1/1: Banding\nBanding
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ogre" {0} Creature - Ogre 3/3
+card "Test Drake" {0} Creature - Drake 2/2: Flying
+card "Test Wall" {0} Creature - Wall 0/5
+card "Test Giant" {0} Creature - Giant 5/5
+card "Test Stomper" {0} Creature - Beast 5/5: Trample
+card "Test Squire" {0} Creature - Human 1/1
+card "Test King" {0} Legendary Creature - Human 2/2: Bands with other legendary creatures
+card "Test Queen" {0} Legendary Creature - Human 2/2
+card "Test Jester" {0} Legendary Creature - Human 1/3
+card "Test Drill" {0} Instant: Target creature you control gains banding until end of turn.
+card "Test Discord" {0} Instant: Target Human loses banding until end of turn.
+card "Test Shock" {0} Instant: Test Shock deals 1 damage to target creature.
+card "Test Quarry" {0} Creature - Human 1/1: Whenever this creature becomes blocked, you gain 3 life.
+card "Test Guard" {0} Creature - Human 1/4: Whenever this creature blocks, you gain 5 life.
+card "Test Hound" {0} Creature - Dog 1/4: Whenever this creature blocks a creature, you gain 5 life.
+card "Test Mist" {0} Instant: Up to one target attacking creature becomes blocked.
+card "Test Captain" {0} Creature - Human 1/1: Banding\nWhenever this creature attacks, all creatures banded with it get +1/+0 until end of turn.
+card "Test Rescue" {0} Instant: Return target creature card from your graveyard to the battlefield blocking target attacking creature.
+card "Test Kite" {0} Creature - Bird 1/1: Flying; banding
+card "Test Hall" {0} Artifact: Legendary creatures you control have "bands with other legendary creatures."
+card "Test Rift" {0} Instant: Target creature loses all "bands with other" abilities until end of turn.
+card "Test Brute" {0} Creature - Ogre 2/2: Rampage 1
+card "Test Ram" {0} Creature - Sheep 2/2: Banding; rampage 1
+card "Test Drummer" {0} Creature - Human 1/1: Banding\n{0}: All creatures banded with this creature get +1/+0 until end of turn.
+card "Test Cull" {0} Instant: Destroy all creatures with power 41 or greater.
+card "Test Salve" {0} Instant: Regenerate target creature.
+card "Test Doom" {0} Instant: Destroy target creature.
+
+test "a band is declared with creatures that have banding and at most one other"
+    given seat 1 battlefield: Test Bander x2, Test Bear x1, Test Ogre x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Bander and Test Bear and Test Ogre banding 1+2+3
+    and seat 1 is refused attacking with Test Bear and Test Ogre banding 1+2
+    and seat 1 is refused attacking with Test Bander and Test Bear banding 1
+    and seat 1 is refused attacking with Test Bander and Test Bear and Test Ogre banding 1+2, 1+3
+    when seat 1 attacks with Test Bander x2 and Test Ogre and Test Bear banding 1+2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 declares no blockers
+    and all pass
+    then seat 2 life is 13
+
+test "two bands attack in one combat"
+    given seat 1 battlefield: Test Bander x2, Test Bear x1, Test Ogre x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bander and Test Bander and Test Ogre and Test Bear banding 1+3, 2+4
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Ogre with Test Wall
+    and all pass
+    then seat 2 life is 17
+
+test "a band attacks one player"
+    given seat 1 battlefield: Test Bander x1, Test Bear x1
+    given seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Bander against seat 2 and Test Bear against seat 3 banding 1+2
+    when seat 1 attacks with Test Bander against seat 3 and Test Bear against seat 3 banding 1+2
+    and all pass
+    then seat 3 life is 17
+
+test "a creature that blocks one member of a band blocks the whole band"
+    given seat 1 battlefield: Test Bander x1, Test Drake x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Drake and Test Bander banding 1+2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 is refused blocking Test Drake with Test Wall
+    when seat 2 blocks Test Bander with Test Wall
+    then Test Drake is blocked
+    when all pass
+    then seat 2 life is 20
+    and seat 2 Test Wall has 3 damage
+
+test "creatures that attack without a band are blocked on their own"
+    given seat 1 battlefield: Test Bander x1, Test Drake x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Drake and Test Bander
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Bander with Test Wall
+    then Test Drake is unblocked
+    when all pass
+    then seat 2 life is 18
+
+test "the attacking player divides the damage of what blocks a creature with banding"
+    given seat 1 battlefield: Test Bander x1, Test Ogre x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bander and Test Ogre banding 1+2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Ogre with Test Giant
+    and seat 1 divides damage "Test Giant": "Test Bander" 1*5, "Test Ogre" 1*0
+    and all pass
+    then seat 1 battlefield has Test Ogre x1
+    and seat 1 graveyard has Test Bander x1
+
+test "a band whose banding was lost lasts, and the blocking player divides again"
+    given seat 1 battlefield: Test Bander x1, Test Ogre x1
+    and seat 1 hand: Test Discord x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bander and Test Ogre banding 1+2
+    and seat 1 casts Test Discord targeting seat 1 "Test Bander"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Ogre with Test Giant
+    then Test Bander is blocked
+    when seat 2 divides damage "Test Giant": "Test Bander" 1*2, "Test Ogre" 1*3
+    and all pass
+    then seat 1 battlefield is empty
+
+test "a member that leaves combat leaves the band"
+    given seat 1 battlefield: Test Bander x1, Test Ogre x1
+    and seat 2 hand: Test Shock x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bander and Test Ogre banding 1+2
+    and seat 1 passes priority
+    and seat 2 casts Test Shock targeting seat 1 "Test Bander"
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Ogre with Test Giant
+    and all pass
+    then seat 1 graveyard has Test Bander x1, Test Ogre x1
+
+test "a blocked member that leaves combat leaves the rest blocked"
+    given seat 1 battlefield: Test Bander x1, Test Ogre x1
+    and seat 2 hand: Test Shock x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bander and Test Ogre banding 1+2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Bander with Test Giant
+    and seat 1 passes priority
+    and seat 2 casts Test Shock targeting seat 1 "Test Bander"
+    and all pass
+    then seat 1 graveyard has Test Bander x1, Test Ogre x1
+    and seat 2 Test Giant has 3 damage
+    and seat 2 life is 20
+
+test "the members of a band keep their own abilities"
+    given seat 1 battlefield: Test Bander x1, Test Stomper x1
+    and seat 2 battlefield: Test Squire x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bander and Test Stomper banding 1+2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Bander with Test Squire
+    and seat 1 divides damage "Test Stomper": "Test Squire" 1*1, player 4
+    and all pass
+    then seat 2 life is 16
+
+test "an effect that blocks one member blocks the whole band"
+    given seat 1 battlefield: Test Bander x1, Test Quarry x1, Test Bear x1
+    and seat 2 hand: Test Mist x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bander and Test Quarry and Test Bear banding 1+2
+    and seat 1 passes priority
+    and seat 2 casts Test Mist targeting seat 1 "Test Bander"
+    and seat 2 passes priority
+    and seat 1 passes priority
+    then Test Quarry is blocked
+    and Test Bear is unblocked
+    when all pass
+    then seat 1 life is 23
+    and seat 2 life is 18
+
+test "the defending player divides the damage of what a creature with banding blocks"
+    given seat 1 battlefield: Test Giant x1
+    and seat 2 battlefield: Test Bander x1, Test Wall x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Giant
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Giant with Test Bander and Test Giant with Test Wall
+    and seat 2 divides damage "Test Giant": "Test Bander" 1*1, "Test Wall" 1*4
+    and all pass
+    then seat 2 battlefield has Test Wall x1
+    and seat 2 graveyard has Test Bander x1
+
+test "a creature with trample blocked by a creature with banding deals nothing to the player"
+    given seat 1 battlefield: Test Stomper x1
+    and seat 2 battlefield: Test Bander x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Stomper
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Stomper with Test Bander
+    and all pass
+    then seat 2 life is 20
+    and seat 2 graveyard has Test Bander x1
+
+test "the player who divides the damage of a creature with trample gives none to themself"
+    given seat 1 battlefield: Test Stomper x1
+    and seat 2 battlefield: Test Bander x1, Test Squire x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Stomper
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Stomper with Test Bander and Test Stomper with Test Squire
+    then seat 2 is refused dividing damage "Test Stomper": "Test Bander" 1*1, "Test Squire" 1*1, player 3
+    when seat 2 divides damage "Test Stomper": "Test Bander" 1*5, "Test Squire" 1*0
+    and all pass
+    then seat 2 life is 20
+    and seat 2 battlefield has Test Squire x1
+    and seat 2 graveyard has Test Bander x1
+
+test "the attacking player divides when no blocker has banding"
+    given seat 1 battlefield: Test Giant x1
+    and seat 2 battlefield: Test Bear x1, Test Wall x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Giant
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Giant with Test Bear and Test Giant with Test Wall
+    and seat 1 divides damage "Test Giant": "Test Bear" 1*0, "Test Wall" 1*5
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+
+test "a pile of tokens attacks in one band and every one of them is blocked"
+    given seat 1 battlefield: Test Bander x4
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bander x3 and Test Bander banding 1
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Bander with Test Giant
+    and seat 1 divides damage "Test Giant": "Test Bander" 1*5 2*0
+    and all pass
+    then seat 1 battlefield has Test Bander x3
+    and seat 1 graveyard has Test Bander x1
+    and seat 2 Test Giant has 3 damage
+    and seat 2 life is 19
+
+test "every blocker blocks the whole band and strikes only once"
+    given seat 1 battlefield: Test Bander x1, Test Ogre x1
+    and seat 2 battlefield: Test Bear x2
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bander and Test Ogre banding 1+2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Ogre with Test Bear and Test Bander with Test Bear
+    and seat 1 divides damage "Test Ogre": "Test Bear" 1*2 1*1 and "Test Bander": "Test Bear" 1*0 1*1 and "Test Bear": "Test Bander" 1*2, "Test Ogre" 1*0
+    and all pass
+    then seat 2 graveyard has Test Bear x2
+    and seat 1 battlefield has Test Ogre x1
+
+test "bands with other joins creatures of its quality"
+    given seat 1 battlefield: Test King x1, Test Queen x1, Test Jester x1, Test Bear x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test King and Test Bear banding 1+2
+    and seat 1 is refused attacking with Test Queen and Test Jester banding 1+2
+    when seat 1 attacks with Test King and Test Queen and Test Jester banding 1+2+3
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Jester with Test Giant
+    and seat 1 divides damage "Test Giant": "Test King" 1*0, "Test Queen" 1*0, "Test Jester" 1*5
+    and all pass
+    then seat 1 graveyard has Test Jester x1
+    and seat 2 life is 20
+
+test "bands with other divides damage only with another creature of the quality"
+    given seat 1 battlefield: Test Giant x1
+    and seat 2 battlefield: Test King x1, Test Bear x1, Test Queen x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Giant
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Giant with Test King and Test Giant with Test Bear
+    and seat 1 divides damage "Test Giant": "Test King" 1*5, "Test Bear" 1*0
+    and all pass
+    then seat 2 graveyard has Test King x1
+
+test "two blockers of the quality let the defending player divide"
+    given seat 1 battlefield: Test Giant x1
+    and seat 2 battlefield: Test King x1, Test Queen x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Giant
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Giant with Test King and Test Giant with Test Queen
+    and seat 2 divides damage "Test Giant": "Test King" 1*0, "Test Queen" 1*5
+    and all pass
+    then seat 2 graveyard has Test Queen x1
+
+test "losing banding also loses bands with other"
+    given seat 1 battlefield: Test King x1, Test Queen x1
+    and seat 1 hand: Test Discord x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Discord targeting seat 1 "Test King"
+    and the game reaches turn 1 declareattackers
+    then seat 1 is refused attacking with Test King and Test Queen banding 1+2
+
+test "banding from a spell lets creatures attack in a band"
+    given seat 1 battlefield: Test Bear x1, Test Ogre x1
+    and seat 1 hand: Test Drill x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Drill targeting seat 1 "Test Bear"
+    and the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Bear and Test Ogre banding 1+2
+    and all pass
+    then seat 2 life is 15
+
+test "a second banding adds nothing"
+    given seat 1 battlefield: Test Twice x1, Test Bear x1, Test Ogre x1
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Twice and Test Bear and Test Ogre banding 1+2+3
+
+test "a band triggers each member that becomes blocked and each creature that blocks"
+    given seat 1 battlefield: Test Bander x1, Test Quarry x1
+    and seat 2 battlefield: Test Guard x1, Test Hound x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bander and Test Quarry banding 1+2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Bander with Test Guard and Test Bander with Test Hound
+    and all pass
+    then seat 1 life is 23
+    and seat 2 life is 35
+
+test "an ability counts all creatures that block a member of a band"
+    given seat 1 battlefield: Test Bander x1, Test Brute x1
+    and seat 2 battlefield: Test Wall x1, Test Bear x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bander and Test Brute banding 1+2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Bander with Test Wall and Test Brute with Test Bear
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Brute is 3/3
+
+test "an ability finds the creatures banded with its source"
+    given seat 1 battlefield: Test Captain x1, Test Bear x1, Test Ogre x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Captain and Test Bear and Test Ogre banding 1+2
+    and all pass
+    then seat 2 life is 13
+
+test "a creature put onto the battlefield blocking a member blocks the whole band"
+    given seat 1 battlefield: Test Bander x1, Test Quarry x1
+    and seat 2 hand: Test Rescue x1
+    and seat 2 graveyard: Test Giant x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bander and Test Quarry banding 1+2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 casts Test Rescue targeting seat 2 "Test Giant" and seat 1 "Test Bander"
+    and seat 2 passes priority
+    and seat 1 passes priority
+    then Test Quarry is blocked
+    when seat 1 divides damage "Test Giant": "Test Bander" 1*5, "Test Quarry" 1*0
+    and all pass
+    then seat 1 battlefield has Test Quarry x1
+    and seat 1 life is 23
+    and seat 2 life is 20
+
+test "a quoted ability and a list with semicolons give banding"
+    given seat 1 battlefield: Test Hall x1, Test Queen x1, Test Jester x1, Test Kite x1, Test Bear x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Queen and Test Jester and Test Kite and Test Bear banding 1+2, 3+4
+    and all pass
+    then seat 2 life is 14
+
+test "an effect that takes away bands with other leaves banding"
+    given seat 1 battlefield: Test King x1, Test Queen x1, Test Bander x1
+    and seat 1 hand: Test Rift x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rift targeting seat 1 "Test King"
+    and all pass
+    and seat 1 casts Test Rift targeting seat 1 "Test Bander"
+    and the game reaches turn 1 declareattackers
+    then seat 1 is refused attacking with Test King and Test Queen banding 1+2
+    when seat 1 attacks with Test King and Test Bander banding 1+2
+    and all pass
+    then seat 2 life is 17
+
+test "every blocker of a band counts for the rampage of each copy of a large pile"
+    given seat 1 battlefield: Test Ram x40
+    and seat 1 hand: Test Cull x1
+    and seat 2 battlefield: Test Squire x40
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ram x40 banding 1
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Ram with Test Squire x40
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 casts Test Cull
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 graveyard has Test Ram x1
+
+test "a creature removed from combat leaves its band"
+    given seat 1 battlefield: Test Drummer x1, Test Bear x1
+    and seat 1 hand: Test Salve x1, Test Doom x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Drummer and Test Bear banding 1+2
+    and seat 1 casts Test Salve targeting seat 1 "Test Bear"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 activates Test Drummer
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Bear is 2/2
+    when all pass
+    then seat 2 life is 19
+
+test "creatures of another band are not banded with a creature"
+    given seat 1 battlefield: Test Drummer x1, Test Bear x1, Test Bander x1, Test Ogre x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Drummer and Test Bear and Test Bander and Test Ogre banding 1+2, 3+4
+    and seat 1 activates Test Drummer
+    and all pass
+    then seat 2 life is 12
+
+test "each creature of a banded pile divides its own damage"
+    given seat 1 battlefield: Test Twice x2, Test Bander x1
+    and seat 2 battlefield: Test Squire x1, Test Bear x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Twice x2 and Test Bander banding 1+2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Bander with Test Squire and Test Bander with Test Bear
+    and seat 1 divides damage "Test Twice": "Test Squire" 1*1, "Test Bear" 1*0 and "Test Twice": "Test Squire" 1*0, "Test Bear" 1*1 and "Test Bander": "Test Squire" 1*0, "Test Bear" 1*1
+    and all pass
+    then seat 2 graveyard has Test Squire x1
+    and seat 2 graveyard has Test Bear x1

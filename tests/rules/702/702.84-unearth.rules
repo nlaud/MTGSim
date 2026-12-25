@@ -1,0 +1,109 @@
+rule 702.84a
+title Unearth returns a card from the graveyard for one turn
+
+card "Test Wight" {2}{B} Creature - Zombie 3/2: Unearth {B}
+card "Test Paid Wight" {2}{B} Creature - Zombie 3/2: Unearth—Pay three {E}.
+card "Test Lasting Wight" {2}{B} Creature - Zombie 3/2: Persist\nUnearth {0}
+card "Test Tutor of Tombs" {0} Enchantment: Each creature card in your graveyard has unearth {0}.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Bolt" {0} Instant: Test Bolt deals 3 damage to any target.
+card "Test Recall" {0} Instant: Return target creature to its owner's hand.
+card "Test Flicker" {0} Instant: Exile target creature you control, then return it to the battlefield under your control.
+card "Test Sparks" {0} Sorcery: You get {E}{E}{E}.
+
+test "it has haste, attacks, and is exiled at the next end step"
+    given seat 1 graveyard: Test Wight
+    given turn 3 precombat main, seat 1
+    and seat 1 mana B: 1
+    when seat 1 activates Test Wight
+    and seat 1 pays automatically
+    then seat 1 graveyard has Test Wight x1
+    and the stack entry from "Test Wight" says: Unearth {B}
+    when all pass
+    then seat 1 battlefield has Test Wight x1
+    and seat 1 graveyard is empty
+    when the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Wight against seat 2
+    and all pass
+    and the game reaches turn 3 endstep
+    then the stack entry from "Test Wight" says: Unearth: exile this creature.
+    when all pass
+    then seat 1 exile has Test Wight x1
+    and seat 2 life is 17
+
+test "it is exiled instead of dying, and dying is what persist waits for"
+    given seat 1 graveyard: Test Lasting Wight
+    and seat 1 hand: Test Bolt x1
+    given turn 3 precombat main, seat 1
+    when seat 1 activates Test Lasting Wight
+    and all pass
+    and seat 1 casts Test Bolt targeting seat 1 "Test Lasting Wight"
+    and all pass
+    then seat 1 exile has Test Lasting Wight x1
+    and the stack is empty
+    and seat 1 battlefield is empty
+
+test "it is exiled instead of going to the hand"
+    given seat 1 graveyard: Test Lasting Wight
+    and seat 1 hand: Test Recall x1
+    given turn 3 precombat main, seat 1
+    when seat 1 activates Test Lasting Wight
+    and all pass
+    and seat 1 casts Test Recall targeting seat 1 "Test Lasting Wight"
+    and all pass
+    then seat 1 exile has Test Lasting Wight x1
+
+test "after another effect exiles and returns it, it stays"
+    given seat 1 graveyard: Test Lasting Wight
+    and seat 1 hand: Test Flicker x1
+    given turn 3 precombat main, seat 1
+    when seat 1 activates Test Lasting Wight
+    and all pass
+    and seat 1 casts Test Flicker targeting seat 1 "Test Lasting Wight"
+    and all pass
+    and the game reaches turn 3 endstep
+    and all pass
+    then seat 1 battlefield has Test Lasting Wight x1
+
+test "it can be activated only as a sorcery, and only from the graveyard"
+    given seat 1 graveyard: Test Lasting Wight
+    and seat 1 battlefield: Test Lasting Wight x1
+    given turn 4 precombat main, seat 2
+    when seat 2 passes priority
+    then seat 1 cannot activate Test Lasting Wight
+
+test "the cost may be something other than mana"
+    given seat 1 graveyard: Test Paid Wight
+    and seat 1 hand: Test Sparks x1
+    given turn 3 precombat main, seat 1
+    then seat 1 cannot activate Test Paid Wight
+    when seat 1 casts Test Sparks
+    and all pass
+    and seat 1 activates Test Paid Wight
+    then seat 1 has 0 energy counters
+    when all pass
+    then seat 1 battlefield has Test Paid Wight x1
+
+test "a card that another permanent gives unearth can use it"
+    given seat 1 graveyard: Test Bear
+    and seat 1 battlefield: Test Tutor of Tombs x1
+    given turn 3 precombat main, seat 1
+    when seat 1 activates Test Bear
+    and all pass
+    then seat 1 battlefield has Test Bear x1, Test Tutor of Tombs x1
+
+test "two copies unearthed in one turn are both exiled"
+    given seat 1 graveyard: Test Wight x2
+    given turn 3 precombat main, seat 1
+    and seat 1 mana B: 2
+    when seat 1 activates Test Wight
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 activates Test Wight
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Wight x2
+    when the game reaches turn 3 endstep
+    and all pass
+    and all pass
+    then seat 1 exile has Test Wight x2

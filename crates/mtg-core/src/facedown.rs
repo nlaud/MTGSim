@@ -1,12 +1,13 @@
 use crate::catalog::CardDef;
+use crate::copy::ArtSource;
 use crate::decision::{DecisionError, DecisionRequest, PriorityAction, SpecialActionKind};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::mana_by_hand::Payment;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId};
 use crate::qty::Qty;
-use crate::resolution::{PendingResolutionChoice, ResolutionContext, StepResult};
-use crate::zone::ZoneId;
+use crate::resolution::{PendingResolutionChoice, ResolutionContext, StepResult, StepResultItem};
+use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::card_face::CardFace;
 use mtg_ir::card_type::CardType;
 use mtg_ir::cost::Cost;
@@ -15,8 +16,9 @@ use mtg_ir::mana::ManaCost;
 use mtg_ir::obj_ref::CounterKind;
 use std::sync::LazyLock;
 
-pub(crate) struct TurnUpCost {
-    pub mana: ManaCost,
+#[derive(PartialEq)]
+pub struct TurnUpCost {
+    pub costs: Vec<Cost>,
     pub adds_p1p1_counter: bool,
 }
 
@@ -57,37 +59,84 @@ impl CardDef {
 }
 
 impl Game {
-    pub(crate) fn turn_up_cost(&self, gid: GroupId) -> Option<TurnUpCost> {
-        let group = self.battlefield.find(gid)?;
+    pub fn turn_up_costs(&self, gid: GroupId) -> Vec<TurnUpCost> {
+        let Some(group) = self.battlefield.find(gid) else {
+            return Vec::new();
+        };
         if !group.state.face_down {
-            return None;
+            return Vec::new();
         }
-        let def = self.get_card_def(&group.state.kind)?;
-        let face = def.faces.first().unwrap_or(&def.face);
-        for cost in &face.alternative_costs {
-            match cost {
-                Cost::Morph(mc) | Cost::Disguise(mc) => {
-                    return Some(TurnUpCost {
-                        mana: mc.clone(),
-                        adds_p1p1_counter: false,
-                    });
-                }
-                Cost::Megamorph(mc) => {
-                    return Some(TurnUpCost {
-                        mana: mc.clone(),
-                        adds_p1p1_counter: true,
-                    });
-                }
-                _ => {}
-            }
-        }
-        if group.state.manifested && face.card_types.contains(&CardType::Creature) {
-            return face.mana_cost.clone().map(|mana| TurnUpCost {
-                mana,
-                adds_p1p1_counter: false,
+        let faces = self.faces_if_turned_up(group);
+        let seat = self.effective_controller(group);
+        let mut ways = Vec::new();
+        let costs = if self.compute_characteristics(group).lost_all_abilities {
+            Vec::new()
+        } else {
+            faces
+                .iter()
+                .flat_map(|face| &face.alternative_costs)
+                .collect()
+        };
+        for cost in costs {
+            let (costs, adds_p1p1_counter) = match cost {
+                Cost::Morph(costs) => (self.morph_cost(seat, costs), false),
+                Cost::Megamorph(costs) => (self.morph_cost(seat, costs), true),
+                Cost::Disguise(costs) => (costs.clone(), false),
+                _ => continue,
+            };
+            ways.push(TurnUpCost {
+                costs,
+                adds_p1p1_counter,
             });
         }
-        None
+        if group.state.manifested
+            && let Some(def) = self.get_card_def(&group.state.kind)
+            && let face = def.faces.first().unwrap_or(&def.face)
+            && face.card_types.contains(&CardType::Creature)
+            && let Some(mana) = face.mana_cost.clone()
+        {
+            let by_mana_cost = TurnUpCost {
+                costs: vec![Cost::Mana(mana)],
+                adds_p1p1_counter: false,
+            };
+            if !ways.contains(&by_mana_cost) {
+                ways.push(by_mana_cost);
+            }
+        }
+        ways
+    }
+
+    fn faces_if_turned_up(&self, group: &Group) -> Vec<CardFace> {
+        if let Some(copied) = self.latest_copy_effect(group) {
+            return copied
+                .and_then(|art| self.printed_face_of(&art))
+                .into_iter()
+                .collect();
+        }
+        let components = group.state.merged.iter().map(|part| &part.kind);
+        std::iter::once(&group.state.kind)
+            .chain(components)
+            .filter_map(|kind| match kind {
+                ObjectKind::Card(oracle_id) => self.printed_face_of(&ArtSource::Card {
+                    oracle_id: oracle_id.clone(),
+                    face: 0,
+                }),
+                ObjectKind::Token(token) => {
+                    self.printed_face_of(&ArtSource::Token(Box::new(token.clone())))
+                }
+                ObjectKind::Ability(_) => None,
+            })
+            .collect()
+    }
+
+    fn printed_face_of(&self, art: &ArtSource) -> Option<CardFace> {
+        match art {
+            ArtSource::Card { oracle_id, face } => {
+                let def = self.catalog.peek(oracle_id)?;
+                Some(def.faces.get(*face).unwrap_or(&def.face).clone())
+            }
+            ArtSource::Token(token) => self.printed_face_of(token.copy_art.as_deref()?),
+        }
     }
 
     pub(crate) fn face_up_actions(&self, seat: usize) -> Vec<PriorityAction> {
@@ -95,13 +144,16 @@ impl Game {
             .groups
             .iter()
             .filter(|g| g.state.face_down && self.effective_controller(g) == seat)
-            .filter(|g| {
-                self.turn_up_cost(g.id)
-                    .is_some_and(|cost| self.can_afford(seat, &cost.mana))
-            })
-            .map(|g| PriorityAction::Special {
-                group_id: g.id,
-                action: SpecialActionKind::TurnFaceUp,
+            .flat_map(|g| {
+                self.turn_up_costs(g.id)
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(_, cost)| self.can_pay_special_costs(seat, g.id, &cost.costs, 0))
+                    .map(|(cost, _)| PriorityAction::Special {
+                        group_id: g.id,
+                        action: SpecialActionKind::TurnFaceUp { cost },
+                    })
+                    .collect::<Vec<_>>()
             })
             .collect()
     }
@@ -125,16 +177,30 @@ impl Game {
         &mut self,
         seat: usize,
         gid: GroupId,
+        cost: usize,
     ) -> Result<Payment, DecisionError> {
-        let cost = self
-            .turn_up_cost(gid)
+        let paid = self
+            .turn_up_costs(gid)
+            .into_iter()
+            .nth(cost)
             .ok_or(DecisionError::ObjectNotFound(gid.0))?;
-        if self.pay_for_special(seat, &cost.mana, gid, SpecialActionKind::TurnFaceUp)?
-            == Payment::ByHand
+        let x = self.paid_x.take();
+        if self.pay_special_costs(
+            seat,
+            gid,
+            SpecialActionKind::TurnFaceUp { cost },
+            &paid.costs,
+        )? == Payment::ByHand
         {
             return Ok(Payment::ByHand);
         }
-        self.turn_face_up(gid, &Qty::ONE, cost.adds_p1p1_counter);
+        let turned = match x {
+            Some(x) => self
+                .modify_battlefield_state(gid, &Qty::ONE, |state| state.x_value = Some(x))
+                .unwrap_or(gid),
+            None => gid,
+        };
+        self.turn_face_up(turned, &Qty::ONE, paid.adds_p1p1_counter);
         Ok(Payment::Paid)
     }
 
@@ -295,6 +361,12 @@ impl Game {
             .groups
             .iter()
             .chain(self.stack.iter_top_to_bottom())
+            .chain(
+                self.exile
+                    .groups
+                    .iter()
+                    .filter(|g| g.state.foretold.is_some()),
+            )
             .filter(|g| g.state.face_down && owner.is_none_or(|o| g.state.owner == o))
             .map(|g| g.state.clone())
             .collect();
@@ -389,19 +461,18 @@ impl Game {
         if group.state.face_down || group.state.melded.is_some() {
             return;
         }
-        let ObjectKind::Card(_) = &group.state.kind else {
-            return;
-        };
-        let double_faced = |kind: &ObjectKind| {
-            self.get_card_def(kind)
-                .is_none_or(|d| d.faces.len() > 1 && d.layout != mtg_ir::CardLayout::Split)
+        let double_faced = |kind: &ObjectKind| match kind {
+            ObjectKind::Token(token) => token.back.is_some(),
+            _ => self
+                .get_card_def(kind)
+                .is_none_or(|d| d.faces.len() > 1 && d.layout != mtg_ir::CardLayout::Split),
         };
         if double_faced(&group.state.kind)
             || group
                 .state
                 .merged
                 .iter()
-                .any(|part| matches!(part.kind, ObjectKind::Card(_)) && double_faced(&part.kind))
+                .any(|part| double_faced(&part.kind))
         {
             return;
         }
@@ -422,7 +493,7 @@ impl Game {
         eff: &Effect,
         controller: usize,
         context: &mut ResolutionContext,
-        _step_res: &mut StepResult,
+        step_res: &mut StepResult,
     ) {
         match eff {
             Effect::TurnFaceDown { target } => {
@@ -486,56 +557,113 @@ impl Game {
                     }
                 }
             }
-            Effect::Manifest { player, kind } => {
-                for seat in self.eval_context_player(player, controller, context) {
-                    self.begin_manifest(seat, *kind, context);
+            Effect::Manifest {
+                player,
+                kind,
+                count,
+            } => {
+                let count = self.eval_amount(count, context);
+                let seats = self.eval_context_player(player, controller, context);
+                for seat in self.apnap_order(seats) {
+                    if *kind == ManifestKind::ManifestDread {
+                        context
+                            .queued_choices
+                            .push(crate::queued_choices::QueuedChoice::ManifestDread { seat });
+                        continue;
+                    }
+                    for _ in 0..count.to_usize().unwrap_or(0) {
+                        let manifested = self.manifest_top_card(seat, *kind == ManifestKind::Cloak);
+                        step_res
+                            .objects
+                            .extend(manifested.and_then(|gid| self.permanent_result(gid)));
+                    }
                 }
+                self.run_queued_choices(context);
             }
             _ => {}
         }
     }
 
-    fn begin_manifest(&mut self, seat: usize, kind: ManifestKind, context: &mut ResolutionContext) {
-        if self.players[seat].library.is_empty() {
+    pub(crate) fn begin_manifest_dread(&mut self, seat: usize, context: &mut ResolutionContext) {
+        let cards = expand_top(self, seat, 2);
+        if cards.len() < 2 {
+            let manifested = self.manifest_top_card(seat, false);
+            self.note_manifested(manifested, context);
+            self.keyword_action_done(mtg_ir::KeywordAction::ManifestDread, seat, None);
             return;
         }
-        if kind == ManifestKind::ManifestDread {
-            let cards = expand_top(self, seat, 2);
-            if cards.len() == 2 {
-                let piles = cards.iter().map(|c| vec![self.pile_card(c)]).collect();
-                context.pending = Some(PendingResolutionChoice::Piles {
-                    state: crate::piles::PileState {
-                        library_owner: seat,
-                        cards,
-                        first_pile: None,
-                        separator: seat,
-                        picker: seat,
-                    },
-                    manifest_dread: true,
-                });
-                self.pending_request = Some(DecisionRequest::ChoosePile {
-                    seat,
-                    piles,
-                    purpose: crate::piles::PilePurpose::Manifest,
-                });
-                return;
-            }
-        }
-        self.manifest_top_card(seat, kind == ManifestKind::Cloak);
+        let piles = cards.iter().map(|c| vec![self.pile_card(c)]).collect();
+        context.pending = Some(PendingResolutionChoice::Piles {
+            state: crate::piles::PileState {
+                library_owner: seat,
+                cards,
+                first_pile: None,
+                separator: seat,
+                picker: seat,
+            },
+            manifest_dread: true,
+        });
+        self.pending_request = Some(DecisionRequest::ChoosePile {
+            seat,
+            piles,
+            purpose: crate::piles::PilePurpose::Manifest,
+        });
     }
 
-    pub(crate) fn manifest_top_card(&mut self, seat: usize, cloak: bool) {
-        let Some(top) = self.players[seat].library.top().map(|g| g.id) else {
-            return;
-        };
+    pub(crate) fn note_manifested(
+        &self,
+        manifested: Option<GroupId>,
+        context: &mut ResolutionContext,
+    ) {
+        if let Some(item) = manifested.and_then(|gid| self.permanent_result(gid))
+            && let Some(step) = context.steps.last_mut()
+        {
+            step.objects.push(item);
+        }
+    }
+
+    pub(crate) fn cant_manifest(&self, seat: usize, card: &Group) -> bool {
+        let mut face_down = card.clone();
+        face_down.state.face_down = true;
+        face_down.state.manifested = true;
+        face_down.state.controller = crate::object::PlayerId(seat);
+        self.cant_enter_battlefield(&face_down, seat)
+    }
+
+    pub(crate) fn manifest_top_card(&mut self, seat: usize, cloak: bool) -> Option<GroupId> {
+        let top = self.players[seat]
+            .library
+            .top()
+            .filter(|card| !self.cant_manifest(seat, card))
+            .map(|g| g.id)?;
         let new_id = self.gen_group_id();
-        let Some(group) = self.players[seat].library.split_off(top, &Qty::ONE, new_id) else {
-            return;
-        };
-        self.put_face_down(seat, group, cloak, ZoneId::Library(seat));
+        let group = self.players[seat]
+            .library
+            .split_off(top, &Qty::ONE, new_id)?;
+        Some(self.put_face_down(seat, group, cloak, ZoneId::Library(seat)))
     }
 
-    pub(crate) fn put_face_down(&mut self, seat: usize, group: Group, cloak: bool, from: ZoneId) {
+    pub(crate) fn permanent_result(&self, gid: GroupId) -> Option<StepResultItem> {
+        let group = self.battlefield.find(gid)?;
+        Some(StepResultItem {
+            group_id: gid,
+            qty: Qty::ONE,
+            snapshot: ObjectSnapshot {
+                old_group_id: gid,
+                state: group.state.clone(),
+                zone: ZoneId::Battlefield,
+                types: None,
+            },
+        })
+    }
+
+    pub(crate) fn put_face_down(
+        &mut self,
+        seat: usize,
+        group: Group,
+        cloak: bool,
+        from: ZoneId,
+    ) -> GroupId {
         let mut state = group.state;
         state.become_new_object();
         state.face_down = true;
@@ -557,6 +685,7 @@ impl Game {
             },
             qty: Qty::ONE,
         });
+        gid
     }
 }
 

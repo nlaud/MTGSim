@@ -1,0 +1,94 @@
+rule 701.4a
+rule 701.4b
+title Beholding reveals a card of the quality from the hand or chooses a permanent of the quality
+
+card "Test Mountain" Land - Mountain
+card "Test Hydra" {0} Creature - Hydra 3/4
+card "Test Dragon" {0} Creature - Dragon 1/1
+card "Test Breath" {0} Instant: As an additional cost to cast this spell, you may behold a Hydra.\nTarget player loses 1 life. If a Hydra was beheld, you gain 3 life.
+card "Test Squire" {R} Creature - Human 1/1: As an additional cost to cast this spell, behold a Dragon or pay {2}.
+card "Test Smash" {0} Instant: Destroy target creature.
+
+test "beholding a card from the hand reveals it and keeps it in the hand"
+    given seat 1 hand: Test Hydra x1, Test Breath x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Breath targeting seat 2
+    then seat 1 is asked to choose behold
+    when seat 1 beholds Test Hydra
+    and all pass
+    then seat 1 life is 23
+    and seat 1 hand has Test Hydra x1
+    and seat 2 log says: Test Hydra
+
+test "beholding chooses a permanent of the quality on the battlefield"
+    given seat 1 battlefield: Test Hydra x1
+    and seat 1 hand: Test Breath x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Breath targeting seat 2
+    and seat 1 beholds Test Hydra
+    and all pass
+    then seat 1 life is 23
+    and seat 1 battlefield has Test Hydra x1
+
+test "a card without the quality cannot be beheld"
+    given seat 1 battlefield: Test Dragon x1
+    and seat 1 hand: Test Dragon x1, Test Breath x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Breath targeting seat 2
+    then seat 1 is refused beholding Test Dragon
+
+test "a player who does not behold gets no bonus"
+    given seat 1 hand: Test Hydra x1, Test Breath x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Breath targeting seat 2
+    and seat 1 declines to behold
+    and all pass
+    then seat 1 life is 20
+    and seat 2 life is 19
+    and seat 2 log never says: Test Hydra
+
+test "a Hydra was beheld even when the beheld permanent is gone as the spell resolves"
+    given seat 1 battlefield: Test Hydra x1
+    and seat 1 hand: Test Breath x1
+    and seat 2 hand: Test Smash x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Breath targeting seat 2
+    and seat 1 beholds Test Hydra
+    and seat 1 passes priority
+    and seat 2 casts Test Smash targeting seat 1 "Test Hydra"
+    and all pass
+    then seat 1 graveyard has Test Hydra x1
+    and seat 1 life is 23
+
+test "beholding replaces the extra mana of a behold-or-pay cost"
+    given seat 1 battlefield: Test Mountain x3, Test Dragon x1
+    and seat 1 hand: Test Squire x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Squire
+    then seat 1 is asked to choose behold
+    when seat 1 beholds Test Dragon
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Squire x1
+    and seat 1 has 2 piles of Test Mountain
+
+test "a player who does not behold pays the extra mana"
+    given seat 1 battlefield: Test Mountain x3, Test Dragon x1
+    and seat 1 hand: Test Squire x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Squire
+    and seat 1 declines to behold
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Squire x1
+    and seat 1 has 1 pile of Test Mountain
+
+test "a player with nothing to behold cannot cast a spell whose extra mana they cannot pay"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Squire x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Squire

@@ -1,0 +1,80 @@
+rule 701.65a
+rule 701.65b
+title Airbending exiles a permanent or spell so its owner may cast it for {2} and triggers when an object is exiled
+
+card "Test Airbend" {0} Sorcery: Airbend target creature.
+card "Test Airbend Spell" {0} Instant: Airbend target spell.
+card "Test Wind Watch" {0} Enchantment: Whenever you airbend, you gain 2 life.
+card "Test Giant" {4}{G} Creature - Giant 5/5
+card "Test Gust" {0} Sorcery: Airbend up to two target creatures.
+card "Test Bolt" {0} Instant: Destroy target creature.
+card "Test Plains" Basic Land - Plains: {T}: Add {W}.
+card "Test Forest" Basic Land - Forest: {T}: Add {G}.
+
+test "airbend exiles a creature and lets its owner cast it for two generic mana"
+    given seat 1 battlefield: Test Giant x1, Test Wind Watch x1, Test Plains x2
+    and seat 1 hand: Test Airbend x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Airbend targeting seat 1 "Test Giant"
+    and all pass
+    then seat 1 exile has Test Giant x1
+    and seat 1 life is 22
+    when seat 1 casts Test Giant
+    and all pass
+    then seat 1 battlefield has Test Giant x1
+
+test "airbend on an opponent's creature lets that owner cast it for two"
+    given seat 2 battlefield: Test Giant x1, Test Plains x2
+    and seat 1 battlefield: Test Wind Watch x1
+    and seat 1 hand: Test Airbend x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Airbend targeting seat 2 "Test Giant"
+    and all pass
+    then seat 2 exile has Test Giant x1
+    and seat 1 life is 22
+    and seat 1 cannot cast Test Giant
+    when seat 1 passes priority
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Giant
+    and all pass
+    then seat 2 battlefield has Test Giant x1
+
+test "airbend exiles a spell on the stack and lets its owner cast it for two"
+    given seat 1 battlefield: Test Wind Watch x1
+    and seat 2 battlefield: Test Plains x4, Test Forest x1
+    and seat 2 hand: Test Giant x1
+    and seat 1 hand: Test Airbend Spell x1
+    and seat 1 life: 20
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Giant
+    and seat 2 passes priority
+    and seat 1 casts Test Airbend Spell targeting seat 2 "Test Giant"
+    and all pass
+    then seat 2 exile has Test Giant x1
+    and seat 1 life is 22
+
+test "airbend trigger does not fire when the target leaves before resolution"
+    given seat 1 battlefield: Test Giant x1, Test Wind Watch x1
+    and seat 1 hand: Test Airbend x1, Test Bolt x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Airbend targeting seat 1 "Test Giant"
+    and seat 1 casts Test Bolt targeting seat 1 "Test Giant"
+    and all pass
+    then seat 1 graveyard has Test Giant x1
+    and seat 1 life is 20
+
+test "airbending several creatures lets each owner cast their own card and triggers one time"
+    given seat 1 battlefield: Test Giant x1, Test Wind Watch x1, Test Plains x1
+    and seat 2 battlefield: Test Giant x1
+    and seat 1 hand: Test Gust x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gust targeting seat 1 "Test Giant" and seat 2 "Test Giant"
+    and all pass
+    then seat 1 exile has Test Giant x1
+    and seat 2 exile has Test Giant x1
+    and seat 1 life is 22
+    and seat 1 cannot cast Test Giant

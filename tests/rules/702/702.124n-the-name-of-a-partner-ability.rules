@@ -1,0 +1,19 @@
+rule 702.124n
+title An effect that names a partner ability means only that one, and partner means partner, its variants and partner with
+
+card "Test Alice" {W} Creature - Human 1/1: Partner
+card "Test Erin" {W} Creature - Human 2/2: Partner with Test Finn
+card "Test Iris" {W} Creature - Human 3/3: Partner - Survivors
+card "Test Liam" {W} Creature - Human 4/4: Choose a Background
+card "Test Mia" {W} Creature - Human 5/5: Doctor's companion
+card "Test Club" {0} Enchantment: Creatures you control with partner get +10/+0.
+card "Test Clinic" {0} Enchantment: Creatures you control with doctor's companion get +20/+0.
+
+test "each effect finds its own ability"
+    given seat 1 battlefield: Test Alice x1, Test Erin x1, Test Iris x1, Test Liam x1, Test Mia x1, Test Club x1, Test Clinic x1
+    given turn 1 main1, seat 1
+    then Test Alice is 11/1
+    and Test Erin is 12/2
+    and Test Iris is 13/3
+    and Test Liam is 4/4
+    and Test Mia is 25/5

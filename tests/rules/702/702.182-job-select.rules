@@ -1,0 +1,32 @@
+rule 702.182a
+title Job select makes a Hero and attaches the Equipment to it
+
+card "Test Staff" {0} Artifact - Equipment: Job select\nEquipped creature gets +1/+2.\nEquip {2}
+card "Test Twin Staff" {0} Artifact - Equipment: Job select\nJob select\nEquipped creature gets +1/+2.\nEquip {2}
+card "Test Shatter" {0} Instant: Destroy target artifact.
+
+test "the Equipment enters with a Hero that holds it"
+    given seat 1 hand: Test Staff x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Staff
+    and all pass
+    then seat 1 "Hero" is 2/3
+    and Test Staff is attached to Hero
+
+test "the Hero stays when the Equipment is gone"
+    given seat 1 hand: Test Staff x1, Test Shatter x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Staff
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 casts Test Shatter targeting seat 1 "Test Staff"
+    and all pass
+    then seat 1 "Hero" is 1/1
+    and seat 1 graveyard has Test Staff x1
+
+test "each instance makes a Hero"
+    given seat 1 hand: Test Twin Staff x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Staff
+    and all pass
+    then seat 1 battlefield has Hero x2

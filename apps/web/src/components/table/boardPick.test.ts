@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
+import type { PermanentPickPurpose } from '../../generated/PermanentPickPurpose';
 import {
   attackCostOf,
   boardPickOf,
   canAddPartyMember,
   defaultPileQty,
+  mostOfPile,
   pickReady,
   pickStatus,
-  sectorName,
 } from './boardPick';
+import { sectorName } from './sectorName';
 import { makeGroupView, makeObjectViewState } from './testGroups';
 
 const sacrifice: DecisionRequest = {
@@ -16,6 +18,8 @@ const sacrifice: DecisionRequest = {
   seat: 0,
   filter: { hasType: 'creature' },
   count: '2',
+  upTo: false,
+  materialsAtLeast: null,
   options: [
     [1, '5'],
     [2, '1'],
@@ -29,6 +33,7 @@ const crew: DecisionRequest = {
   kind: 'chooseCrew',
   seat: 0,
   vehicle: 9,
+  keyword: 'crew',
   power: 5,
   options: [
     [1, '4', 2],
@@ -146,6 +151,61 @@ describe('a sacrifice cost picked on the board', () => {
     expect(defaultPileQty(pick, new Map([[2, '1']]), 1)).toBe(1n);
     expect(pickStatus(pick, new Map([[2, '1']]))).toBe('Sacrifice 2: creature (1/2 chosen)');
   });
+
+  it('never offers more of a pile than the cost still needs', () => {
+    if (pick.kind !== 'sacrifice') throw new Error('not a sacrifice');
+    expect(mostOfPile(pick, new Map(), 1)).toBe(2n);
+    expect(mostOfPile(pick, new Map([[2, '1']]), 1)).toBe(1n);
+    expect(mostOfPile(pick, new Map(), 2)).toBe(1n);
+    expect(mostOfPile(pick, new Map([[1, '2']]), 2)).toBe(1n);
+  });
+});
+
+describe('the creatures that a creature with devour takes', () => {
+  const pick = boardPickOf({ ...sacrifice, upTo: true, count: '6', sourceName: 'Test Maw' });
+  if (pick === null) throw new Error('the pick is on the board');
+
+  it('is ready with any number, one of a pile at first', () => {
+    expect(pick.kind).toBe('devour');
+    expect(pickReady(pick, new Map())).toBe(false);
+    expect(pickReady(pick, new Map([[1, '3']]))).toBe(true);
+    expect(defaultPileQty(pick, new Map(), 1)).toBe(1n);
+    expect(pickStatus(pick, new Map([[1, '3']]), 'Test Maw')).toBe(
+      'Test Maw: click each creature to devour (3 chosen)',
+    );
+  });
+});
+
+describe('the materials of craft', () => {
+  const pickFor = (materialsAtLeast: number) => {
+    const pick = boardPickOf({
+      ...sacrifice,
+      materialsAtLeast,
+      count: '3',
+      sourceName: 'Test Kiln',
+    });
+    if (pick === null) throw new Error('the pick is on the board');
+    return pick;
+  };
+
+  it('needs what the graveyard cannot give, and no more than the cost', () => {
+    const pick = pickFor(2);
+    expect(pick.kind).toBe('materials');
+    expect(pickReady(pick, new Map([[1, '1']]))).toBe(false);
+    expect(pickReady(pick, new Map([[1, '2']]))).toBe(true);
+    expect(pickReady(pick, new Map([[1, '4']]))).toBe(false);
+    expect(pickStatus(pick, new Map([[1, '2']]), 'Test Kiln')).toBe(
+      'Test Kiln: click each creature to exile (2 chosen)',
+    );
+  });
+
+  it('says that cards in the graveyard can pay for all of it', () => {
+    const pick = pickFor(0);
+    expect(pickReady(pick, new Map())).toBe(false);
+    expect(pickStatus(pick, new Map(), 'Test Kiln')).toBe(
+      'Test Kiln: click each creature to exile, or use cards in your graveyard (0 chosen)',
+    );
+  });
 });
 
 describe('a crew cost picked on the board', () => {
@@ -157,8 +217,29 @@ describe('a crew cost picked on the board', () => {
     expect(pickReady(pick, new Map([[1, '3']]))).toBe(true);
     expect(defaultPileQty(pick, new Map([[2, '1']]), 1)).toBe(2n);
     expect(pickStatus(pick, new Map([[1, '1']]))).toBe(
-      'Crew 5: tap creatures with power 5 or more (2 chosen)',
+      'Crew 5: tap creatures with total power 5 or more (2 so far)',
     );
+  });
+
+  it('names saddle', () => {
+    const saddle = boardPickOf({ ...crew, keyword: 'saddle' });
+    if (!saddle) throw new Error('no pick');
+    expect(pickStatus(saddle, new Map())).toBe(
+      'Saddle 5: tap creatures with total power 5 or more (0 so far)',
+    );
+  });
+
+  it('needs a creature to station, even one with power 0', () => {
+    const station = boardPickOf({
+      ...crew,
+      keyword: 'station',
+      power: 0,
+      options: [[1, '1', 0]],
+    });
+    if (!station) throw new Error('no pick');
+    expect(pickReady(station, new Map())).toBe(false);
+    expect(pickReady(station, new Map([[1, '1']]))).toBe(true);
+    expect(pickStatus(station, new Map([[1, '1']]))).toContain('(0 so far)');
   });
 });
 
@@ -291,5 +372,258 @@ describe('boardPickOf for a sticker', () => {
     expect(pick).toEqual({ kind: 'sticker', candidates: [4, 7], what: 'Name sticker: Dark' });
     if (pick === null) throw new Error('no pick');
     expect(pickStatus(pick, new Map())).toContain('Name sticker: Dark');
+  });
+});
+
+describe('the behold pick', () => {
+  const request: DecisionRequest = {
+    kind: 'chooseBehold',
+    seat: 0,
+    quality: 'Dragon',
+    options: [4, 7],
+    orPay: {
+      generic: 2,
+      white: 0,
+      blue: 0,
+      black: 0,
+      red: 0,
+      green: 0,
+      colorless: 0,
+      hybrid: [],
+      phyrexian: [],
+      snow: 0,
+      x: 0,
+    },
+    cancellable: true,
+    sourceName: 'Test Hatchling',
+    text: '',
+  };
+
+  it('lights only the permanents of the options, and offers to pay instead', () => {
+    const pick = boardPickOf(request, [makeGroupView(4), makeGroupView(5)]);
+    expect(pick).toEqual({ kind: 'behold', candidates: [4], quality: 'Dragon', orPay: '{2}' });
+    expect(pick && pickStatus(pick, new Map())).toBe(
+      'Behold a Dragon: click a Dragon you control or a Dragon card in your hand',
+    );
+  });
+
+  it('has nothing to pay instead for an optional behold', () => {
+    expect(boardPickOf({ ...request, orPay: null }, [])).toEqual({
+      kind: 'behold',
+      candidates: [],
+      quality: 'Dragon',
+      orPay: null,
+    });
+  });
+});
+
+describe('boardPickOf for proliferate and permanent picks', () => {
+  it('maps chooseProliferate to permanent and player candidates and is always ready', () => {
+    const pick = boardPickOf({
+      kind: 'chooseProliferate',
+      seat: 0,
+      permanentOptions: [
+        [3, '1'],
+        [7, '4'],
+      ],
+      playerOptions: [1],
+      sourceName: 'Test Pulse',
+      text: '',
+    });
+    expect(pick).toEqual({
+      kind: 'proliferate',
+      candidates: [3, 7],
+      max: new Map([
+        [3, '1'],
+        [7, '4'],
+      ]),
+      players: [1],
+    });
+    expect(pick && defaultPileQty(pick, new Map(), 7)).toBe(4n);
+    expect(pick && pickReady(pick, new Map())).toBe(true);
+    expect(pick && pickStatus(pick, new Map([[3, '1']]))).toBe(
+      'Proliferate: click permanents and players with counters (1 chosen)',
+    );
+  });
+
+  it('says what happens to the one permanent that an effect asks for', () => {
+    const statusOf = (purpose: PermanentPickPurpose) => {
+      const pick = boardPickOf({
+        kind: 'choosePermanent',
+        seat: 0,
+        cancellable: false,
+        purpose,
+        options: [2, 4],
+        sourceName: 'Test Grove',
+        text: '',
+      });
+      return pick && pickStatus(pick, new Map(), 'Test Grove');
+    };
+    expect(statusOf({ kind: 'putCounters' })).toBe(
+      'Test Grove: click the permanent to put the counters on',
+    );
+    expect(statusOf({ kind: 'exile' })).toBe('Test Grove: click the permanent to exile');
+    expect(statusOf({ kind: 'affect' })).toBe('Test Grove: click the permanent it affects');
+    expect(statusOf({ kind: 'returnToHand', count: 1 })).toBe(
+      "Test Grove: click a permanent to return to its owner's hand",
+    );
+  });
+
+  it('maps choosePermanent for populate, bolster, and amass', () => {
+    const populate = boardPickOf({
+      kind: 'choosePermanent',
+      seat: 0,
+      cancellable: false,
+      purpose: { kind: 'populate' },
+      options: [2, 4],
+      sourceName: 'Test Song',
+      text: '',
+    });
+    expect(populate && pickStatus(populate, new Map())).toBe(
+      'Populate: click a creature token you control to copy',
+    );
+    const exploit = boardPickOf({
+      kind: 'choosePermanent',
+      seat: 0,
+      cancellable: true,
+      purpose: { kind: 'exploit' },
+      options: [2, 4],
+      sourceName: 'Test Ghoul',
+      text: '',
+    });
+    expect(exploit && pickStatus(exploit, new Map())).toBe(
+      'Exploit: click a creature you control to sacrifice, or decline',
+    );
+    const harmonize = (mayDecline: boolean) => {
+      const pick = boardPickOf({
+        kind: 'choosePermanent',
+        seat: 0,
+        cancellable: true,
+        purpose: { kind: 'harmonize', mayDecline },
+        options: [2, 4],
+        sourceName: 'Test Song',
+        text: '',
+      });
+      return pick && pickStatus(pick, new Map());
+    };
+    expect(harmonize(true)).toBe(
+      'Harmonize: click an untapped creature you control to tap. Its power lowers the cost of the spell, or decline',
+    );
+    expect(harmonize(false)).toBe(
+      'Harmonize: click an untapped creature you control to tap. Its power lowers the cost of the spell',
+    );
+    const bolster = boardPickOf({
+      kind: 'choosePermanent',
+      seat: 0,
+      cancellable: false,
+      purpose: { kind: 'bolster', count: 2 },
+      options: [2, 4],
+      sourceName: 'Test Call',
+      text: '',
+    });
+    expect(bolster && pickStatus(bolster, new Map())).toBe(
+      'Bolster 2: click a creature with the least toughness',
+    );
+    const amass = boardPickOf({
+      kind: 'choosePermanent',
+      seat: 0,
+      cancellable: false,
+      purpose: { kind: 'amass', subtype: 'Orc', count: 3 },
+      options: [2, 4],
+      sourceName: 'Test Horde',
+      text: '',
+    });
+    expect(amass && pickStatus(amass, new Map())).toBe(
+      'Amass Orcs 3: click an Army creature you control',
+    );
+  });
+});
+
+describe('exert, player and explore picks', () => {
+  const pile = makeGroupView(4, { qty: '3' });
+
+  it('exerts whole piles by default and needs one attacker for the confirm button', () => {
+    const pick = boardPickOf({ kind: 'chooseExert', seat: 0, options: [4] }, [pile]);
+    if (pick?.kind !== 'exert') throw new Error('no exert pick');
+    expect(pick.candidates).toEqual([4]);
+    expect(pickReady(pick, new Map())).toBe(false);
+    expect(defaultPileQty(pick, new Map(), 4)).toBe(3n);
+    expect(pickReady(pick, new Map([[4, '2']]))).toBe(true);
+    expect(pickStatus(pick, new Map([[4, '2']]))).toContain('(2 chosen)');
+  });
+
+  it('offers the seats of a player choice and no permanents', () => {
+    const pick = boardPickOf({
+      kind: 'choosePlayer',
+      seat: 0,
+      options: [1, 2],
+      assists: false,
+      gift: null,
+      cancellable: false,
+      sourceName: 'Test Duel',
+      text: 'Choose an opponent to clash with.',
+    });
+    expect(pick).toMatchObject({ kind: 'player', candidates: [], seats: [1, 2] });
+    expect(pick && pickStatus(pick, new Map(), 'Test Duel')).toBe(
+      'Choose a player for Test Duel: click a seat',
+    );
+  });
+
+  it('names the gift that the chosen opponent gets', () => {
+    const pick = boardPickOf({
+      kind: 'choosePlayer',
+      seat: 0,
+      options: [1, 2],
+      assists: false,
+      gift: 'tappedFish',
+      cancellable: true,
+      sourceName: 'Test Pond',
+      text: '',
+    });
+    expect(pick && pickStatus(pick, new Map(), 'Test Pond')).toBe(
+      'Gift for Test Pond: click the opponent who gets a tapped Fish',
+    );
+  });
+
+  it('offers the helpers of a spell with assist, and the caster only as a button', () => {
+    const pick = boardPickOf({
+      kind: 'choosePlayer',
+      seat: 0,
+      options: [0, 2],
+      assists: true,
+      gift: null,
+      cancellable: true,
+      sourceName: 'Test Bridge',
+      text: '',
+    });
+    expect(pick).toMatchObject({ kind: 'player', seats: [2], alone: 0 });
+    expect(pick && pickStatus(pick, new Map(), 'Test Bridge')).toBe(
+      'Assist: click a player who may pay for Test Bridge',
+    );
+  });
+
+  it('asks which creature explores first', () => {
+    const pick = boardPickOf({
+      kind: 'choosePermanent',
+      seat: 0,
+      cancellable: false,
+      options: [4, 5],
+      purpose: { kind: 'explore' },
+      sourceName: '',
+      text: '',
+    });
+    expect(pick && pickStatus(pick, new Map())).toContain('explores first');
+  });
+
+  it('counts players and permanents together when proliferating', () => {
+    const pick = boardPickOf({
+      kind: 'chooseProliferate',
+      seat: 0,
+      permanentOptions: [[4, '1']],
+      playerOptions: [1],
+      sourceName: '',
+      text: '',
+    });
+    expect(pick && pickStatus(pick, new Map([[4, '1']]), '', 1)).toContain('(2 chosen)');
   });
 });

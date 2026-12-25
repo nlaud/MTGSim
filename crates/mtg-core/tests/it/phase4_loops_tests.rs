@@ -38,6 +38,7 @@ fn mage_ability(restrictions: Vec<ActivationRestriction>) -> Ability {
         }],
         is_mana_ability: false,
         restrictions,
+        keyword: None,
     }
 }
 
@@ -334,6 +335,7 @@ fn a_loop_that_costs_life_ends_when_the_player_loses() {
             ],
             is_mana_ability: false,
             restrictions: vec![],
+            keyword: None,
         }],
     ));
     let mut game = new_game(cat, 20);

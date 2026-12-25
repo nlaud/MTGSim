@@ -1,0 +1,46 @@
+rule 702.97a
+title Scavenge exiles a creature card for counters equal to its power
+
+card "Test Carcass" {4}{G} Creature - Beast 4/2: Scavenge {0}
+card "Test Growing Carcass" {4}{G} Creature - Beast */*: ~'s power and toughness are each equal to the number of lands you control.\nScavenge {0}
+card "Test Field" Land
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Cub" {0} Creature - Bear 1/1
+card "Test Rot Farmer" {0} Enchantment: Each green creature card in your graveyard has scavenge. The scavenge cost is equal to its mana cost.
+
+test "the target gets counters equal to the power of the card"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 graveyard: Test Carcass
+    given turn 3 precombat main, seat 1
+    when seat 1 activates Test Carcass targeting seat 1 "Test Bear"
+    then seat 1 exile has Test Carcass x1
+    and seat 1 graveyard is empty
+    when all pass
+    then Test Bear has 4 +1/+1 counters
+    and Test Bear is 6/6
+
+test "a power that an ability sets counts as it was in the graveyard"
+    given seat 1 battlefield: Test Bear x1, Test Field x3
+    and seat 1 graveyard: Test Growing Carcass
+    given turn 3 precombat main, seat 1
+    when seat 1 activates Test Growing Carcass targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear has 3 +1/+1 counters
+
+test "it can be activated only as a sorcery"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 graveyard: Test Carcass
+    given turn 4 precombat main, seat 2
+    when seat 2 passes priority
+    then seat 1 cannot activate Test Carcass
+
+test "a card that another permanent gives scavenge pays its own mana cost"
+    given seat 1 battlefield: Test Cub x1, Test Rot Farmer x1
+    and seat 1 graveyard: Test Bear
+    given turn 3 precombat main, seat 1
+    and seat 1 mana G: 2
+    when seat 1 activates Test Bear targeting seat 1 "Test Cub"
+    and seat 1 pays automatically
+    and all pass
+    then Test Cub has 2 +1/+1 counters
+    and seat 1 has 0 green mana

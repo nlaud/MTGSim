@@ -12,6 +12,7 @@ mod parse_coverage;
 mod real_scenario;
 mod rules;
 mod rules_coverage;
+mod smoke_groups;
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -137,9 +138,21 @@ enum Commands {
         #[arg(long)]
         limit: Option<usize>,
 
-        /// Specific card name to test
+        /// Specific card name to test. Named more than once, the cards meet in one game
         #[arg(long)]
-        card: Option<String>,
+        card: Vec<String>,
+
+        /// Play this many games, each with two or three random cards that touch each other
+        #[arg(long, value_name = "GAMES", conflicts_with = "card")]
+        together: Option<usize>,
+
+        /// Start no new game after this many seconds
+        #[arg(long, value_name = "SECONDS")]
+        time_limit: Option<u64>,
+
+        /// Number of games played at the same time (defaults to the number of cores)
+        #[arg(long)]
+        threads: Option<usize>,
 
         /// Random seed for game setup and decisions
         #[arg(long, default_value_t = 42)]
@@ -209,7 +222,17 @@ enum Commands {
     },
 }
 
+const STACK_BYTES: usize = 16 * 1024 * 1024;
+
 fn main() -> anyhow::Result<()> {
+    std::thread::Builder::new()
+        .stack_size(STACK_BYTES)
+        .spawn(run)?
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
+fn run() -> anyhow::Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
@@ -269,6 +292,9 @@ fn main() -> anyhow::Result<()> {
             db,
             limit,
             card,
+            together,
+            time_limit,
+            threads,
             seed,
             steps,
             activity_report,
@@ -279,7 +305,10 @@ fn main() -> anyhow::Result<()> {
                 db.as_deref(),
                 card_smoke::SmokeOptions {
                     limit,
-                    card_name: card.as_deref(),
+                    card_names: &card,
+                    together,
+                    time_limit: time_limit.map(std::time::Duration::from_secs),
+                    threads,
                     seed,
                     steps,
                     activity_report_path: activity_report.as_deref(),

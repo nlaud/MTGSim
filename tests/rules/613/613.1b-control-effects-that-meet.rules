@@ -1,0 +1,267 @@
+rule 613.1b
+rule 613.7
+rule 611.2b
+rule 702.26d
+rule 702.26f
+rule 500.7
+rule 701.15a
+rule 110.2
+title The latest control effect that still lasts decides, whatever ends first
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ogre" {0} Creature - Ogre 3/3
+card "Test Loan" {0} Sorcery: Gain control of target nonland permanent until end of turn. Untap it. It gains haste until end of turn.
+card "Test Flash Loan" {0} Instant: Gain control of target nonland permanent until end of turn.
+card "Test Chain" {0} Enchantment - Aura: Enchant creature\nYou control enchanted creature.
+card "Test Siren" {0} Creature - Siren 1/1: When ~ enters, gain control of target creature an opponent controls for as long as you control ~.
+card "Test Theft" {0} Sorcery: Gain control of target creature.
+card "Test Snap" {0} Instant: Destroy target enchantment.
+card "Test Taunt" {0} Instant: Goad target creature.
+card "Test Fade" {0} Instant: Target creature phases out.
+card "Test Warp" {0} Sorcery: Take an extra turn after this one.
+card "Test Blink" {0} Instant: Exile target nonland permanent you control, then return it to the battlefield under its owner's control.
+card "Test Keep" {0} Instant: Exile target nonland permanent you control, then return it to the battlefield under your control.
+card "Test Strength" {0} Enchantment - Aura: Enchant creature\nEnchanted creature gets +2/+3.
+card "Test Sage" {0} Planeswalker - Sage loyalty 5: +1: You gain 1 life.
+card "Test Favor" {0} Instant: Gain control of target planeswalker until end of turn.
+card "Test Mourner" {0} Enchantment: Whenever you lose control of a creature, you gain 3 life.
+card "Test King" {0} Legendary Creature - Human 3/3
+
+test "an Aura that takes a borrowed creature keeps it after the turn ends"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Loan x1, Test Chain x1
+    and seat 2 library: Test Ogre x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Loan targeting seat 2 "Test Bear"
+    and all pass
+    and seat 1 casts Test Chain targeting seat 1 "Test Bear"
+    and all pass
+    and the game reaches turn 2 upkeep
+    then seat 1 battlefield has Test Bear x1
+
+test "a borrowed creature goes back to the player whose Aura held it"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Chain x1
+    and seat 3 hand: Test Flash Loan x1
+    and seat 2 library: Test Ogre x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Chain targeting seat 2 "Test Bear"
+    and all pass
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 casts Test Flash Loan targeting seat 1 "Test Bear"
+    and all pass
+    then seat 3 battlefield has Test Bear x1
+    when the game reaches turn 2 upkeep
+    then seat 1 battlefield has Test Bear x1
+    and seat 3 battlefield has Test Bear x0
+
+test "the later of two Auras decides, and the earlier one takes over when the later one leaves"
+    given seat 3 battlefield: Test Bear x1
+    and seat 1 hand: Test Chain x1
+    and seat 2 hand: Test Chain x1, Test Snap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Chain targeting seat 3 "Test Bear"
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Chain targeting seat 1 "Test Bear"
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+    when seat 2 casts Test Snap targeting seat 2 "Test Chain"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 3 battlefield has Test Bear x0
+
+test "borrowing the thief for a turn ends what the thief stole for good"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Siren x1
+    and seat 2 hand: Test Loan x1
+    and seat 1 library: Test Ogre x3
+    and seat 2 library: Test Ogre x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Siren
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Loan targeting seat 1 "Test Siren"
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+    and seat 2 battlefield has Test Siren x1
+    when the game reaches turn 3 upkeep
+    then seat 1 battlefield has Test Siren x1
+    and seat 2 battlefield has Test Bear x1
+
+test "a thief that phases out loses what it stole"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Siren x1, Test Fade x1
+    and seat 1 library: Test Ogre x3
+    and seat 2 library: Test Ogre x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Siren
+    and all pass
+    and seat 1 casts Test Fade targeting seat 1 "Test Siren"
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+    when the game reaches turn 3 upkeep
+    then seat 1 battlefield has Test Siren x1
+    and seat 2 battlefield has Test Bear x1
+
+test "a borrowed creature that phases out comes back for the player who borrowed it, and then goes home"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Theft x1, Test Fade x1
+    and seat 2 hand: Test Snap x1
+    and seat 1 library: Test Ogre x3
+    and seat 2 library: Test Ogre x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Theft targeting seat 2 "Test Bear"
+    and all pass
+    and seat 1 casts Test Fade targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 phased-out has Test Bear x1
+    when the game reaches turn 2 main1
+    then seat 2 battlefield is empty
+    when the game reaches turn 3 upkeep
+    then seat 1 battlefield has Test Bear x1
+
+test "an effect until end of turn is over in the extra turn"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Loan x1, Test Warp x1
+    and seat 1 library: Test Ogre x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Warp
+    and all pass
+    and seat 1 casts Test Loan targeting seat 2 "Test Bear"
+    and all pass
+    and the game reaches turn 2 upkeep
+    then seat 2 battlefield has Test Bear x1
+    and seat 1 battlefield is empty
+
+test "a goaded creature that the goader borrows must attack, and may attack only its owner"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Loan x1, Test Taunt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taunt targeting seat 2 "Test Bear"
+    and all pass
+    and seat 1 casts Test Loan targeting seat 2 "Test Bear"
+    and all pass
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused declaring no attackers
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then seat 2 life is 18
+
+test "goad ends as the next turn of the goader begins, also when that turn is an extra turn"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Taunt x1, Test Warp x1
+    and seat 1 library: Test Ogre x3
+    and seat 2 library: Test Ogre x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Warp
+    and all pass
+    and seat 1 casts Test Taunt targeting seat 2 "Test Bear"
+    and all pass
+    and the game reaches turn 3 declareattackers
+    then seat 2 life is 20
+    and seat 1 life is 20
+
+test "one creature of a pile is borrowed and joins the pile again"
+    given seat 2 battlefield: Test Bear x3
+    and seat 1 hand: Test Loan x1
+    and seat 2 library: Test Ogre x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Loan targeting seat 2 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 2 battlefield has Test Bear x2
+    when the game reaches turn 2 upkeep
+    then seat 2 battlefield has Test Bear x3
+    and seat 2 has 1 pile of Test Bear
+
+test "a stolen creature keeps the Aura of the other player, who still controls that Aura"
+    given seat 2 battlefield: Test Bear x1
+    and seat 2 hand: Test Strength x1
+    and seat 1 hand: Test Theft x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Strength targeting seat 2 "Test Bear"
+    and all pass
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Theft targeting seat 2 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and Test Bear is 4/5
+    and seat 2 battlefield has Test Strength x1
+
+test "a stolen creature that is blinked comes back for the player the effect names"
+    given seat 2 battlefield: Test Bear x1, Test Ogre x1
+    and seat 1 hand: Test Theft x2, Test Blink x1, Test Keep x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Theft targeting seat 2 "Test Bear"
+    and all pass
+    and seat 1 casts Test Theft targeting seat 2 "Test Ogre"
+    and all pass
+    and seat 1 casts Test Blink targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Keep targeting seat 1 "Test Ogre"
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+    and seat 1 battlefield has Test Ogre x1
+
+test "a borrowed legend meets the one of the borrower at once"
+    given seat 2 battlefield: Test King x1
+    and seat 1 battlefield: Test King x1
+    and seat 1 hand: Test Loan x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Loan targeting seat 2 "Test King"
+    and all pass
+    and seat 1 keeps legend 1
+    then seat 1 battlefield has Test King x1
+    and seat 2 battlefield is empty
+
+test "a creature stolen during combat stops attacking"
+    given seat 1 battlefield: Test Ogre x2
+    and seat 2 hand: Test Flash Loan x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre x2 against seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Flash Loan targeting seat 1 "Test Ogre"
+    and all pass
+    and the game reaches turn 1 main2
+    then seat 2 life is 17
+    and seat 2 battlefield has Test Ogre x1
+
+test "a creature that is taken while it blocks stops blocking, and its attacker stays blocked"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Flash Loan x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Bear
+    and seat 1 casts Test Flash Loan targeting seat 2 "Test Bear"
+    and all pass
+    and the game reaches turn 1 main2
+    then seat 2 life is 20
+    and seat 1 battlefield has Test Bear x1
+    and Test Bear has 0 damage
+    and Test Ogre has 0 damage
+
+test "an attacked planeswalker that changes sides gets no combat damage, and the player neither"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Sage x1
+    and seat 1 hand: Test Favor x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2 "Test Sage"
+    and seat 1 casts Test Favor targeting seat 2 "Test Sage"
+    and all pass
+    and the game reaches turn 1 main2
+    then seat 1 battlefield has Test Sage x1
+    and Test Sage has 5 loyalty counters
+    and seat 2 life is 20
+
+test "losing one creature of a pile is seen by an ability that watches for it"
+    given seat 2 battlefield: Test Bear x3, Test Mourner x1
+    and seat 1 hand: Test Theft x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Theft targeting seat 2 "Test Bear"
+    and all pass
+    then seat 2 life is 23

@@ -1,6 +1,7 @@
 use crate::game::Game;
+use crate::object::{GroupId, ObjectState};
+use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult};
-use crate::zone::ZoneId;
 use mtg_ir::Filter;
 use mtg_ir::effect::{Affected, Effect};
 
@@ -12,10 +13,14 @@ impl Game {
         context: &mut ResolutionContext,
         _step_res: &mut StepResult,
     ) {
-        let Effect::Sacrifice { target } = eff else {
+        let Effect::Sacrifice {
+            target,
+            by_its_controller,
+        } = eff
+        else {
             return;
         };
-        let affected = match target {
+        let mut affected = match target {
             Affected::Filtered(Filter::SelfRef) => {
                 let source = context
                     .source_snapshot
@@ -33,24 +38,32 @@ impl Game {
                 .iter()
                 .filter(|g| {
                     self.effective_controller(g) == controller
-                        && self.matches_filter_static(g, filter, controller)
+                        && self.matches_static_ability_filter(
+                            g,
+                            filter,
+                            context.source_permanent(),
+                            controller,
+                        )
                 })
                 .map(|g| (g.id, g.qty.clone(), g.state.clone()))
                 .collect(),
-            Affected::Target(_) | Affected::Ref(_) | Affected::Players(_) => {
+            Affected::Target(_) | Affected::Chosen(_) | Affected::Ref(_) | Affected::Players(_) => {
                 self.get_affected_groups(target, controller, context)
             }
         };
-        for (gid, qty, state) in affected {
-            self.record_battlefield_lki(gid, state.clone());
-            let owner = state.owner.0;
-            self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
-                under: None,
-                object: gid,
-                from: ZoneId::Battlefield,
-                to: ZoneId::Graveyard(owner),
-                qty,
-            });
+        affected.retain(|(id, _, _)| {
+            self.battlefield.find(*id).is_some_and(|group| {
+                *by_its_controller || self.effective_controller(group) == controller
+            })
+        });
+        self.sacrifice_at_once(affected);
+    }
+
+    pub(crate) fn sacrifice_at_once(&mut self, leaving: Vec<(GroupId, Qty, ObjectState)>) {
+        self.record_leaving_together(&leaving);
+        for (id, qty, _) in leaving {
+            self.sacrifice_permanent(id, &qty);
         }
+        self.release_held_replacements();
     }
 }

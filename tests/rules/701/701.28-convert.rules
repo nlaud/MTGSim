@@ -1,0 +1,76 @@
+rule 701.28a
+rule 701.28b
+rule 701.28c
+rule 701.28d
+rule 701.28e
+rule 701.28f
+rule 701.28g
+title Converting follows transforming and is stopped by effects that stop transforming
+
+card "Test Bot" {0} Creature - Robot 2/2: {0}: Convert ~.
+card "Test Jet" Creature - Vehicle 4/4: {0}: Convert ~.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Shift" {0} Instant: Convert target creature.
+card "Test Growth" {0} Instant: Target creature gets +5/+7 until end of turn.
+card "Test Watch" {0} Creature - Observer 1/1: Whenever a permanent is turned face up, you gain 3 life.
+card "Test Stop" {0} Enchantment: Creatures you control can't transform.
+card "Test Bolt" {0} Instant: ~ deals 2 damage to any target.
+card "Test BotBolt" {0} Creature - Robot 1/2: {0}: Convert ~.
+multiface transform "Test Bot // Test Jet" = "Test Bot" + "Test Jet"
+multiface transform "Test BotBolt // Test Bolt" = "Test BotBolt" + "Test Bolt"
+
+test "converting turns a double-faced permanent to its other face and keeps effects"
+    given seat 1 battlefield: Test Bot // Test Jet x1
+    and seat 1 hand: Test Growth x1, Test Shift x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Growth targeting seat 1 "Test Bot"
+    and all pass
+    then Test Bot is 7/9
+    when seat 1 casts Test Shift targeting seat 1 "Test Bot"
+    and all pass
+    then seat 1 battlefield has Test Jet x1
+    and Test Jet is 9/11
+
+test "converting does not trigger turned-face-up abilities"
+    given seat 1 battlefield: Test Bot // Test Jet x1, Test Watch x1
+    and seat 1 hand: Test Shift x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shift targeting seat 1 "Test Bot"
+    and all pass
+    then seat 1 battlefield has Test Jet x1
+    and seat 1 life is 20
+
+test "a non-double-faced permanent ignores a convert instruction"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Shift x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shift targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and Test Bear is 2/2
+
+test "a double-faced permanent cannot convert into an instant or sorcery face"
+    given seat 1 battlefield: Test BotBolt // Test Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test BotBolt ability 0
+    and all pass
+    then seat 1 battlefield has Test BotBolt x1
+    and seat 1 battlefield has Test Bolt x0
+
+test "a permanent that cannot transform also cannot convert"
+    given seat 1 battlefield: Test Bot // Test Jet x1, Test Stop x1
+    and seat 1 hand: Test Shift x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shift targeting seat 1 "Test Bot"
+    and all pass
+    then seat 1 battlefield has Test Bot x1
+    and seat 1 battlefield has Test Jet x0
+
+test "a second convert ability does nothing after the permanent already converted"
+    given seat 1 battlefield: Test Bot // Test Jet x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Bot ability 0
+    and seat 1 activates Test Bot ability 0
+    and all pass
+    then seat 1 battlefield has Test Jet x1

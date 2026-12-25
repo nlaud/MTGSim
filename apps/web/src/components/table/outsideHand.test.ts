@@ -24,6 +24,22 @@ describe('outsideHandCards', () => {
     ]);
   });
 
+  it('adds the suspended cards after the cards the player can use', () => {
+    const adventurer = makeGroupView(9);
+    const suspended = makeGroupView(12);
+    expect(outsideHandCards([9], [], [suspended, adventurer], [], [], [12])).toEqual([
+      { group: adventurer, zone: 'exile' },
+      { group: suspended, zone: 'exile', suspended: true },
+    ]);
+  });
+
+  it('shows one card of the pile on top of the library', () => {
+    const top = makeGroupView(14, { qty: '3' });
+    expect(outsideHandCards([14], [], [], [], [], [], top)).toEqual([
+      { group: { ...top, qty: '1' }, zone: 'library' },
+    ]);
+  });
+
   it('leaves out an id that names no group in those zones', () => {
     expect(outsideHandCards([7], [makeGroupView(1)], [], [])).toEqual([]);
   });

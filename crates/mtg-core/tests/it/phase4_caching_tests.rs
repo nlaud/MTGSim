@@ -216,7 +216,7 @@ fn test_random_actions_cached_equals_freshly_computed() {
             let cached = game.compute_characteristics(g);
             let fresh = fresh_all.get(&g.id).unwrap();
             assert_eq!(
-                cached, *fresh,
+                *cached, *fresh,
                 "Mismatch on iteration {i} for group {:?}",
                 g.id
             );

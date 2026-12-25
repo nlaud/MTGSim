@@ -9,4 +9,4 @@ import type { KeywordId } from "./KeywordId";
 import type { ManaCost } from "./ManaCost";
 import type { SuperType } from "./SuperType";
 
-export type TokenDef = { name: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, power: number | null, toughness: number | null, keywords: Array<KeywordId>, abilities: Array<Ability>, manaCost: ManaCost | null, enchant?: Filter, source: string | null, copyArt?: ArtSource, back?: TokenDef, room?: string, interchangeableKey?: string, granter?: GroupId, };
+export type TokenDef = { name: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, power: number | null, toughness: number | null, loyalty?: number, defense?: number, keywords: Array<KeywordId>, abilities: Array<Ability>, manaCost: ManaCost | null, enchant?: Filter, source: string | null, copyArt?: ArtSource, back?: TokenDef, room?: string, interchangeableKey?: string, granter?: GroupId, };

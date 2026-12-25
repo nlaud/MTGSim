@@ -1,0 +1,259 @@
+rule 110.1
+rule 115.1
+rule 400.7
+title An effect that touches one permanent of a pile of identical ones leaves the others as they were
+
+card "Test Hill" Land - Mountain
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Herald" {0} Enchantment: At the beginning of your end step, put a +1/+1 counter on target Bear you control.
+card "Test Ox" {0} Creature - Ox 1/4
+card "Test Giant" {0} Creature - Giant 5/5
+card "Test Growth" {0} Instant: Target creature gets +3/+4 until end of turn.
+card "Test Stagger" {0} Sorcery: Up to four target creatures can't block this turn.
+card "Test Mirror Rock" {0} Artifact: {1}: ~ becomes a copy of target creature until end of turn.
+card "Test Raider" {0} Creature - Orc 2/2: Mobilize 1
+card "Test Levy" {0} Sorcery: Create two 1/1 red Warrior creature tokens.
+card "Test Moss" {0} Sorcery: Put two +1/+1 counters on target creature.
+card "Test Loan" {0} Sorcery: Gain control of target nonland permanent until end of turn. Untap it. It gains haste until end of turn.
+card "Test Blink" {0} Instant: Exile target nonland permanent you control, then return it to the battlefield under its owner's control.
+card "Test Fade" {0} Instant: Target creature phases out.
+card "Test Wings" {0} Enchantment - Aura: Enchant creature\nEnchanted creature gets +1/+0 and has lifelink.
+card "Test Blade" {0} Artifact - Equipment: Equipped creature gets +2/+0.\nEquip {0}
+card "Test Dread Pact" {0} Sorcery: Target creature gains "When this creature dies, you gain 7 life." until end of turn.
+card "Test Quake" {0} Sorcery: ~ deals 2 damage to each creature.
+card "Test Ping" {0} Instant: ~ deals 1 damage to target creature.
+card "Test Hush" {0} Instant: Target creature loses all abilities until end of turn.
+card "Test Vamp" {0} Creature - Vampire 2/2: Lifelink
+card "Test Spike" {0} Creature - Human 2/2: {1}: ~ gets +1/+0 until end of turn.
+card "Test Monk" {0} Creature - Human Monk 2/2: {1}: Monstrosity 1.
+card "Test Moth" {0} Creature - Insect 1/2: {1}: Transform ~.
+card "Test Imago" Creature - Insect 4/5: Flying
+multiface transform "Test Moth // Test Imago" = "Test Moth" + "Test Imago"
+card "Test Once" {0} Artifact: {0}: You gain 1 life. Activate only once each turn.
+card "Test Provoker" {0} Sorcery: Target nonlegendary creature fights another target creature.
+card "Test Goad" {0} Sorcery: Goad target creature.
+card "Test Swap" {0} Instant: Destroy target creature. It can't be regenerated.
+card "Test Mask" {0} Instant: Regenerate target creature.
+card "Test Hole" {0} Enchantment: When ~ enters, exile target creature an opponent controls until ~ leaves the battlefield.
+card "Test Shatter" {0} Instant: Destroy target enchantment.
+card "Test Banner" {0} Enchantment: Whenever a creature you control attacks, you gain 1 life.
+
+test "a pumped creature of a pile dies alone or lives alone"
+    given seat 1 battlefield: Test Bear x3
+    and seat 1 hand: Test Growth x1, Test Quake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Growth targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Quake
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 graveyard has Test Bear x2
+    and Test Bear is 5/6
+
+
+test "a stolen creature of a pile comes back to its pile"
+    given seat 1 battlefield: Test Bear x3
+    and seat 2 hand: Test Loan x1
+    and seat 1 library: Test Ox x5
+    and seat 2 library: Test Ox x5
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Loan targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x2
+    and seat 2 battlefield has Test Bear x1
+    when the game reaches turn 3 main1
+    then seat 1 battlefield has Test Bear x3
+    and seat 1 has 1 pile of Test Bear
+
+test "only the creature that blinked cannot attack"
+    given seat 1 battlefield: Test Bear x3
+    and seat 1 hand: Test Blink x1
+    and seat 1 library: Test Ox x5
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Blink targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x3
+    and seat 1 has 2 piles of Test Bear
+
+test "one creature of a pile phases out and comes back in its next untap step"
+    given seat 1 battlefield: Test Bear x3
+    and seat 1 hand: Test Fade x1
+    and seat 1 library: Test Ox x5
+    and seat 2 library: Test Ox x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Fade targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x2
+    when the game reaches turn 3 main1
+    then seat 1 battlefield has Test Bear x3
+
+test "an Aura and an Equipment sit on two different creatures of one pile"
+    given seat 1 battlefield: Test Bear x3, Test Blade x1
+    and seat 1 hand: Test Wings x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wings targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 has 2 piles of Test Bear
+    when seat 1 activates Test Blade targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x3
+
+
+test "a granted ability triggers for the one creature that has it"
+    given seat 1 battlefield: Test Bear x3
+    and seat 1 hand: Test Dread Pact x1, Test Quake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dread Pact targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Quake
+    and all pass
+    then seat 1 graveyard has Test Bear x3
+    and seat 1 life is 27
+
+test "one lifelinker of a pile loses its ability"
+    given seat 1 battlefield: Test Vamp x3
+    and seat 1 hand: Test Hush x1
+    and seat 1 library: Test Ox x5
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Hush targeting seat 1 "Test Vamp"
+    and all pass
+    and the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Vamp x2 against seat 2 and Test Vamp #2 against seat 2
+    and all pass
+    and the game reaches turn 3 main2
+    then seat 2 life is 14
+    and seat 1 life is 24
+
+test "one creature of a pile pumps itself twice"
+    given seat 1 battlefield: Test Spike x3, Test Hill x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Spike
+    and all pass
+    then seat 1 has 2 piles of Test Spike
+
+test "one creature of a pile becomes monstrous"
+    given seat 1 battlefield: Test Monk x3, Test Hill x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Monk
+    and all pass
+    then seat 1 has 2 piles of Test Monk
+
+test "one double-faced creature of a pile transforms"
+    given seat 1 battlefield: "Test Moth // Test Imago" x3, Test Hill x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Moth
+    and all pass
+    then Test Imago is 4/5
+    and seat 1 has 1 pile of Test Moth
+
+test "each artifact of a pile is activated once each turn"
+    given seat 1 battlefield: Test Once x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Once
+    and all pass
+    and seat 1 activates Test Once
+    and all pass
+    then seat 1 life is 22
+    and seat 1 cannot activate Test Once
+
+test "two creatures of the same pile fight each other"
+    given seat 1 battlefield: Test Bear x3
+    and seat 1 hand: Test Provoker x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Provoker targeting seat 1 "Test Bear" and seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 graveyard has Test Bear x2
+
+
+
+test "regeneration saves the one creature it was put on"
+    given seat 1 battlefield: Test Bear x3
+    and seat 1 hand: Test Mask x1, Test Quake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mask targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Quake
+    and all pass
+    then seat 1 battlefield has Test Bear tapped x1
+    and seat 1 graveyard has Test Bear x2
+
+test "a creature exiled from a pile until the enchantment leaves comes back alone"
+    given seat 2 battlefield: Test Bear x3
+    and seat 1 hand: Test Hole x2, Test Shatter x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hole
+    and all pass
+    and seat 1 casts Test Hole
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+    when seat 1 casts Test Shatter targeting seat 1 "Test Hole"
+    and all pass
+    then seat 2 battlefield has Test Bear x2
+    and seat 2 exile has Test Bear x1
+
+test "damage and counters on two creatures of a pile stay on their own creature"
+    given seat 1 battlefield: Test Ox x4
+    and seat 1 hand: Test Ping x2, Test Moss x1, Test Quake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ping targeting seat 1 "Test Ox"
+    and all pass
+    and seat 1 casts Test Moss targeting seat 1 "Test Ox"
+    and all pass
+    then seat 1 has 3 piles of Test Ox
+    when seat 1 casts Test Quake
+    and all pass
+    then seat 1 battlefield has Test Ox x4
+    and seat 1 has 3 piles of Test Ox
+
+test "two creatures of one pile cannot block and the third can"
+    given seat 2 battlefield: Test Bear x3
+    and seat 1 battlefield: Test Giant x3
+    and seat 1 hand: Test Stagger x1
+    and seat 1 library: Test Ox x5
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Stagger targeting seat 2 "Test Bear" and seat 2 "Test Bear"
+    and all pass
+    and the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Giant x3 against seat 2
+    and the game reaches turn 3 declareblockers
+    and seat 2 blocks Test Giant with Test Bear
+    and all pass
+    and the game reaches turn 3 main2
+    then seat 2 life is 10
+    and seat 2 graveyard has Test Bear x1
+
+test "one artifact of a pile is a copy until the end of the turn"
+    given seat 1 battlefield: Test Mirror Rock x3, Test Giant x1, Test Hill x1
+    and seat 1 library: Test Ox x5
+    and seat 2 library: Test Ox x5
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Mirror Rock targeting seat 1 "Test Giant"
+    and all pass
+    then seat 1 battlefield has Test Mirror Rock x3
+    and Test Giant is 5/5
+    when the game reaches turn 2 main1
+    then seat 1 has 1 pile of Test Mirror Rock
+
+test "the tokens that must go are sacrificed and not the older ones like them"
+    given seat 1 battlefield: Test Raider x2
+    and seat 1 hand: Test Levy x1
+    and seat 1 library: Test Ox x5
+    and seat 2 library: Test Ox x5
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Levy
+    and all pass
+    and the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Raider x2 against seat 2
+    and all pass
+    and the game reaches turn 3 main2
+    then seat 1 battlefield has Warrior x4
+    and seat 2 life is 14
+    when the game reaches turn 4 main1
+    then seat 1 battlefield has Warrior x2
+
+test "two triggers of a pile can touch two creatures of another pile"
+    given seat 1 battlefield: Test Herald x2, Test Bear x2
+    given turn 1 main1, seat 1
+    when the game reaches turn 1 endstep
+    then seat 1 is asked to choose targets

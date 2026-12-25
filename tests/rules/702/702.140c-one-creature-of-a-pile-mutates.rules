@@ -1,0 +1,71 @@
+rule 702.140c
+rule 702.140d
+rule 702.140e
+title A mutating spell merges with one creature, which has the abilities of every card
+
+card "Test Elk" {4}{G} Creature - Elk 5/4: Reach\nMutate {1}{G}\nWhenever ~ mutates, you gain X life, where X is the number of times ~ has mutated.
+card "Test Bear" {1}{G} Creature - Bear 2/2: Trample
+card "Test Forest" Land - Forest
+card "Test Chime" {3} Artifact: Whenever a creature you control mutates, you gain 100 life.
+card "Test Census" {3} Artifact Creature - Golem 0/0: ~ gets +1/+0 for each creature you control with trample.\n~ gets +0/+1 for each creature you control with reach.
+card "Test Twin" {1}{U} Instant: Copy target creature spell.
+card "Test Island" Land - Island
+card "Test Doom" {1}{B} Instant: Destroy target creature with reach.
+card "Test Swamp" Land - Swamp
+card "Test Stone" {4} Artifact: Creatures you control get +0/+1.
+
+test "only one creature of the pile gets the card, over it"
+    given seat 1 battlefield: Test Forest x2, Test Bear x3, Test Census x1, Test Stone x1
+    and seat 1 hand: Test Elk x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Elk (Mutate) targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 chooses the face Over
+    and all pass
+    then seat 1 battlefield has Test Bear x2
+    and seat 1 battlefield has Test Elk x1
+    and Test Elk is 5/5
+    and Test Census is 3/2
+    and seat 1 life is 21
+
+test "the second time counts two, and both cards trigger"
+    given seat 1 battlefield: Test Forest x4, Test Bear x1, Test Chime x1
+    and seat 1 hand: Test Elk x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Elk (Mutate) targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 chooses the face Over
+    and all pass
+    and all pass
+    then seat 1 life is 121
+    when seat 1 casts Test Elk (Mutate) targeting seat 1 "Test Elk"
+    and all pass
+    and seat 1 chooses the face Under
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 225
+    and seat 1 battlefield has Test Elk x1
+
+test "a copy of the spell merges as a token"
+    given seat 1 battlefield: Test Forest x2, Test Island x2, Test Bear x1
+    and seat 2 battlefield: Test Swamp x2
+    and seat 1 hand: Test Elk x1, Test Twin x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Elk (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 casts Test Twin targeting seat 1 "Test Elk"
+    and all pass
+    and seat 1 chooses the face Under
+    and all pass
+    and seat 1 chooses the face Under
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 life is 25
+    when seat 1 passes priority
+    and seat 2 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 chooses the face Test Bear
+    then seat 1 graveyard has Test Bear x1
+    and seat 1 graveyard has Test Elk x1

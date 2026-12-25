@@ -29,7 +29,7 @@ test.beforeAll(async ({ request }) => {
   );
 });
 
-test('two cards put on the library together are arranged by clicking them in order', async ({
+test('two cards put on the library together are arranged with drag and keyboard', async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -50,7 +50,7 @@ test('two cards put on the library together are arranged by clicking them in ord
     await targets.getByRole('radio', { name: new RegExp(name) }).click();
     await targets.getByRole('button', { name: /^Choose/ }).click();
   }
-  const dialog = page.locator('.library-order-dialog');
+  const dialog = page.getByRole('dialog', { name: 'Arrange the cards' });
   await passOnce(page);
   await sendDecision(page, { action: 'passPriority' }, true);
   await expect(dialog).toBeVisible({ timeout: 10000 });
@@ -59,13 +59,12 @@ test('two cards put on the library together are arranged by clicking them in ord
   );
   await takeScreenshot(page, 'library-order.png');
 
-  const confirm = dialog.getByRole('button', { name: 'Confirm order' });
-  await expect(confirm).toBeDisabled();
-  const cards = dialog.locator('.card-choice');
-  await cards.nth(0).click();
-  await cards.nth(1).click();
-  await expect(confirm).toBeEnabled();
-  await confirm.click();
+  const cards = dialog.locator('.library-card-slot');
+  const second = (await cards.nth(1).getAttribute('aria-label'))?.split(',')[0] ?? '';
+  await cards.nth(1).focus();
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect(cards.nth(0)).toHaveAttribute('aria-label', `${second}, Top 1`);
+  await dialog.getByRole('button', { name: 'Confirm' }).click();
   await expect(dialog).toBeHidden();
 });
 

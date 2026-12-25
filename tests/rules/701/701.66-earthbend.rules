@@ -1,0 +1,93 @@
+rule 701.66a
+rule 701.66b
+title Earthbending animates a land as a 0/0 creature with haste and +1/+1 counters, returns it tapped if it dies or is exiled, and triggers when the delayed trigger is created
+
+card "Test Earthbend" {0} Sorcery: Earthbend 3.
+card "Test Earth Watch" {0} Enchantment: Whenever you earthbend, you gain 2 life.
+card "Test Destroy" {0} Instant: Destroy target creature.
+card "Test Stone" {0} Sorcery: Destroy target land.
+card "Test Exile" {0} Instant: Exile target creature.
+card "Test Steal" {0} Instant: Gain control of target creature.
+card "Test Forest" Basic Land - Forest: {T}: Add {G}.
+card "Test Seize" {0} Sorcery: Gain control of target land.
+
+test "earthbend turns a land into a 0/0 creature with haste, counters, and triggers"
+    given seat 1 battlefield: Test Forest x1, Test Earth Watch x1
+    and seat 1 hand: Test Earthbend x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Earthbend targeting seat 1 "Test Forest"
+    and all pass
+    then Test Forest has 3 +1/+1 counters
+    and Test Forest is 3/3
+    and seat 1 "Test Forest" has the keyword haste
+    and seat 1 life is 22
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Forest against seat 2
+    and all pass
+    then seat 2 life is 17
+
+test "earthbent land returns tapped when it dies, and only once"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Earthbend x1, Test Destroy x1, Test Stone x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Earthbend targeting seat 1 "Test Forest"
+    and all pass
+    when seat 1 casts Test Destroy targeting seat 1 "Test Forest"
+    and all pass
+    then seat 1 battlefield has Test Forest x1
+    and Test Forest is tapped
+    and Test Forest has 0 +1/+1 counters
+    when seat 1 casts Test Stone targeting seat 1 "Test Forest"
+    and all pass
+    then seat 1 graveyard has Test Forest x1
+
+test "earthbent land returns tapped when exiled"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Earthbend x1, Test Exile x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Earthbend targeting seat 1 "Test Forest"
+    and all pass
+    when seat 1 casts Test Exile targeting seat 1 "Test Forest"
+    and all pass
+    then seat 1 battlefield has Test Forest x1
+    and Test Forest is tapped
+
+test "an earthbent land that dies under another player returns to the player who earthbent it"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Earthbend x1
+    and seat 2 hand: Test Steal x1, Test Destroy x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Earthbend targeting seat 1 "Test Forest"
+    and all pass
+    and seat 1 passes priority
+    and seat 2 casts Test Steal targeting seat 1 "Test Forest"
+    and all pass
+    then seat 2 battlefield has Test Forest x1
+    when seat 1 passes priority
+    and seat 2 casts Test Destroy targeting seat 2 "Test Forest"
+    and all pass
+    then seat 1 battlefield has Test Forest x1
+    and Test Forest is tapped
+
+test "one land of a pile is earthbent and the others stay lands"
+    given seat 1 battlefield: Test Forest x3
+    and seat 1 hand: Test Earthbend x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Earthbend targeting seat 1 "Test Forest"
+    and all pass
+    then seat 1 has 2 piles of Test Forest
+
+test "an earthbent land returns under the control of the player who earthbent it, not of its owner"
+    given seat 2 battlefield: Test Forest x1
+    and seat 1 hand: Test Seize x1, Test Earthbend x1, Test Destroy x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Seize targeting seat 2 "Test Forest"
+    and all pass
+    and seat 1 casts Test Earthbend targeting seat 1 "Test Forest"
+    and all pass
+    and seat 1 casts Test Destroy targeting seat 1 "Test Forest"
+    and all pass
+    then seat 1 battlefield has Test Forest x1
+    and Test Forest is tapped

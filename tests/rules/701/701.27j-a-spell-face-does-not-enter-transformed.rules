@@ -1,0 +1,45 @@
+rule 701.27j
+title A double-faced spell whose back face is an instant or sorcery goes to the graveyard instead of entering transformed
+
+card "Test Front" {0} Creature - Human 2/2: Daybound\nWhen ~ enters, you gain 9 life.
+card "Test Bolt" Sorcery: You gain 40 life.
+multiface transform "Test Front // Test Bolt" = "Test Front" + "Test Bolt"
+card "Test Chime" {2} Artifact: Whenever a creature dies, you gain 100 life.
+card "Test Echo" {0} Instant: Copy target creature spell.
+
+test "it goes to its owner's graveyard at night"
+    given seat 1 battlefield: Test Chime x1
+    and seat 1 hand: Test Front // Test Bolt x1
+    and the designation: night
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Front
+    and all pass
+    then seat 1 battlefield has Test Front x0
+    and seat 1 battlefield has Test Bolt x0
+    and seat 1 graveyard has Test Front x1
+    and the stack is empty
+    and seat 1 life is 20
+
+test "a copy of the spell does not enter either"
+    given seat 1 hand: Test Front // Test Bolt x1, Test Echo x1
+    and the designation: night
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Front
+    and seat 1 casts Test Echo targeting seat 1 "Test Front"
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Front x0
+    and seat 1 graveyard has Test Front x1
+    and the stack is empty
+    and seat 1 life is 20
+
+test "it enters as usual by day"
+    given seat 1 hand: Test Front // Test Bolt x1
+    and the designation: day
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Front
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Front x1
+    and seat 1 life is 29

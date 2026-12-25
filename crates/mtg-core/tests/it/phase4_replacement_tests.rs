@@ -113,6 +113,8 @@ fn test_enters_tapped_replacement() {
         name: "Test Goblin".to_string(),
         power: Some(1),
         toughness: Some(1),
+        loyalty: None,
+        defense: None,
         colors: vec![],
         subtypes: vec!["Goblin".to_string()],
         card_types: vec![CardType::Creature],
@@ -132,6 +134,7 @@ fn test_enters_tapped_replacement() {
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 1,
         definition: tok_def.clone(),
+        back_up: false,
         qty: Qty::ONE,
     });
 
@@ -149,6 +152,7 @@ fn test_enters_tapped_replacement() {
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 0,
         definition: tok_def.clone(),
+        back_up: false,
         qty: Qty::ONE,
     });
     let own_creature = game
@@ -441,6 +445,8 @@ fn test_damage_doubling_replacement() {
             name: "Test Ogre".to_string(),
             power: Some(3),
             toughness: Some(5),
+            loyalty: None,
+            defense: None,
             colors: vec![],
             subtypes: vec![],
             card_types: vec![CardType::Creature],
@@ -512,6 +518,7 @@ fn test_token_batch_doubling_counted() {
             kind: ReplacementKind::TokenCreation {
                 player: PlayerFilter::You,
                 multiplier: 2,
+                card_type: None,
             },
         },
         duration: EffectDuration::WhileSourceOnBattlefield,
@@ -522,6 +529,8 @@ fn test_token_batch_doubling_counted() {
         name: "Test Soldier".to_string(),
         power: Some(1),
         toughness: Some(1),
+        loyalty: None,
+        defense: None,
         colors: vec![],
         subtypes: vec!["Soldier".to_string()],
         card_types: vec![CardType::Creature],
@@ -542,6 +551,7 @@ fn test_token_batch_doubling_counted() {
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 0,
         definition: tok_def,
+        back_up: false,
         qty: Qty::from(1000),
     });
 
@@ -779,6 +789,8 @@ fn test_prevent_all_combat_damage() {
             name: "Test Attacker".to_string(),
             power: Some(4),
             toughness: Some(4),
+            loyalty: None,
+            defense: None,
             colors: vec![],
             subtypes: vec![],
             card_types: vec![CardType::Creature],

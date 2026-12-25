@@ -4,7 +4,7 @@ use crate::qty::Qty;
 use crate::zone::ObjectSnapshot;
 use mtg_ir::obj_ref::CounterKind;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 /// A sticker on an object. A name sticker remembers how many words of the name came before it
@@ -21,6 +21,15 @@ pub struct PlacedSticker {
 }
 
 impl ObjectState {
+    pub(crate) fn named_player(&self, player: &mtg_ir::PlayerRef) -> Option<usize> {
+        match (player, &self.chosen) {
+            (mtg_ir::PlayerRef::Enchanted, _) => self.attached_to_player,
+            (mtg_ir::PlayerRef::DefendingPlayer(mtg_ir::ObjRef::Source), _) => self.last_defender,
+            (mtg_ir::PlayerRef::Chosen, Some(mtg_ir::ChosenValue::Player { seat })) => Some(*seat),
+            _ => None,
+        }
+    }
+
     pub(crate) fn add_stickers(&mut self, stickers: Vec<PlacedSticker>) {
         self.stickers.extend(stickers);
         self.stickers.sort_by_key(|placed| placed.stamp.0);
@@ -150,6 +159,12 @@ pub struct AbilityOnStack {
     #[ts(skip)]
     pub copy_link: Option<u64>,
     #[serde(default)]
+    #[ts(skip)]
+    pub joins_attack: Option<crate::combat::AttackTarget>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub stationed_by: Option<GroupId>,
+    #[serde(default)]
     pub effects: Vec<mtg_ir::Effect>,
     #[serde(default)]
     pub trigger_context: Option<crate::events::TriggerContext>,
@@ -185,6 +200,13 @@ pub enum ObjectKind {
 pub enum TargetChoice {
     Object(GroupId),
     Player(PlayerId),
+    Skipped,
+}
+
+impl TargetChoice {
+    pub fn is_chosen(&self) -> bool {
+        *self != Self::Skipped
+    }
 }
 
 #[derive(
@@ -202,6 +224,22 @@ impl Stamp {
 }
 
 /// The full state that decides whether two objects are identical.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct Paired {
+    pub with: GroupId,
+    pub seat: usize,
+    pub number: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Devoured {
+    pub card_types: Vec<mtg_ir::card_type::CardType>,
+    pub subtypes: Vec<String>,
+    pub qty: Qty,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -220,7 +258,7 @@ pub struct ObjectState {
     /// The player who exiled this card face down and may look at it there (rule 601.3f).
     #[serde(default)]
     #[ts(skip)]
-    pub face_down_viewer: Option<PlayerId>,
+    pub face_down_viewers: Vec<PlayerId>,
     /// For the full view only: the object whose art this permanent shows when it copies
     /// another. The game never sets it on a real object.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -233,18 +271,28 @@ pub struct ObjectState {
     pub marked_damage: i32,
     pub deathtouch_damage: bool,
     #[serde(default)]
+    pub regeneration_shields: u32,
+    #[serde(default)]
     pub applied_effects: Vec<EffectId>,
     pub targets: Vec<TargetChoice>,
     pub attacking: Option<crate::combat::AttackTarget>,
+    #[serde(default)]
+    pub band: Option<u32>,
     /// The seat of the defending player this creature attacked this combat, kept after it
     /// leaves combat (rule 508.5).
     #[serde(default)]
     #[ts(skip)]
     pub last_defender: Option<usize>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub unblocked: bool,
     /// An effect required this creature to attack when attackers were declared (rule 506.7).
     #[serde(default)]
     #[ts(skip)]
     pub had_to_attack: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub echo_upkeep: Option<u64>,
     /// The creature had first strike or double strike as the first-strike combat damage step
     /// of this combat began (rule 510.4).
     #[serde(default)]
@@ -253,6 +301,8 @@ pub struct ObjectState {
     pub blocking: Option<GroupId>,
     #[serde(default)]
     pub attached_to: Option<GroupId>,
+    #[serde(default)]
+    pub attached_to_player: Option<usize>,
     #[serde(default)]
     pub protector: Option<usize>,
     #[serde(default)]
@@ -267,6 +317,9 @@ pub struct ObjectState {
     #[serde(default)]
     pub loyalty_activated_this_turn: bool,
     #[serde(default)]
+    #[ts(skip)]
+    pub attacked_this_turn: bool,
+    #[serde(default)]
     pub triggers_this_turn: BTreeMap<usize, u32>,
     #[serde(default)]
     pub is_copy: bool,
@@ -279,15 +332,83 @@ pub struct ObjectState {
     #[serde(default)]
     pub division: Vec<u32>,
     #[serde(default)]
-    pub cast_with_flashback: bool,
+    pub cast_for: Option<mtg_ir::KeywordId>,
     #[serde(default)]
-    pub kicker_paid: bool,
+    pub cast_from_hand: bool,
+    #[serde(default)]
+    pub optional_costs_paid: Vec<crate::optional_costs::PaidCost>,
+    #[serde(default)]
+    pub spliced: Vec<crate::keywords::splice::SplicedCard>,
+    #[serde(default)]
+    pub additional_cost_paid: Option<mtg_ir::KeywordAction>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub colors_spent: BTreeSet<mtg_ir::mana::Color>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub spells_cast_before: u32,
+    #[serde(default)]
+    #[ts(skip)]
+    pub convoke_mark: Option<GroupId>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub phyrexian_paid_with_life: u32,
+    #[serde(default)]
+    #[ts(skip)]
+    pub mana_spent: u64,
+    #[serde(default)]
+    #[ts(skip)]
+    pub convoked: BTreeSet<GroupId>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub crewed: BTreeSet<GroupId>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub crewed_as: BTreeSet<GroupId>,
+    #[serde(default)]
+    pub saddled: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub saddled_as: BTreeSet<GroupId>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub only_once_used: BTreeMap<usize, u32>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub entered_this_turn: bool,
     #[serde(default)]
     #[ts(skip)]
     pub current_face: usize,
     #[serde(default)]
+    pub monstrous: bool,
+    #[serde(default)]
+    pub renowned: bool,
+    pub paired: Option<Paired>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub devoured: Vec<Devoured>,
+    #[serde(default)]
+    pub exerted_by: Vec<usize>,
+    #[serde(default)]
+    pub ring_bearer_for: Option<usize>,
+    #[serde(default)]
+    pub suspected: bool,
+    #[serde(default)]
+    pub unearthed: bool,
+    #[serde(default)]
+    pub harnessed: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub transform_count: u32,
+    #[serde(default)]
     #[ts(skip)]
     pub cast_prototyped: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub bestowed: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub reconfigured: Option<EffectId>,
     #[serde(default)]
     #[ts(skip)]
     pub cast_as_adventure: bool,
@@ -296,6 +417,20 @@ pub struct ObjectState {
     pub on_an_adventure: bool,
     #[serde(default)]
     #[ts(skip)]
+    pub foretold: Option<crate::keywords::foretell::Foretold>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub plotted: Option<u32>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub warped: Option<u32>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub discarded: Option<u32>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub sneaks_at: Option<crate::combat::AttackTarget>,
+    #[serde(default)]
     pub is_fused: bool,
     /// A split card on the stack was cast as one half (rule 709.3); off the stack it has both halves.
     #[serde(default)]
@@ -360,6 +495,14 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub may_cast_by: Option<usize>,
+    /// Optional alternate mana cost for casting a card exiled with `may_cast_by` (e.g., `{2}` for
+    /// airbend, rule 701.65a).
+    #[serde(default)]
+    #[ts(skip)]
+    pub may_cast_alt_cost: Option<mtg_ir::mana::ManaCost>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub may_play: Option<crate::play_permission::PlayPermit>,
     /// What this permanent chose as it entered, for its linked abilities (rule 607.2d). A
     /// new object remembers no choice (rule 400.7).
     #[serde(default)]
@@ -375,6 +518,19 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub put_with: Option<GroupId>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub assimilated_with: Option<GroupId>,
+    #[serde(default)]
+    pub haunted_by: Vec<GroupId>,
+    #[serde(default)]
+    pub encoded_by: Vec<GroupId>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub encodes_on: Option<GroupId>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub without_epic: bool,
     /// An exiled card that returns to the battlefield when this permanent leaves it
     /// ("exile ... until ~ leaves the battlefield", rule 610.3).
     #[serde(default)]
@@ -431,6 +587,11 @@ pub struct MeldInfo {
 }
 
 impl ObjectState {
+    pub(crate) fn chose_word(&self, word: &str) -> bool {
+        matches!(&self.chosen, Some(mtg_ir::ChosenValue::Word { word: chosen, .. })
+            if chosen.eq_ignore_ascii_case(word))
+    }
+
     pub fn has_counters(&self) -> bool {
         self.counters.values().any(|q| !q.is_zero())
     }
@@ -454,6 +615,14 @@ impl ObjectState {
             }
         }
         ids
+    }
+
+    pub fn times_mutated(&self) -> i64 {
+        i64::try_from(self.merged.len()).unwrap_or(i64::MAX)
+    }
+
+    pub fn mana_spent_to_cast(&self) -> i64 {
+        i64::try_from(self.mana_spent).unwrap_or(i64::MAX)
     }
 
     pub fn commander_id(&self) -> Option<CommanderId> {
@@ -491,41 +660,84 @@ impl ObjectState {
             face_down: false,
             summoning_sick: false,
             control_shifted: false,
-            face_down_viewer: None,
+            face_down_viewers: Vec::new(),
             art_source: None,
             counters: BTreeMap::new(),
             stickers: Vec::new(),
             marked_damage: 0,
             deathtouch_damage: false,
+            regeneration_shields: 0,
             applied_effects: Vec::new(),
             targets: Vec::new(),
             attacking: None,
+            band: None,
             last_defender: None,
+            unblocked: false,
             had_to_attack: false,
+            echo_upkeep: None,
             struck_first: false,
             blocking: None,
             attached_to: None,
+            attached_to_player: None,
             protector: None,
             sector: None,
             defeated: false,
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
+            attacked_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
             is_copy: false,
             chosen_modes: Vec::new(),
             x_value: None,
             division: Vec::new(),
-            cast_with_flashback: false,
-            kicker_paid: false,
+            cast_for: None,
+            cast_from_hand: false,
+            optional_costs_paid: Vec::new(),
+            spliced: Vec::new(),
+            additional_cost_paid: None,
+            colors_spent: BTreeSet::new(),
+            spells_cast_before: 0,
+            convoke_mark: None,
+            phyrexian_paid_with_life: 0,
+            mana_spent: 0,
+            convoked: BTreeSet::new(),
+            crewed: BTreeSet::new(),
+            crewed_as: BTreeSet::new(),
+            saddled: false,
+            saddled_as: BTreeSet::new(),
+            only_once_used: BTreeMap::new(),
+            entered_this_turn: false,
             current_face: 0,
+            monstrous: false,
+            renowned: false,
+            paired: None,
+            devoured: Vec::new(),
+            exerted_by: Vec::new(),
+            ring_bearer_for: None,
+            suspected: false,
+            unearthed: false,
+            harnessed: false,
+            transform_count: 0,
             cast_prototyped: false,
+            bestowed: false,
+            reconfigured: None,
             cast_as_adventure: false,
             on_an_adventure: false,
+            foretold: None,
+            plotted: None,
+            warped: None,
+            discarded: None,
+            sneaks_at: None,
             is_fused: false,
             half_chosen: false,
             chosen: None,
             chosen_copy: None,
             put_with: None,
+            assimilated_with: None,
+            haunted_by: Vec::new(),
+            encoded_by: Vec::new(),
+            encodes_on: None,
+            without_epic: false,
             held_by: None,
             room: crate::room::RoomDoors::default(),
             class_level: 0,
@@ -541,6 +753,8 @@ impl ObjectState {
             venture_room: None,
             exiled_with: None,
             may_cast_by: None,
+            may_cast_alt_cost: None,
+            may_play: None,
             pregame_color: None,
             stored_die_rolls: Vec::new(),
             noted_card: None,
@@ -559,41 +773,84 @@ impl ObjectState {
             face_down: false,
             summoning_sick: true,
             control_shifted: false,
-            face_down_viewer: None,
+            face_down_viewers: Vec::new(),
             art_source: None,
             counters: BTreeMap::new(),
             stickers: Vec::new(),
             marked_damage: 0,
             deathtouch_damage: false,
+            regeneration_shields: 0,
             applied_effects: Vec::new(),
             targets: Vec::new(),
             attacking: None,
+            band: None,
             last_defender: None,
+            unblocked: false,
             had_to_attack: false,
+            echo_upkeep: None,
             struck_first: false,
             blocking: None,
             attached_to: None,
+            attached_to_player: None,
             protector: None,
             sector: None,
             defeated: false,
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
+            attacked_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
             is_copy: false,
             chosen_modes: Vec::new(),
             x_value: None,
             division: Vec::new(),
-            cast_with_flashback: false,
-            kicker_paid: false,
+            cast_for: None,
+            cast_from_hand: false,
+            optional_costs_paid: Vec::new(),
+            spliced: Vec::new(),
+            additional_cost_paid: None,
+            colors_spent: BTreeSet::new(),
+            spells_cast_before: 0,
+            convoke_mark: None,
+            phyrexian_paid_with_life: 0,
+            mana_spent: 0,
+            convoked: BTreeSet::new(),
+            crewed: BTreeSet::new(),
+            crewed_as: BTreeSet::new(),
+            saddled: false,
+            saddled_as: BTreeSet::new(),
+            only_once_used: BTreeMap::new(),
+            entered_this_turn: false,
             current_face: 0,
+            monstrous: false,
+            renowned: false,
+            paired: None,
+            devoured: Vec::new(),
+            exerted_by: Vec::new(),
+            ring_bearer_for: None,
+            suspected: false,
+            unearthed: false,
+            harnessed: false,
+            transform_count: 0,
             cast_prototyped: false,
+            bestowed: false,
+            reconfigured: None,
             cast_as_adventure: false,
             on_an_adventure: false,
+            foretold: None,
+            plotted: None,
+            warped: None,
+            discarded: None,
+            sneaks_at: None,
             is_fused: false,
             half_chosen: false,
             chosen: None,
             chosen_copy: None,
             put_with: None,
+            assimilated_with: None,
+            haunted_by: Vec::new(),
+            encoded_by: Vec::new(),
+            encodes_on: None,
+            without_epic: false,
             held_by: None,
             room: crate::room::RoomDoors::default(),
             class_level: 0,
@@ -609,6 +866,8 @@ impl ObjectState {
             venture_room: None,
             exiled_with: None,
             may_cast_by: None,
+            may_cast_alt_cost: None,
+            may_play: None,
             pregame_color: None,
             stored_die_rolls: Vec::new(),
             noted_card: None,
@@ -627,41 +886,84 @@ impl ObjectState {
             face_down: false,
             summoning_sick: false,
             control_shifted: false,
-            face_down_viewer: None,
+            face_down_viewers: Vec::new(),
             art_source: None,
             counters: BTreeMap::new(),
             stickers: Vec::new(),
             marked_damage: 0,
             deathtouch_damage: false,
+            regeneration_shields: 0,
             applied_effects: Vec::new(),
             targets: Vec::new(),
             attacking: None,
+            band: None,
             last_defender: None,
+            unblocked: false,
             had_to_attack: false,
+            echo_upkeep: None,
             struck_first: false,
             blocking: None,
             attached_to: None,
+            attached_to_player: None,
             protector: None,
             sector: None,
             defeated: false,
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
+            attacked_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
             is_copy: false,
             chosen_modes: Vec::new(),
             x_value: None,
             division: Vec::new(),
-            cast_with_flashback: false,
-            kicker_paid: false,
+            cast_for: None,
+            cast_from_hand: false,
+            optional_costs_paid: Vec::new(),
+            spliced: Vec::new(),
+            additional_cost_paid: None,
+            colors_spent: BTreeSet::new(),
+            spells_cast_before: 0,
+            convoke_mark: None,
+            phyrexian_paid_with_life: 0,
+            mana_spent: 0,
+            convoked: BTreeSet::new(),
+            crewed: BTreeSet::new(),
+            crewed_as: BTreeSet::new(),
+            saddled: false,
+            saddled_as: BTreeSet::new(),
+            only_once_used: BTreeMap::new(),
+            entered_this_turn: false,
             current_face: 0,
+            monstrous: false,
+            renowned: false,
+            paired: None,
+            devoured: Vec::new(),
+            exerted_by: Vec::new(),
+            ring_bearer_for: None,
+            suspected: false,
+            unearthed: false,
+            harnessed: false,
+            transform_count: 0,
             cast_prototyped: false,
+            bestowed: false,
+            reconfigured: None,
             cast_as_adventure: false,
             on_an_adventure: false,
+            foretold: None,
+            plotted: None,
+            warped: None,
+            discarded: None,
+            sneaks_at: None,
             is_fused: false,
             half_chosen: false,
             chosen: None,
             chosen_copy: None,
             put_with: None,
+            assimilated_with: None,
+            haunted_by: Vec::new(),
+            encoded_by: Vec::new(),
+            encodes_on: None,
+            without_epic: false,
             held_by: None,
             room: crate::room::RoomDoors::default(),
             class_level: 0,
@@ -677,6 +979,8 @@ impl ObjectState {
             venture_room: None,
             exiled_with: None,
             may_cast_by: None,
+            may_cast_alt_cost: None,
+            may_play: None,
             pregame_color: None,
             stored_die_rolls: Vec::new(),
             noted_card: None,
@@ -786,7 +1090,7 @@ impl crate::game::Game {
             }
             let chars = self.compute_characteristics(g);
             let mut cols: Vec<mtg_ir::mana::Color> = Vec::new();
-            for c in chars.colors {
+            for &c in &chars.colors {
                 if !cols.contains(&c) {
                     cols.push(c);
                 }
@@ -811,9 +1115,47 @@ impl crate::game::Game {
                 mtg_ir::cost::Cost::ManaCostOf(obj_ref) => {
                     mtg_ir::cost::Cost::Mana(self.mana_cost_of_ref(obj_ref, context))
                 }
+                mtg_ir::cost::Cost::GenericMana(value) => {
+                    mtg_ir::cost::Cost::Mana(mtg_ir::mana::ManaCost {
+                        generic: self
+                            .eval_context_value(value, context)
+                            .to_i64()
+                            .map_or(u32::MAX, |amount| {
+                                u32::try_from(amount.max(0)).unwrap_or(u32::MAX)
+                            }),
+                        ..Default::default()
+                    })
+                }
+                mtg_ir::cost::Cost::PayLife(value) => mtg_ir::cost::Cost::PayLife(
+                    mtg_ir::obj_ref::Value::Fixed(self.eval_amount(value, context)),
+                ),
+                mtg_ir::cost::Cost::DiscardCard(value) => mtg_ir::cost::Cost::DiscardCard(
+                    mtg_ir::obj_ref::Value::Fixed(self.eval_amount(value, context)),
+                ),
+                mtg_ir::cost::Cost::Sacrifice { filter, count } => mtg_ir::cost::Cost::Sacrifice {
+                    filter: filter.clone(),
+                    count: mtg_ir::obj_ref::Value::Fixed(self.eval_amount(count, context)),
+                },
+                mtg_ir::cost::Cost::PerCounter { counter, cost } => {
+                    let count = self
+                        .source_counters(context.source_permanent(), *counter)
+                        .to_i64()
+                        .map_or(u32::MAX, |n| u32::try_from(n.max(0)).unwrap_or(u32::MAX));
+                    let resolved = self.resolve_effect_costs(std::slice::from_ref(cost), context);
+                    crate::keywords::cost_times(resolved, count)
+                }
                 other => other.clone(),
             })
             .collect()
+    }
+
+    /// An amount that an effect or a cost uses: a negative result counts as zero (rule 107.1b).
+    pub(crate) fn eval_amount(
+        &self,
+        value: &mtg_ir::obj_ref::Value,
+        context: &crate::resolution::ResolutionContext,
+    ) -> Qty {
+        self.eval_context_value(value, context).max(Qty::ZERO)
     }
 
     fn mana_cost_of_ref(
@@ -845,10 +1187,9 @@ impl crate::game::Game {
                 .as_ref()
                 .and_then(|tc| tc.triggering_object.as_ref())
                 .map(|snap| (&snap.state, snap.zone == crate::zone::ZoneId::Stack)),
-            mtg_ir::obj_ref::ObjRef::Result(step) => context
-                .steps
-                .get(*step)
-                .and_then(|r| r.objects.first())
+            mtg_ir::obj_ref::ObjRef::Result(_) | mtg_ir::obj_ref::ObjRef::ActedOn(_) => context
+                .result_objects(obj_ref)
+                .first()
                 .map(|item| (&item.snapshot.state, false)),
             mtg_ir::obj_ref::ObjRef::AttachedTo => {
                 self.attached_object(context).and_then(state_on_stack)

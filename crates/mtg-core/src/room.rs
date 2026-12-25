@@ -250,10 +250,15 @@ impl Game {
                 }
                 payment
             }
-            SpecialActionKind::TurnFaceUp => self.turn_face_up_by_cost(seat, group_id)?,
+            SpecialActionKind::TurnFaceUp { cost } => {
+                self.turn_face_up_by_cost(seat, group_id, cost)?
+            }
             SpecialActionKind::UseAbility { ability_index } => {
                 self.use_special_ability(seat, group_id, ability_index)?
             }
+            SpecialActionKind::Suspend { option } => self.suspend_card(seat, group_id, option)?,
+            SpecialActionKind::Foretell => self.foretell_card(seat, group_id)?,
+            SpecialActionKind::Plot { option } => self.plot_card(seat, group_id, option)?,
             SpecialActionKind::EndEffect => self.end_effect_by_cost(seat, group_id)?,
         };
         if payment == Payment::Paid {

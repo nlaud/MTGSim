@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
 import type { RandomResult } from '../../generated/RandomResult';
 import { DieTile } from './DiceDialogs';
 import { describeRandomResult } from './randomResults';
+import { useFreshEvents } from './useFreshEvents';
 
 interface RandomResultsOverlayProps {
   results: RandomResult[];
@@ -11,30 +11,12 @@ interface RandomResultsOverlayProps {
 const SHOW_MS = 4500;
 
 export function RandomResultsOverlay({ results, playerNames }: RandomResultsOverlayProps) {
-  const lastSeen = useRef<number | null>(null);
-  const [shown, setShown] = useState<{ result: RandomResult; at: number }[]>([]);
-
-  useEffect(() => {
-    const newest = results.length > 0 ? (results[results.length - 1]?.seq ?? -1) : -1;
-    if (lastSeen.current === null) {
-      lastSeen.current = newest;
-      return;
-    }
-    const seen = lastSeen.current;
-    const fresh = results.filter((r) => r.seq > seen);
-    lastSeen.current = Math.max(seen, newest);
-    if (fresh.length === 0) return;
-    const at = Date.now();
-    setShown((prev) => [...prev, ...fresh.map((result) => ({ result, at }))]);
-    window.setTimeout(() => {
-      setShown((prev) => prev.filter((s) => Date.now() - s.at < SHOW_MS));
-    }, SHOW_MS + 50);
-  }, [results]);
+  const shown = useFreshEvents(results, SHOW_MS);
 
   if (shown.length === 0) return null;
   return (
     <div className="random-results" role="status" aria-label="Coin flips and die rolls">
-      {shown.map(({ result }) => {
+      {shown.map((result) => {
         const name = playerNames[result.seat] ?? `Seat ${(result.seat + 1).toString()}`;
         const text = describeRandomResult(result, name);
         return (

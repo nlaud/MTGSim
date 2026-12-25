@@ -1,0 +1,54 @@
+rule 115.6
+rule 601.2c
+rule 603.3d
+title A target that may be left out never stops a spell or a trigger
+
+card "Test Wave" {0} Sorcery: For each opponent, destroy up to one target artifact that player controls.
+card "Test Gear" {0} Artifact
+card "Test Smith" {0} Creature - Human 1/1: When ~ enters, destroy up to one target artifact. You gain 3 life.
+card "Test Raker" {0} Creature - Human 1/1: When ~ enters, for each opponent, destroy up to one target artifact that player controls.
+card "Test Storm" {0} Sorcery: For each opponent, gain control of target artifact that player controls.
+
+test "a spell with up to one target for each opponent resolves without any target"
+    given seat 1 hand: Test Wave x1
+    and seat 1 battlefield: Test Gear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wave
+    and all pass
+    then seat 1 graveyard has Test Wave x1
+    and seat 1 battlefield has Test Gear x1
+
+test "a trigger with up to one target resolves when nothing can be the target"
+    given seat 1 hand: Test Smith x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Smith
+    and all pass
+    then seat 1 life is 23
+
+test "the only legal target of an up to one trigger is a question"
+    given seat 1 hand: Test Smith x1
+    and seat 1 battlefield: Test Gear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Smith
+    and all pass
+    then seat 1 is asked to choose targets
+    and seat 1 battlefield has Test Gear x1
+
+test "a trigger for each opponent asks only for an opponent who has a legal target"
+    given seat 1 hand: Test Raker x1
+    and seat 3 battlefield: Test Gear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raker
+    and all pass
+    then seat 1 is asked to choose targets
+    when seat 1 targets seat 3 "Test Gear"
+    and all pass
+    then seat 3 graveyard has Test Gear x1
+
+test "a spell for each opponent asks only for an opponent who has a legal target"
+    given seat 1 hand: Test Storm x1
+    and seat 3 battlefield: Test Gear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Storm targeting seat 3 "Test Gear"
+    and all pass
+    then seat 1 battlefield has Test Gear x1

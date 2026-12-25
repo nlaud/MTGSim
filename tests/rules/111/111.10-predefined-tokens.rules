@@ -1,7 +1,9 @@
 rule 111.10b
 rule 111.10c
 rule 111.10d
+rule 111.10e
 rule 111.10f
+rule 111.10u
 rule 111.10x
 rule 111.10v
 rule 111.10
@@ -89,3 +91,40 @@ test "a Mutagen token puts a counter on a creature at sorcery speed"
     and seat 1 pays automatically
     and all pass
     then Test Cub has 1 +1/+1 counters
+
+card "Test Shard Maker" {B} Instant: Create a Shard token.
+card "Test Lander Maker" {B} Instant: Create a Lander token.
+card "Test Plains" Basic Land - Plains
+
+test "a Shard token scries 1 and draws a card"
+    given seat 1 battlefield: Test Swamp x3
+    and seat 1 hand: Test Shard Maker x1
+    and seat 1 library: Test Spare x1, Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shard Maker
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Shard x1
+    when seat 1 activates Shard
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to scry
+    when seat 1 arranges top Test Cub
+    then seat 1 hand has Test Cub x1
+
+test "a Lander token searches for a basic land tapped and shuffles"
+    given seat 1 battlefield: Test Swamp x3
+    and seat 1 hand: Test Lander Maker x1
+    and seat 1 library: Test Plains x1, Test Spare x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lander Maker
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Lander x1
+    when seat 1 activates Lander
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to search library
+    when seat 1 chooses library cards Test Plains
+    then seat 1 battlefield has Test Plains x1
+    and Test Plains is tapped

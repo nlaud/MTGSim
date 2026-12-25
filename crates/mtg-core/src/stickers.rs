@@ -6,6 +6,7 @@ use crate::resolution::{ResolutionContext, StepResult};
 use crate::zone::ZoneId;
 use mtg_ir::Filter;
 use mtg_ir::effect::Effect;
+use mtg_ir::keyword::KeywordId;
 use mtg_ir::obj_ref::CounterKind;
 use mtg_ir::sticker::{
     StickerClass, StickerDef, StickerKind, StickerStat, letter_count, unique_vowels,
@@ -18,6 +19,12 @@ pub struct PendingSticker {
     pub source: GroupId,
     pub sticker: Option<StickerDef>,
     pub object: Option<GroupId>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KickerSticker {
+    pub choosing_place_of: Option<StickerDef>,
+    pub placed: Option<PlacedSticker>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,7 +64,7 @@ impl Game {
                     is_land: false,
                     is_fused: false,
                     is_prototyped: false,
-                    is_kicked: false,
+                    keyword_cast: None,
                     is_alternative: false,
                     is_face_down: false,
                     is_mutate: false,
@@ -65,6 +72,7 @@ impl Game {
                     is_timestamp_order: false,
                     is_sticker_keeper: true,
                     cost_now: None,
+                    unaffordable: false,
                 });
             }
         }
@@ -184,6 +192,7 @@ impl Game {
             g.state.owner.0 == seat && g.state.stickers.iter().any(|p| p.sticker.id == id)
         };
         self.battlefield.groups.iter().any(has)
+            || self.stack.iter_top_to_bottom().any(has)
             || self
                 .players
                 .iter()
@@ -199,15 +208,19 @@ impl Game {
             .unwrap_or(Qty::ZERO)
     }
 
-    fn sticker_options(&self, seat: usize, class: StickerClass) -> Vec<StickerOption> {
-        let tickets = self.tickets_of(seat);
+    fn sticker_options(
+        &self,
+        seat: usize,
+        class: StickerClass,
+        tickets: &Qty,
+    ) -> Vec<StickerOption> {
         self.players[seat]
             .sticker_sheet
             .iter()
             .filter(|s| class.fits(&s.kind) && !self.sticker_in_use(seat, s.id))
             .map(|s| StickerOption {
                 sticker: s.clone(),
-                affordable: tickets >= Qty::from(i64::from(s.ticket_cost)),
+                affordable: *tickets >= Qty::from(i64::from(s.ticket_cost)),
             })
             .collect()
     }
@@ -251,7 +264,7 @@ impl Game {
         filter: &Filter,
         source: GroupId,
     ) {
-        let options = self.sticker_options(seat, class);
+        let options = self.sticker_options(seat, class, &self.tickets_of(seat));
         if !options.iter().any(|o| o.affordable)
             || self.sticker_candidates(seat, filter, source).is_empty()
         {
@@ -264,28 +277,146 @@ impl Game {
             sticker: None,
             object: None,
         });
-        self.pending_request = Some(DecisionRequest::ChooseSticker { seat, options });
+        self.pending_request = Some(DecisionRequest::ChooseSticker {
+            seat,
+            options,
+            may_decline: false,
+        });
     }
 
-    pub(crate) fn apply_choose_sticker(&mut self, sticker: u32) -> Result<(), DecisionError> {
-        let (Some(DecisionRequest::ChooseSticker { seat, options }), Some(mut pending)) =
+    pub(crate) fn kicker_sticker_request(
+        &mut self,
+        seat: usize,
+        owner: usize,
+    ) -> Option<DecisionRequest> {
+        let pending = self.pending_cast.as_ref()?;
+        if pending.kicker_sticker.is_some()
+            || !pending
+                .optional
+                .iter()
+                .flatten()
+                .any(|paid| paid.keyword == KeywordId::StickerKicker)
+        {
+            return None;
+        }
+        let tickets = &self.tickets_of(seat) + &Qty::ONE;
+        let options = self.sticker_options(seat, StickerClass::Any, &tickets);
+        if owner == seat && options.iter().any(|option| option.affordable) {
+            return Some(DecisionRequest::ChooseSticker {
+                seat,
+                options,
+                may_decline: true,
+            });
+        }
+        self.pending_cast.as_mut()?.kicker_sticker = Some(KickerSticker::default());
+        None
+    }
+
+    fn choose_kicker_sticker(
+        &mut self,
+        seat: usize,
+        chosen: Option<StickerDef>,
+    ) -> Result<(), DecisionError> {
+        let name = self
+            .pending_cast
+            .as_ref()
+            .and_then(|pending| self.spell_card_id(seat, pending.spell_group_id))
+            .and_then(|card| {
+                let def = self.catalog.peek(&card)?;
+                let face = self
+                    .pending_cast
+                    .as_ref()
+                    .map(|pending| Self::cast_active_face(def, pending))?;
+                Some((face.name.clone(), def.name.clone()))
+            })
+            .map(|(face, card)| if face.is_empty() { card } else { face })
+            .unwrap_or_default();
+        let names = match chosen.as_ref().map(|sticker| &sticker.kind) {
+            Some(StickerKind::Name(word)) => names_with_word(&name, word),
+            _ => Vec::new(),
+        };
+        let Some(pending) = self.pending_cast.as_mut() else {
+            return Ok(());
+        };
+        if let Some(sticker) = chosen.clone().filter(|_| names.len() > 1) {
+            pending.kicker_sticker = Some(KickerSticker {
+                choosing_place_of: chosen,
+                placed: None,
+            });
+            self.pending_request = Some(DecisionRequest::ChooseStickerPosition {
+                seat,
+                sticker,
+                object: pending.spell_group_id,
+                names,
+            });
+            return Ok(());
+        }
+        pending.kicker_sticker = Some(KickerSticker {
+            choosing_place_of: None,
+            placed: chosen.map(|sticker| unstamped(sticker, names.len().saturating_sub(1))),
+        });
+        let outcome = self.advance_cast(seat)?;
+        self.store_decision_outcome(outcome);
+        Ok(())
+    }
+
+    pub(crate) fn pay_kicker_sticker(&mut self, seat: usize) {
+        let Some(kicker) = self
+            .pending_cast
+            .as_ref()
+            .and_then(|pending| pending.kicker_sticker.as_ref())
+        else {
+            return;
+        };
+        let ticket_cost = kicker
+            .placed
+            .as_ref()
+            .map_or(0, |placed| placed.sticker.ticket_cost);
+        self.give_player_counters(seat, CounterKind::Ticket, &Qty::ONE);
+        self.spend_tickets(seat, ticket_cost);
+    }
+
+    fn spend_tickets(&mut self, seat: usize, ticket_cost: u32) {
+        if ticket_cost > 0 {
+            let left = &self.tickets_of(seat) - &Qty::from(i64::from(ticket_cost));
+            self.players[seat]
+                .counters
+                .insert(CounterKind::Ticket, left);
+        }
+    }
+
+    pub(crate) fn apply_choose_sticker(
+        &mut self,
+        sticker: Option<u32>,
+    ) -> Result<(), DecisionError> {
+        if let Some(DecisionRequest::ChooseSticker {
+            seat,
+            options,
+            may_decline: true,
+        }) = self.pending_request.clone()
+        {
+            let chosen = match sticker {
+                Some(id) => Some(affordable_sticker(&options, id)?),
+                None => None,
+            };
+            self.decision_log.push(Decision::ChooseSticker { sticker });
+            return self.choose_kicker_sticker(seat, chosen);
+        }
+        let (Some(DecisionRequest::ChooseSticker { seat, options, .. }), Some(mut pending)) =
             (self.pending_request.clone(), self.pending_sticker.clone())
         else {
             return Err(DecisionError::InvalidDecision(
                 "Not expecting ChooseSticker".to_string(),
             ));
         };
-        let chosen = options
-            .iter()
-            .find(|o| o.sticker.id == sticker && o.affordable)
-            .ok_or_else(|| DecisionError::InvalidDecision("That sticker can't be chosen".into()))?;
+        let chosen = affordable_sticker(&options, sticker.unwrap_or_default())?;
         self.decision_log.push(Decision::ChooseSticker { sticker });
         let candidates = self.sticker_candidates(seat, &pending.filter, pending.source);
-        pending.sticker = Some(chosen.sticker.clone());
+        pending.sticker = Some(chosen.clone());
         self.pending_sticker = Some(pending);
         self.pending_request = Some(DecisionRequest::ChooseStickerTarget {
             seat,
-            sticker: chosen.sticker.clone(),
+            sticker: chosen,
             candidates,
         });
         Ok(())
@@ -315,27 +446,15 @@ impl Game {
         }
         self.decision_log
             .push(Decision::ChooseStickerTarget { target });
-        if sticker.ticket_cost > 0 {
-            let left = &self.tickets_of(seat) - &Qty::from(i64::from(sticker.ticket_cost));
-            self.players[seat]
-                .counters
-                .insert(CounterKind::Ticket, left);
-        }
+        self.spend_tickets(seat, sticker.ticket_cost);
         if let StickerKind::Name(word) = &sticker.kind {
             let name = self
                 .battlefield
                 .find(target)
                 .map(|g| self.compute_characteristics(g).name.clone())
                 .unwrap_or_default();
-            let words: Vec<&str> = name.split(' ').filter(|w| !w.is_empty()).collect();
-            if words.len() > 1 {
-                let names = (0..=words.len())
-                    .map(|i| {
-                        let mut all = words.clone();
-                        all.insert(i, word);
-                        all.join(" ")
-                    })
-                    .collect();
+            let names = names_with_word(&name, word);
+            if names.len() > 1 {
                 pending.object = Some(target);
                 self.pending_sticker = Some(pending);
                 self.pending_request = Some(DecisionRequest::ChooseStickerPosition {
@@ -346,7 +465,7 @@ impl Game {
                 });
                 return Ok(());
             }
-            let position = words.len();
+            let position = names.len() - 1;
             self.place_sticker(target, sticker, position);
         } else {
             self.place_sticker(target, sticker, 0);
@@ -360,10 +479,10 @@ impl Game {
         position: usize,
     ) -> Result<(), DecisionError> {
         let Some(DecisionRequest::ChooseStickerPosition {
+            seat,
             sticker,
             object,
             names,
-            ..
         }) = self.pending_request.clone()
         else {
             return Err(DecisionError::InvalidDecision(
@@ -377,6 +496,15 @@ impl Game {
         }
         self.decision_log
             .push(Decision::ChooseStickerPosition { position });
+        if let Some(pending) = self.pending_cast.as_mut()
+            && let Some(kicker) = pending.kicker_sticker.as_mut()
+            && kicker.choosing_place_of.take().is_some()
+        {
+            kicker.placed = Some(unstamped(sticker, position));
+            let outcome = self.advance_cast(seat)?;
+            self.store_decision_outcome(outcome);
+            return Ok(());
+        }
         self.place_sticker(object, sticker, position);
         self.finish_sticker_choice();
         Ok(())
@@ -387,11 +515,7 @@ impl Game {
             pending.context.last_sticker = Some(sticker.clone());
         }
         self.modify_battlefield_state(target, &Qty::ONE, |state| {
-            state.stickers.push(PlacedSticker {
-                sticker,
-                position,
-                stamp: crate::object::Stamp::UNSTAMPED,
-            });
+            state.stickers.push(unstamped(sticker, position));
         });
         self.bump_characteristics_generation();
     }
@@ -401,6 +525,33 @@ impl Game {
         self.pending_request = None;
         self.resume_resolution_after_choice();
     }
+}
+
+const fn unstamped(sticker: StickerDef, position: usize) -> PlacedSticker {
+    PlacedSticker {
+        sticker,
+        position,
+        stamp: crate::object::Stamp::UNSTAMPED,
+    }
+}
+
+fn affordable_sticker(options: &[StickerOption], id: u32) -> Result<StickerDef, DecisionError> {
+    options
+        .iter()
+        .find(|option| option.sticker.id == id && option.affordable)
+        .map(|option| option.sticker.clone())
+        .ok_or_else(|| DecisionError::InvalidDecision("That sticker can't be chosen".into()))
+}
+
+fn names_with_word(name: &str, word: &str) -> Vec<String> {
+    let words = name.split(' ').filter(|w| !w.is_empty()).count();
+    (0..=words)
+        .map(|position| {
+            let mut name = name.to_string();
+            add_name_word(&mut name, word, position);
+            name
+        })
+        .collect()
 }
 
 pub(crate) fn add_name_sticker(name: &mut String, placed: &PlacedSticker) {

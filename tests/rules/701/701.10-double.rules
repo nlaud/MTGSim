@@ -1,0 +1,118 @@
+rule 701.10a
+rule 701.10b
+rule 701.10c
+rule 701.10d
+rule 701.10e
+rule 701.10f
+rule 701.10g
+title Doubling power, toughness, life, counters, mana, and damage
+
+card "Test Bear" {0} Creature - Bear 2/3
+card "Test Hydra" {0} Creature - Hydra 1/2
+card "Test Amplifier" {0} Creature - Human 2/3: {0}: Double ~'s power and toughness until end of turn.
+card "Test Shrink" {0} Instant: Target creature gets -9/-0 until end of turn.
+card "Test Bulk" {0} Instant: Until end of turn, double target creature's power.
+card "Test Epic" {0} Instant: Double target creature's power and toughness until end of turn.
+card "Test Rite" {0} Instant: Target creature has base power and toughness 1/2 until end of turn.
+card "Test Revive" {0} Sorcery: Double your life total.
+card "Test Tanaz" {0} Sorcery: Double the number of +1/+1 counters on target creature.
+card "Test Gilder" {0} Sorcery: Double the number of each kind of counter on target permanent.
+card "Test Grow" {0} Instant: Put two +1/+1 counters on target creature.
+card "Test Flyer" {0} Instant: Put a flying counter on target creature.
+card "Test Cube" {0} Artifact: {T}: Double the amount of each type of unspent mana you have.
+card "Test Furnace" {0} Enchantment: If a source would deal damage to a creature, it deals double that damage instead.
+card "Test Wall" {0} Creature - Wall 0/6
+card "Test Spark" {0} Instant: ~ deals 2 damage to any target.
+
+test "doubling power gives the creature its power as a bonus"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Bulk x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bulk targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 4/3
+
+test "doubling does not set power and toughness, so a later base setting keeps the bonus"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Epic x1, Test Rite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Epic targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 4/6
+    when seat 1 casts Test Rite targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 3/5
+
+test "a creature doubles its own power and toughness from their current values"
+    given seat 1 battlefield: Test Amplifier x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Amplifier
+    and all pass
+    then Test Amplifier is 4/6
+    when seat 1 activates Test Amplifier
+    and all pass
+    then Test Amplifier is 8/12
+
+test "doubling negative power lowers it by its distance from zero"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Shrink x1, Test Epic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shrink targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is -7/3
+    when seat 1 casts Test Epic targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is -14/6
+
+test "doubling a player's life total makes it twice its value"
+    given seat 1 life: 12
+    and seat 1 hand: Test Revive x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Revive
+    and all pass
+    then seat 1 life is 24
+
+test "doubling one kind of counter adds as many of that kind as are there"
+    given seat 1 battlefield: Test Hydra x1
+    and seat 1 hand: Test Grow x1, Test Flyer x1, Test Tanaz x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Grow targeting seat 1 "Test Hydra"
+    and all pass
+    and seat 1 casts Test Flyer targeting seat 1 "Test Hydra"
+    and all pass
+    and seat 1 casts Test Tanaz targeting seat 1 "Test Hydra"
+    and all pass
+    then Test Hydra has 4 +1/+1 counters
+    and Test Hydra has 1 flying counters
+
+test "doubling each kind of counter doubles every kind on the permanent"
+    given seat 1 battlefield: Test Hydra x1
+    and seat 1 hand: Test Grow x1, Test Flyer x1, Test Gilder x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Grow targeting seat 1 "Test Hydra"
+    and all pass
+    and seat 1 casts Test Flyer targeting seat 1 "Test Hydra"
+    and all pass
+    and seat 1 casts Test Gilder targeting seat 1 "Test Hydra"
+    and all pass
+    then Test Hydra has 4 +1/+1 counters
+    and Test Hydra has 2 flying counters
+
+test "doubling mana adds as much of each type as the pool has"
+    given seat 1 battlefield: Test Cube x1
+    given turn 1 main1, seat 1
+    given seat 1 mana R: 2
+    and seat 1 mana G: 1
+    when seat 1 activates Test Cube
+    and all pass
+    then seat 1 has 4 red mana
+    and seat 1 has 2 green mana
+
+test "a damage doubling replacement deals twice that much damage"
+    given seat 1 battlefield: Test Furnace x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 1 hand: Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark targeting seat 2 "Test Wall"
+    and all pass
+    then Test Wall has 4 damage

@@ -1,0 +1,67 @@
+rule 702.38a
+rule 702.38b
+title Amplify gives counters for revealed cards that share a creature type
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Broodmother" {1} Creature - Beast 1/1: Amplify 2
+card "Test Matriarch" {1} Creature - Beast 1/1: Amplify 2\nAmplify 1
+card "Test Cub" {1} Creature - Beast Warrior 1/1
+card "Test Bear" {1} Creature - Bear 1/1
+
+test "each revealed card that shares a type gives the counters and stays in the hand"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Broodmother x1, Test Cub x2, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Broodmother
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to hand cards
+    when seat 1 chooses hand cards Test Cub x2
+    then Test Broodmother has 4 +1/+1 counters
+    and seat 1 hand has Test Cub x2, Test Bear x1
+
+test "the player may reveal fewer cards or none"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Broodmother x2, Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Broodmother
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses no hand cards
+    then Test Broodmother is 1/1
+
+test "a second card of the same name can be revealed, but the one that enters cannot"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Broodmother x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Broodmother
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses hand cards Test Broodmother
+    then Test Broodmother is 3/3
+    when seat 1 casts Test Broodmother
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Broodmother x2
+    and seat 1 has 2 piles of Test Broodmother
+
+test "each instance of amplify asks on its own"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Matriarch x1, Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Matriarch
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses hand cards Test Cub
+    and seat 1 chooses hand cards Test Cub
+    then Test Matriarch has 3 +1/+1 counters
+
+test "a card that shares no creature type is not offered"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Broodmother x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Broodmother
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to priority
+    and Test Broodmother is 1/1

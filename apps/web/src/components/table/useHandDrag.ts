@@ -6,6 +6,8 @@ const DRAG_THRESHOLD_PX = 5;
 const SLIDE_MS = 150;
 const OUT_MARGIN_PX = 8;
 const DROPPED_MS = 500;
+const SCROLL_EDGE_PX = 70;
+const SCROLL_PX_PER_MS = 0.7;
 
 interface DragState<K> {
   key: K;
@@ -20,19 +22,28 @@ interface PressState<K> {
   grabX: number;
   grabY: number;
   handTop: number;
+  scrollMax: number;
 }
 
 interface HandDragOptions<K> {
   order: K[] | null;
   onReorder?: ((order: K[]) => void) | undefined;
-  onDragStart: () => void;
-  onDropOut: (key: K, timeStamp: number) => void;
+  onDragStart?: (() => void) | undefined;
+  onDropOut?: ((key: K, timeStamp: number) => void) | undefined;
 }
 
 function openHandTop(card: HTMLElement): number {
   const wrapper = card.closest<HTMLElement>('.hand-wrapper');
   const dock = wrapper?.parentElement;
-  return wrapper && dock ? dock.getBoundingClientRect().bottom - wrapper.offsetHeight : 0;
+  return wrapper && dock
+    ? dock.getBoundingClientRect().bottom - wrapper.offsetHeight
+    : Number.NEGATIVE_INFINITY;
+}
+
+function scrollRange(row: Element | null): number {
+  if (!row) return 0;
+  const scrolls = ['auto', 'scroll'].includes(getComputedStyle(row).overflowX);
+  return scrolls ? row.scrollWidth - row.clientWidth : 0;
 }
 
 // The pointer is followed on the window, not through pointer capture: the live reorder
@@ -58,6 +69,7 @@ export function useHandDrag<K extends string>({
   const slides = useRef(new Map<K, Animation>());
   const focusKey = useRef<K | null>(null);
   const stopListening = useRef<(() => void) | null>(null);
+  const edgeScroll = useRef<number | null>(null);
 
   const snapshotPositions = () => {
     const lefts = new Map<K, number>();
@@ -120,9 +132,17 @@ export function useHandDrag<K extends string>({
     el.style.transform = `translate(${dx.toString()}px, -10px) scale(1.06)`;
   };
 
+  const stopEdgeScroll = () => {
+    if (edgeScroll.current !== null) {
+      cancelAnimationFrame(edgeScroll.current);
+      edgeScroll.current = null;
+    }
+  };
+
   const endDrag = (commit: boolean, timeStamp = 0) => {
     stopListening.current?.();
     stopListening.current = null;
+    stopEdgeScroll();
     const current = dragRef.current;
     press.current = null;
     if (!current) {
@@ -140,7 +160,7 @@ export function useHandDrag<K extends string>({
     }
     setDrag(null);
     if (dropped) {
-      onDropOutRef.current(current.key, timeStamp);
+      onDropOutRef.current?.(current.key, timeStamp);
     } else if (commit) {
       onReorderRef.current?.(current.draft);
       // The release can still fire a click on the card. It must not play the card.
@@ -151,19 +171,16 @@ export function useHandDrag<K extends string>({
     }
   };
 
-  const onWindowPointerMove = (e: PointerEvent) => {
+  const followPointer = () => {
     const p = press.current;
     const currentOrder = orderRef.current;
     if (!p || !currentOrder) {
       return;
     }
-    pointer.current = { x: e.clientX, y: e.clientY };
+    const { x, y } = pointer.current;
     const current = dragRef.current;
-    if (!current && Math.hypot(e.clientX - p.startX, e.clientY - p.startY) < DRAG_THRESHOLD_PX) {
-      return;
-    }
     const draft = current ? current.draft : currentOrder;
-    const out = e.clientY < p.handTop - OUT_MARGIN_PX;
+    const out = y < p.handTop - OUT_MARGIN_PX;
     const container = cardRefs.current.get(p.key)?.offsetParent;
     const origin =
       container instanceof HTMLElement
@@ -174,7 +191,7 @@ export function useHandDrag<K extends string>({
     let index = 0;
     for (const k of others) {
       const el = cardRefs.current.get(k);
-      if (el && origin + el.offsetLeft + el.offsetWidth / 2 < e.clientX) {
+      if (el && origin + el.offsetLeft + el.offsetWidth / 2 < x) {
         index++;
       }
     }
@@ -183,7 +200,7 @@ export function useHandDrag<K extends string>({
         ? currentOrder
         : [...others.slice(0, index), p.key, ...others.slice(index)];
     if (!current) {
-      onDragStartRef.current();
+      onDragStartRef.current?.();
     }
     if (current?.out !== out || next.some((k, i) => k !== draft[i])) {
       snapshotPositions();
@@ -191,6 +208,53 @@ export function useHandDrag<K extends string>({
     } else {
       placeDragged(p.key);
     }
+  };
+
+  const scrollAtEdge = () => {
+    if (edgeScroll.current !== null) {
+      return;
+    }
+    let last = performance.now();
+    const step = (now: number) => {
+      edgeScroll.current = null;
+      const p = press.current;
+      const row = p && cardRefs.current.get(p.key)?.offsetParent;
+      if (!p || !(row instanceof HTMLElement) || dragRef.current?.out !== false) {
+        return;
+      }
+      const box = row.getBoundingClientRect();
+      const past =
+        Math.max(0, pointer.current.x - (box.right - SCROLL_EDGE_PX)) -
+        Math.max(0, box.left + SCROLL_EDGE_PX - pointer.current.x);
+      const pull = Math.max(-1, Math.min(1, past / SCROLL_EDGE_PX));
+      const before = row.scrollLeft;
+      // The dragged card can reach past the last card, so the scroll range of the press counts.
+      const next = before + pull * SCROLL_PX_PER_MS * (now - last);
+      last = now;
+      if (pull === 0 || (pull < 0 && before <= 0) || (pull > 0 && before >= p.scrollMax)) {
+        return;
+      }
+      row.scrollLeft = Math.max(0, Math.min(p.scrollMax, next));
+      followPointer();
+      edgeScroll.current = requestAnimationFrame(step);
+    };
+    edgeScroll.current = requestAnimationFrame(step);
+  };
+
+  const onWindowPointerMove = (e: PointerEvent) => {
+    const p = press.current;
+    if (!p || !orderRef.current) {
+      return;
+    }
+    pointer.current = { x: e.clientX, y: e.clientY };
+    if (
+      !dragRef.current &&
+      Math.hypot(e.clientX - p.startX, e.clientY - p.startY) < DRAG_THRESHOLD_PX
+    ) {
+      return;
+    }
+    followPointer();
+    scrollAtEdge();
   };
 
   useLayoutEffect(() => {
@@ -229,6 +293,7 @@ export function useHandDrag<K extends string>({
   useEffect(
     () => () => {
       stopListening.current?.();
+      stopEdgeScroll();
       ghost.current?.remove();
     },
     [],
@@ -254,6 +319,7 @@ export function useHandDrag<K extends string>({
         grabX: e.clientX - box.left,
         grabY: e.clientY - box.top,
         handTop: openHandTop(e.currentTarget),
+        scrollMax: scrollRange(e.currentTarget.offsetParent),
       };
       const onUp = (event: PointerEvent) => {
         endDrag(true, event.timeStamp);

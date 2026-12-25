@@ -4,6 +4,7 @@ import type { Color } from "./Color";
 import type { CombatTiming } from "./CombatTiming";
 import type { Cost } from "./Cost";
 import type { Effect } from "./Effect";
+import type { KeywordAbility } from "./KeywordAbility";
 import type { KeywordId } from "./KeywordId";
 import type { OpeningHandAbility } from "./OpeningHandAbility";
 import type { SpecialAction } from "./SpecialAction";
@@ -17,4 +18,9 @@ export type Ability = { "spell": Array<Effect> } | { "activated": { costs: Array
 /**
  * It could add mana, has no target and is no loyalty ability (rule 605.1a).
  */
-is_mana_ability: boolean, restrictions: Array<ActivationRestriction>, } } | { "triggered": TriggeredAbility } | { "keyword": KeywordId } | { "ward": Array<Cost> } | { "static": StaticAbility } | { "castOnlyAfterUpkeep": { opponents_turn: boolean, } } | { "castOnlyAtCombatTiming": CombatTiming } | { "openingHand": OpeningHandAbility } | { "colorIndicator": Array<Color> } | { "specialAction": SpecialAction };
+is_mana_ability: boolean, restrictions: Array<ActivationRestriction>, 
+/**
+ * The keyword that this ability is written as ("Equip {2}"), for effects that refer to
+ * abilities or costs of that keyword (rule 702.1a).
+ */
+keyword: KeywordId | null, } } | { "triggered": TriggeredAbility } | { "keyword": KeywordId } | { "keywordWith": KeywordAbility } | { "static": StaticAbility } | { "castOnlyAfterUpkeep": { opponents_turn: boolean, } } | { "castOnlyAtCombatTiming": CombatTiming } | { "openingHand": OpeningHandAbility } | { "colorIndicator": Array<Color> } | { "specialAction": SpecialAction };

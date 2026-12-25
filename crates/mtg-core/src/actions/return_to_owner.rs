@@ -31,14 +31,20 @@ impl Game {
             return;
         }
         for (gid, qty, state) in self.get_affected_groups(target, controller, context) {
-            self.record_battlefield_lki(gid, state.clone());
+            let from = match self.zone_of(gid) {
+                Some(ZoneId::Stack) => ZoneId::Stack,
+                _ => ZoneId::Battlefield,
+            };
+            if from == ZoneId::Battlefield {
+                self.record_battlefield_lki(gid, state.clone());
+            }
             step_res.objects.push(StepResultItem {
                 group_id: gid,
                 qty: qty.clone(),
                 snapshot: ObjectSnapshot {
                     old_group_id: gid,
                     state: state.clone(),
-                    zone: ZoneId::Battlefield,
+                    zone: from,
                     types: self.types_in_play(gid),
                 },
             });
@@ -46,7 +52,7 @@ impl Game {
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
                 under: None,
                 object: gid,
-                from: ZoneId::Battlefield,
+                from,
                 to: if to_library {
                     ZoneId::Library(owner)
                 } else {
@@ -94,6 +100,11 @@ impl Game {
         }
         let owner = snapshot.state.owner.0;
         let left_battlefield_as = snapshot.old_group_id;
+        let to = if to_library {
+            ZoneId::Library(owner)
+        } else {
+            ZoneId::Hand(owner)
+        };
         step_res.objects.push(StepResultItem {
             group_id: gid,
             qty: Qty::ONE,
@@ -103,13 +114,22 @@ impl Game {
             under: None,
             object: gid,
             from,
-            to: if to_library {
-                ZoneId::Library(owner)
-            } else {
-                ZoneId::Hand(owner)
-            },
+            to,
             qty: Qty::ONE,
         });
+        for (from, part) in self.lki.other_parts_of(left_battlefield_as) {
+            if matches!(from, ZoneId::Graveyard(_) | ZoneId::Exile)
+                && self.held_off_battlefield(from, part).is_some()
+            {
+                self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                    under: None,
+                    object: part,
+                    from,
+                    to,
+                    qty: Qty::ONE,
+                });
+            }
+        }
         if is_there(self) {
             self.lki.record_move(left_battlefield_as, from, gid);
         }

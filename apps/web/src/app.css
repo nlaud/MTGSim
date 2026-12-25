@@ -134,6 +134,10 @@ button .spinner:first-child {
   }
 }
 
+button {
+  font-family: inherit;
+}
+
 .app-shell {
   display: flex;
   flex-direction: column;
@@ -487,6 +491,20 @@ button .spinner:first-child {
   border-color: rgba(229, 107, 93, 0.5);
 }
 
+.btn2:hover:not(:disabled) {
+  border-color: var(--t-accent);
+  background: color-mix(in srgb, var(--t-accent) 14%, transparent);
+}
+
+.btn2.pri:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--t-accent) 84%, white);
+}
+
+.btn2.danger:hover:not(:disabled) {
+  border-color: var(--t-danger);
+  background: color-mix(in srgb, var(--t-danger) 14%, transparent);
+}
+
 .btn2:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -709,7 +727,7 @@ button .spinner:first-child {
   font-weight: 600;
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  color: var(--t-ink);
+  color: var(--t-text);
 }
 
 .problem {

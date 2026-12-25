@@ -1,0 +1,71 @@
+rule 701.42a
+rule 701.42b
+rule 701.42c
+title Melding combines two cards of a meld pair and ignores tokens or missing partners
+
+card "Test Hound" {0} Creature - Dog 2/2: {0}: If you both own and control this creature and a creature named Test Hunter, exile them, then meld them into Test Chimera.
+card "Test Hunter" {0} Creature - Human 3/3
+card "Test Chimera" Creature - Dog Human 6/6: Trample
+card "Test Mimic" {0} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature with power 3 or less.
+card "Test Steal" {0} Sorcery: Gain control of target creature. You gain 1 life.
+card "Test Copy" {0} Sorcery: Create a token that's a copy of target creature, except it has haste.
+
+test "melding puts the combined back face onto the battlefield as one permanent"
+    given seat 1 battlefield: Test Hound x1, Test Hunter x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hound ability 0
+    and all pass
+    then seat 1 battlefield has Test Chimera x1
+    and seat 1 battlefield has Test Hound x0
+    and seat 1 battlefield has Test Hunter x0
+
+test "a token copy of the meld partner is exiled and does not meld"
+    given seat 2 battlefield: Test Hunter x1
+    and seat 1 battlefield: Test Hound x1
+    and seat 1 hand: Test Copy x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Copy targeting seat 2 "Test Hunter"
+    and all pass
+    then seat 1 battlefield has Test Hunter x1
+    when seat 1 activates Test Hound ability 0
+    and all pass
+    then seat 1 exile has Test Hound x1
+    and seat 1 battlefield has Test Hound x0
+    and seat 1 battlefield has Test Hunter x0
+    and seat 1 battlefield has Test Chimera x0
+
+test "a partner that another player owns is not exiled"
+    given seat 2 battlefield: Test Hunter x1
+    and seat 1 battlefield: Test Hound x1
+    and seat 1 hand: Test Steal x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Steal targeting seat 2 "Test Hunter"
+    and all pass
+    then seat 1 battlefield has Test Hunter x1
+    when seat 1 activates Test Hound ability 0
+    and all pass
+    then seat 1 battlefield has Test Hound x1
+    and seat 1 battlefield has Test Hunter x1
+
+test "a meld ability does nothing when the partner is missing"
+    given seat 1 battlefield: Test Hound x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hound ability 0
+    and all pass
+    then seat 1 battlefield has Test Hound x1
+    and seat 1 battlefield has Test Chimera x0
+
+test "a card that entered as a copy of the meld partner is exiled and does not meld"
+    given seat 2 battlefield: Test Hunter x1
+    and seat 1 battlefield: Test Hound x1
+    and seat 1 hand: Test Mimic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mimic
+    and all pass
+    and seat 1 copies seat 2 "Test Hunter"
+    then Test Mimic is 3/3
+    when seat 1 activates Test Hound ability 0
+    and all pass
+    then seat 1 exile has Test Hound x1
+    and seat 1 exile has Test Mimic x1
+    and seat 1 battlefield has Test Chimera x0

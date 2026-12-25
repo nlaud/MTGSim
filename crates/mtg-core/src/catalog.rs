@@ -1,10 +1,13 @@
+use crate::keywords::with_every_creature_type;
 pub use mtg_ir::card_type::{CardType, SuperType};
+use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::keyword::KeywordId;
 pub use mtg_ir::layout::CardLayout;
 use mtg_ir::mana::{Color, ManaCost};
+use mtg_ir::mentions::Variant;
 use mtg_ir::{Ability, CardFace};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -21,6 +24,9 @@ pub struct CardDef {
     #[serde(default)]
     #[ts(skip)]
     pub room_faces: Vec<CardFace>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(skip)]
+    pub bestowed_face: Option<CardFace>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub interchangeable_key: Option<String>,
@@ -46,11 +52,14 @@ impl CardDef {
             faces: vec![face],
             layout: CardLayout::Normal,
             room_faces: Vec::new(),
+            bestowed_face: None,
             interchangeable_key: None,
         }
     }
 
     pub fn from_face(card_id: impl Into<String>, face: CardFace) -> Self {
+        let face = with_every_creature_type(face);
+        let bestowed_face = crate::keywords::bestowed_face(&face);
         Self {
             card_id: card_id.into(),
             name: face.name.clone(),
@@ -59,6 +68,7 @@ impl CardDef {
             faces: vec![face],
             layout: CardLayout::Normal,
             room_faces: Vec::new(),
+            bestowed_face,
             interchangeable_key: None,
         }
     }
@@ -68,6 +78,7 @@ impl CardDef {
         layout: CardLayout,
         faces: Vec<CardFace>,
     ) -> Self {
+        let faces: Vec<CardFace> = faces.into_iter().map(with_every_creature_type).collect();
         let primary_face = if layout == CardLayout::Split && faces.len() >= 2 {
             CardFace::combine_split(&faces[0], &faces[1])
         } else {
@@ -94,9 +105,10 @@ impl CardDef {
             card_id: card_id.into(),
             name,
             card_types,
-            face: primary_face,
+            face: primary_face.clone(),
             faces,
             layout,
+            bestowed_face: crate::keywords::bestowed_face(&primary_face),
             room_faces,
             interchangeable_key: None,
         }
@@ -216,6 +228,11 @@ impl CardDef {
     }
 
     pub fn active_face<'a>(&'a self, state: &crate::object::ObjectState) -> &'a CardFace {
+        if state.bestowed
+            && let Some(face) = &self.bestowed_face
+        {
+            return face;
+        }
         match self.layout {
             CardLayout::Prototype => {
                 if state.cast_prototyped && self.faces.len() > 1 {
@@ -332,6 +349,12 @@ pub struct TokenDef {
     pub colors: Vec<Color>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub loyalty: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub defense: Option<i32>,
     pub keywords: Vec<KeywordId>,
     #[serde(default)]
     pub abilities: Vec<Ability>,
@@ -365,6 +388,46 @@ pub struct TokenDef {
 }
 
 impl TokenDef {
+    pub(crate) fn copying(values: mtg_ir::CopiableValues) -> Self {
+        Self {
+            name: values.name,
+            card_types: values.card_types,
+            supertypes: values.supertypes,
+            subtypes: values.subtypes,
+            colors: values.colors,
+            power: values.power,
+            toughness: values.toughness,
+            loyalty: values.loyalty,
+            defense: values.defense,
+            keywords: values.keywords,
+            abilities: values.abilities,
+            mana_cost: values.mana_cost,
+            enchant: values.enchant,
+            source: None,
+            copy_art: None,
+            back: None,
+            room: None,
+            interchangeable_key: values.interchangeable_key,
+            granter: values.granter.map(crate::object::GroupId),
+            is_emblem: false,
+        }
+    }
+
+    pub(crate) fn card(&self) -> Option<String> {
+        match self.copy_art.as_deref() {
+            Some(crate::copy::ArtSource::Card { oracle_id, .. }) => Some(oracle_id.clone()),
+            Some(crate::copy::ArtSource::Token(token)) => token.card(),
+            None => self.source.clone(),
+        }
+    }
+
+    pub(crate) fn face_up(&self, face: usize) -> &TokenDef {
+        match &self.back {
+            Some(back) if face == 1 => back,
+            _ => self,
+        }
+    }
+
     pub fn new(
         name: impl Into<String>,
         card_types: Vec<CardType>,
@@ -379,6 +442,8 @@ impl TokenDef {
             colors: Vec::new(),
             power,
             toughness,
+            loyalty: None,
+            defense: None,
             keywords: Vec::new(),
             abilities: Vec::new(),
             mana_cost: None,
@@ -393,6 +458,24 @@ impl TokenDef {
         }
     }
 
+    pub fn creature(
+        subtypes: &[&str],
+        color: mtg_ir::mana::Color,
+        power: i32,
+        toughness: i32,
+    ) -> Self {
+        Self {
+            subtypes: subtypes.iter().map(ToString::to_string).collect(),
+            colors: vec![color],
+            ..Self::new(
+                subtypes.join(" "),
+                vec![CardType::Creature],
+                Some(power),
+                Some(toughness),
+            )
+        }
+    }
+
     pub fn is_creature(&self) -> bool {
         self.card_types.contains(&CardType::Creature)
     }
@@ -404,6 +487,17 @@ pub struct CardNameMatch {
     pub interchangeable_key: Option<String>,
 }
 
+impl CardDef {
+    pub(crate) fn mana_cost_valued<'a>(&'a self, face: &'a CardFace) -> Option<&'a ManaCost> {
+        face.mana_cost.as_ref().or_else(|| {
+            self.face
+                .mana_cost
+                .as_ref()
+                .filter(|_| self.layout == CardLayout::Transform && !face.name.is_empty())
+        })
+    }
+}
+
 pub fn oracle_filter_supported(filter: &mtg_ir::Filter) -> bool {
     use mtg_ir::Filter;
     use mtg_ir::obj_ref::{ObjProperty, Value};
@@ -411,13 +505,15 @@ pub fn oracle_filter_supported(filter: &mtg_ir::Filter) -> bool {
         Filter::HasType(_)
         | Filter::HasSupertype(_)
         | Filter::HasSubtype(_)
+        | Filter::Named(_)
         | Filter::SubtypeBatch(_)
         | Filter::Color(_)
         | Filter::Historic
         | Filter::Worthy
         | Filter::HasAdventure
         | Filter::HasOmen
-        | Filter::HasPrepareSpell => true,
+        | Filter::HasPrepareSpell
+        | Filter::TougherThanPower => true,
         Filter::PropertyCompare { prop, value, .. } => {
             matches!(value.as_ref(), Value::Fixed(_))
                 && matches!(
@@ -447,14 +543,16 @@ pub fn face_matches_oracle_filter(
     let colors = colors_override
         .map(|c| c.to_vec())
         .unwrap_or_else(|| face.colors());
-    let mana_cost = mana_cost_override.or(face.mana_cost.as_ref());
+    let mana_cost = mana_cost_override.or_else(|| def.mana_cost_valued(face));
     match filter {
         Filter::HasType(t) => face.card_types.contains(t),
         Filter::HasSupertype(s) => face.supertypes.contains(s),
-        Filter::HasSubtype(st) => face
-            .subtypes
-            .iter()
-            .any(|s| s.eq_ignore_ascii_case(st) || s == mtg_ir::continuous::ALL_CREATURE_TYPES),
+        Filter::Named(name) => face.name.eq_ignore_ascii_case(name),
+        Filter::HasSubtype(st) => face.subtypes.iter().any(|s| {
+            s.eq_ignore_ascii_case(st)
+                || (s == mtg_ir::continuous::ALL_CREATURE_TYPES
+                    && mtg_ir::card_type::is_creature_type(st))
+        }),
         Filter::SubtypeBatch(mtg_ir::SubtypeBatchKind::Outlaw) => {
             mtg_ir::card_type::is_outlaw(&face.subtypes)
         }
@@ -472,6 +570,7 @@ pub fn face_matches_oracle_filter(
                     .any(|s| s.eq_ignore_ascii_case("Villain"))
                 && (colors.contains(&Color::Red) || colors.contains(&Color::White))
         }
+        Filter::TougherThanPower => face.toughness.unwrap_or(0) > face.power.unwrap_or(0),
         Filter::HasAdventure => def.has_adventure(),
         Filter::HasOmen => def.has_omen(),
         Filter::HasPrepareSpell => def.layout == CardLayout::Prepare,
@@ -575,13 +674,18 @@ pub fn choosable_names_of_def(
     out
 }
 
+fn is_joined_name(def: &CardDef, name: &str) -> bool {
+    let names: Vec<&str> = def.faces.iter().map(|face| face.name.as_str()).collect();
+    names.len() >= 2 && names.join(" // ").eq_ignore_ascii_case(name)
+}
+
 pub fn validate_card_def_name(
     def: &CardDef,
     name: &str,
     filter: Option<&mtg_ir::Filter>,
 ) -> Result<CardNameMatch, String> {
     let trimmed = name.trim();
-    if def.faces.len() >= 2 && def.name.eq_ignore_ascii_case(trimmed) {
+    if is_joined_name(def, trimmed) {
         return Err(format!(
             "Choose the name of one face or half, not '{trimmed}'"
         ));
@@ -642,11 +746,62 @@ pub trait CardCatalog: Send + Sync {
     fn all_cards(&self) -> Vec<&CardDef> {
         Vec::new()
     }
+
+    fn may_have_keyword(&self, _kind: KeywordId) -> bool {
+        true
+    }
+
+    /// Whether the text of one card names the keyword. Rules that write to the game state ask this
+    /// about the cards of the game, because a catalog can also hold the cards of other games.
+    fn card_names_keyword(&self, _card_id: &str, _kind: KeywordId) -> bool {
+        true
+    }
+
+    fn may_give_cards_abilities(&self) -> bool {
+        true
+    }
+}
+
+#[derive(Clone, Default, Debug)]
+pub struct RulesText {
+    keywords: BTreeSet<KeywordId>,
+    gives_cards_abilities: bool,
+}
+
+impl RulesText {
+    pub fn read<T: Serialize>(&mut self, printed: &T) {
+        mtg_ir::mentions::keywords_in(printed, |kind| {
+            self.keywords.insert(kind);
+        });
+        self.gives_cards_abilities |= mtg_ir::mentions::mentions(
+            printed,
+            &[Variant::of(&ContinuousModification::CardsHave {
+                zone: None,
+                of_each_player: false,
+                abilities: Vec::new(),
+            })],
+        );
+    }
+
+    fn include(&mut self, other: &Self) {
+        self.keywords.extend(other.keywords.iter().copied());
+        self.gives_cards_abilities |= other.gives_cards_abilities;
+    }
+
+    pub fn has_keyword(&self, kind: KeywordId) -> bool {
+        self.keywords.contains(&kind)
+    }
+
+    pub fn gives_cards_abilities(&self) -> bool {
+        self.gives_cards_abilities
+    }
 }
 
 #[derive(Clone, Default, Debug)]
 pub struct SimpleCatalog {
     cards: HashMap<String, CardDef>,
+    text: RulesText,
+    text_by_card: HashMap<String, RulesText>,
 }
 
 impl SimpleCatalog {
@@ -655,6 +810,12 @@ impl SimpleCatalog {
     }
 
     pub fn add(&mut self, def: CardDef) {
+        let mut text = RulesText::default();
+        for face in std::iter::once(&def.face).chain(&def.faces) {
+            text.read(face);
+        }
+        self.text.include(&text);
+        self.text_by_card.insert(def.card_id.clone(), text);
         self.cards.insert(def.card_id.clone(), def);
     }
 
@@ -679,6 +840,20 @@ impl CardCatalog for SimpleCatalog {
 
     fn peek(&self, card_id: &str) -> Option<&CardDef> {
         self.cards.get(card_id)
+    }
+
+    fn may_have_keyword(&self, kind: KeywordId) -> bool {
+        self.text.has_keyword(kind)
+    }
+
+    fn card_names_keyword(&self, card_id: &str, kind: KeywordId) -> bool {
+        self.text_by_card
+            .get(card_id)
+            .is_some_and(|text| text.has_keyword(kind))
+    }
+
+    fn may_give_cards_abilities(&self) -> bool {
+        self.text.gives_cards_abilities()
     }
 
     fn all_cards(&self) -> Vec<&CardDef> {
@@ -707,7 +882,7 @@ impl CardCatalog for SimpleCatalog {
         let trimmed = name.trim();
         let mut any_def: Option<&CardDef> = None;
         for def in self.cards.values() {
-            if def.faces.len() >= 2 && def.name.eq_ignore_ascii_case(trimmed) {
+            if is_joined_name(def, trimmed) {
                 any_def = Some(def);
                 continue;
             }
@@ -759,7 +934,9 @@ impl CardCatalog for SimpleCatalog {
                     || face.card_types.contains(&CardType::Kindred)
                 {
                     for st in &face.subtypes {
-                        if !out.iter().any(|s: &String| s.eq_ignore_ascii_case(st)) {
+                        if mtg_ir::card_type::is_creature_type(st)
+                            && !out.iter().any(|s: &String| s.eq_ignore_ascii_case(st))
+                        {
                             out.push(st.clone());
                         }
                     }

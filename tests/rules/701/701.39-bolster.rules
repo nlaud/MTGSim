@@ -1,0 +1,37 @@
+rule 701.39a
+title Bolstering puts +1/+1 counters on a creature you control with the least toughness
+
+card "Test Small" {0} Creature - Scout 2/1
+card "Test Tie" {0} Creature - Knight 3/1
+card "Test Big" {0} Creature - Giant 2/5
+card "Test Bolster" {0} Instant: You gain 1 life. Bolster 2.
+
+test "bolster puts counters on the single creature with least toughness"
+    given seat 1 battlefield: Test Small x1, Test Big x1
+    and seat 1 hand: Test Bolster x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolster
+    and all pass
+    then Test Small has 2 +1/+1 counters
+    and Test Big has 0 +1/+1 counters
+
+test "bolster lets the controller pick among creatures tied for least toughness"
+    given seat 1 battlefield: Test Small x1, Test Tie x1, Test Big x1
+    and seat 1 hand: Test Bolster x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolster
+    and all pass
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test Tie"
+    then Test Tie has 2 +1/+1 counters
+    and Test Small has 0 +1/+1 counters
+    and Test Big has 0 +1/+1 counters
+
+test "bolster does nothing when you control no creatures"
+    given seat 1 hand: Test Bolster x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolster
+    and all pass
+    then seat 1 battlefield is empty
+    and seat 1 life is 21

@@ -496,6 +496,7 @@ impl Game {
         for g in &mut self.battlefield.groups {
             g.state.activations_this_turn.clear();
             g.state.loyalty_activated_this_turn = false;
+            g.state.attacked_this_turn = false;
             g.state.triggers_this_turn.clear();
         }
         self.log_events.push(LogEvent::TurnStart {

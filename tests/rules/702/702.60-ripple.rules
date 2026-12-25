@@ -1,0 +1,175 @@
+rule 702.60a
+title Ripple reveals cards from the top of the library and casts those with the same name for free
+
+card "Test Swell" {0} Sorcery: You gain 1 life.\nRipple 3
+card "Test Twin" {0} Sorcery: You gain 1 life.\nRipple 1\nRipple 1
+card "Test Mote" {0} Artifact
+card "Test Pebble" {0} Artifact
+card "Test Shell" {0} Artifact
+card "Test Chorus" {3} Artifact: Spells you cast have ripple 2.
+card "Test Chime" {0} Sorcery: You gain 2 life.
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Tide" {2} Sorcery: You gain 1 life.\nRipple 1
+card "Test Stall" {0} Artifact: Flash\nPlayers can't cast spells.
+card "Test Bond" {5} Creature - Goblin 2/2
+
+test "each revealed card with the same name may be cast for free"
+    given seat 1 hand: Test Swell x1
+    and seat 1 library: Test Shell x1, Test Pebble x1, Test Swell x1, Test Mote x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swell
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    then seat 1 log says: reveals Test Mote
+    when seat 1 accepts the optional effect
+    and seat 1 arranges the library as Test Mote, Test Pebble
+    then seat 1 library starts with Test Shell, Test Mote, Test Pebble
+    when seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 declines the optional effect
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 21
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 22
+    and seat 1 graveyard has Test Swell x2
+
+test "the revealed card costs no mana"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Tide x1
+    and seat 1 library: Test Tide x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tide
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 accepts the optional effect
+    then the stack has Test Tide
+    and seat 1 battlefield has Test Wastes tapped x2
+    and seat 1 library is empty
+
+test "a card that cannot be cast is not offered"
+    given seat 1 hand: Test Swell x1
+    and seat 2 hand: Test Stall x1
+    and seat 1 library: Test Mote x1, Test Swell x1, Test Shell x1, Test Pebble x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swell
+    and seat 1 passes priority
+    and seat 2 casts Test Stall
+    and seat 2 passes priority
+    and seat 1 passes priority
+    then seat 2 battlefield has Test Stall x1
+    when seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 arranges the library as Test Swell, Test Pebble, Test Shell
+    then seat 1 library starts with Test Mote, Test Swell, Test Pebble, Test Shell
+
+test "the other revealed cards go to the bottom in the chosen order"
+    given seat 1 hand: Test Swell x1
+    and seat 1 library: Test Shell x1, Test Pebble x1, Test Swell x1, Test Mote x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swell
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 declines the optional effect
+    and seat 1 arranges the library as Test Pebble, Test Swell, Test Mote
+    then seat 1 library starts with Test Shell, Test Pebble, Test Swell, Test Mote
+
+test "the player may choose to reveal nothing"
+    given seat 1 hand: Test Swell x1
+    and seat 1 library: Test Mote x1, Test Swell x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swell
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 declines the optional effect
+    then seat 1 library starts with Test Swell, Test Mote
+
+test "a small library is revealed whole"
+    given seat 1 hand: Test Swell x1
+    and seat 1 library: Test Swell x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swell
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 accepts the optional effect
+    then the stack has Test Swell
+    and seat 1 has 0 cards in library
+
+test "a card cast with ripple ripples again"
+    given seat 1 hand: Test Swell x1
+    and seat 1 library: Test Shell x1, Test Swell x1, Test Pebble x1, Test Mote x1, Test Swell x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swell
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 accepts the optional effect
+    and seat 1 arranges the library as Test Mote, Test Pebble
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 accepts the optional effect
+    then seat 1 library starts with Test Pebble, Test Shell, Test Mote
+    and seat 1 has 3 cards in library
+
+test "a permanent can give ripple to each spell of its controller"
+    given seat 1 battlefield: Test Chorus x1
+    and seat 1 hand: Test Chime x1
+    and seat 2 hand: Test Chime x1
+    and seat 1 library: Test Mote x1, Test Chime x1
+    and seat 2 library: Test Mote x1, Test Chime x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Chime
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 accepts the optional effect
+    then seat 1 library starts with Test Mote
+    and the stack has Test Chime
+
+test "a spell of another player gains no ripple"
+    given seat 1 battlefield: Test Chorus x1
+    and seat 2 hand: Test Chime x1
+    and seat 2 library: Test Mote x1, Test Chime x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Chime
+    then the stack has Test Chime
+    when seat 2 passes priority
+    and seat 1 passes priority
+    then the stack is empty
+    and seat 2 library starts with Test Chime, Test Mote
+
+rule 702.60b
+
+test "two instances of ripple trigger separately"
+    given seat 1 hand: Test Twin x1
+    and seat 1 library: Test Shell x1, Test Pebble x1, Test Mote x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    then seat 1 library starts with Test Pebble, Test Shell, Test Mote
+    when seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    then seat 1 library starts with Test Shell, Test Mote, Test Pebble
+
+test "each of several equal cards on top is offered in turn"
+    given seat 1 hand: Test Swell x1
+    and seat 1 library: Test Mote x1, Test Swell x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swell
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 accepts the optional effect
+    and seat 1 accepts the optional effect
+    and seat 1 accepts the optional effect
+    then seat 1 has 1 cards in library

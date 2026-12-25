@@ -13,4 +13,4 @@ snow: Qty,
 /**
  * The part of the mana above that can only be spent as a restriction says (rule 106.6).
  */
-restricted: Array<RestrictedMana>, };
+restricted: Array<RestrictedMana>, lastingRed?: Qty, };

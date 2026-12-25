@@ -30,24 +30,17 @@ impl Game {
         }
         let seat = pending.seat;
         let id = pending.spell_group_id;
-        let group = if pending.is_flashback {
-            self.players[seat].graveyard.find(id)
-        } else {
-            self.exile
-                .find(id)
-                .or_else(|| self.command.find(id))
-                .or_else(|| self.players[seat].hand.find(id))
-        };
+        let group = self.find_pending_spell_group(seat, id, pending.from_graveyard);
         let Some(crate::object::ObjectKind::Card(card_id)) = group.map(|g| &g.state.kind) else {
             return false;
         };
         let Some(def) = self.catalog.peek(card_id) else {
             return false;
         };
-        let face = def
-            .faces
-            .get(pending.face_index.unwrap_or(0))
-            .unwrap_or(&def.face);
+        let face = def.face_to_cast(
+            pending.face_index.unwrap_or(0),
+            pending.keyword_cast.as_ref(),
+        );
         self.cast_permissions_with_x(seat, card_id, face, x)
             .prohibited
     }
@@ -57,6 +50,12 @@ impl Game {
         target: &crate::object::Group,
         is_mana_ability: bool,
     ) -> bool {
+        if !is_mana_ability && self.split_second_holds() {
+            return true;
+        }
+        if self.with_characteristics(target, |c| c.detained) {
+            return true;
+        }
         self.battlefield.groups.iter().any(|source| {
             let controller = self.effective_controller(source);
             self.abilities_in_play(source)
@@ -69,7 +68,7 @@ impl Game {
                     let matched = sa.modifications.iter().any(|m| {
                         matches!(
                             m,
-                            ContinuousModification::CantActivateAbilities { except_mana, .. }
+                            ContinuousModification::CantActivateAbilities { except_mana, keyword: None, .. }
                                 if !(is_mana_ability && *except_mana)
                         )
                     }) && sa
@@ -90,7 +89,11 @@ impl Game {
     pub(crate) fn activation_prohibited_off_battlefield(
         &self,
         card: &crate::zone::ObjectSnapshot,
+        keyword: Option<mtg_ir::KeywordId>,
     ) -> bool {
+        if self.split_second_holds() {
+            return true;
+        }
         self.battlefield.groups.iter().any(|source| {
             let controller = self.effective_controller(source);
             self.abilities_in_play(source)
@@ -103,7 +106,8 @@ impl Game {
                     let matched = sa.modifications.iter().any(|m| {
                         matches!(
                             m,
-                            ContinuousModification::CantActivateAbilities { any_zone: true, .. }
+                            ContinuousModification::CantActivateAbilities { any_zone: true, keyword: only, .. }
+                                if only.is_none() || *only == keyword
                         )
                     }) && sa
                         .condition
@@ -123,6 +127,7 @@ impl Game {
         target: &crate::object::Group,
         costs: &[mtg_ir::cost::Cost],
         is_mana_ability: bool,
+        keyword: Option<mtg_ir::KeywordId>,
     ) -> Vec<mtg_ir::cost::Cost> {
         let mut more = 0u32;
         let mut less = 0u32;
@@ -145,8 +150,10 @@ impl Game {
                             increase,
                             floor_one: floor,
                             except_mana,
+                            keyword: only,
                         } => {
                             if (is_mana_ability && *except_mana)
+                                || only.is_some_and(|only| !keyword.is_some_and(|k| k.is_a(only)))
                                 || !sa
                                     .condition
                                     .as_ref()
@@ -200,7 +207,8 @@ impl Game {
                     increase,
                     floor_one: floor,
                     except_mana,
-                } if !(is_mana_ability && *except_mana) => {
+                    keyword: only,
+                } if !(is_mana_ability && *except_mana) && (only.is_none() || *only == keyword) => {
                     if *increase {
                         more += generic;
                     } else {
@@ -215,6 +223,7 @@ impl Game {
             }
         }
         let mut out = costs.to_vec();
+        self.reduce_power_up(target, keyword, &mut out);
         if is_loyalty {
             let sum: i64 = out
                 .iter()
@@ -423,7 +432,7 @@ impl Game {
             if controller != seat {
                 continue;
             }
-            for ability in self.abilities_in_play(group) {
+            for ability in &self.abilities_in_play(group) {
                 let Ability::Static(sa) = ability else {
                     continue;
                 };
@@ -499,7 +508,7 @@ impl Game {
         face: &CardFace,
         x: u32,
     ) -> CastPermissions {
-        let mut prohibited = false;
+        let mut prohibited = self.players[seat].casts_no_more_spells || self.split_second_holds();
         let mut flash = false;
         let colors = face.colors();
         for group in &self.battlefield.groups {
@@ -645,9 +654,11 @@ impl Game {
                 let Value::Fixed(q) = value.as_ref() else {
                     return true;
                 };
-                let mv = face
-                    .mana_cost
+                let mv = self
+                    .catalog
+                    .peek(card_id)
                     .as_ref()
+                    .map_or(face.mana_cost.as_ref(), |def| def.mana_cost_valued(face))
                     .map_or(0, |c| c.mana_value_with_x(x));
                 q.to_i64().is_none_or(|n| cmp.compare_i64(i64::from(mv), n))
             }

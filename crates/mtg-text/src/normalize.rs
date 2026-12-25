@@ -23,7 +23,8 @@ pub fn normalize_oracle_text(text: &str, card_name: &str) -> String {
     let mut normalized = String::with_capacity(text.len());
 
     let mut in_paren = false;
-    for ch in text.chars() {
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
         if ch == '(' {
             in_paren = true;
         } else if ch == ')' {
@@ -32,6 +33,12 @@ pub fn normalize_oracle_text(text: &str, card_name: &str) -> String {
         } else if !in_paren {
             match ch {
                 '’' | '‘' | '`' => normalized.push('\''),
+                '\u{2014}'
+                    if normalized.ends_with(char::is_alphabetic)
+                        && chars.peek().is_some_and(|next| next.is_alphabetic()) =>
+                {
+                    normalized.push_str(" - ")
+                }
                 '\u{2014}' | '\u{2013}' | '\u{2015}' | '\u{2212}' => normalized.push('-'),
                 '“' | '”' => normalized.push('"'),
                 _ => normalized.push(ch),

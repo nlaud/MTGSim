@@ -59,6 +59,7 @@ test('a deck that lists no dungeon picks one of all the dungeons by its card', a
   await expect(dialog.locator('.card-choice-name')).toHaveText([
     'Synthetic Warren',
     'Synthetic Burrow',
+    'Synthetic Vault',
   ]);
   await takeScreenshot(page, 'dungeon-choice.png');
   await dialog.getByRole('button', { name: 'Synthetic Burrow' }).click();

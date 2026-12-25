@@ -1,0 +1,64 @@
+rule 707.2
+rule 306.5b
+rule 715.3a
+rule 715.3c
+title A copy of a planeswalker or a Saga enters with the counters that the copied permanent would enter with
+
+card "Test Sage" {0} Planeswalker - Sage loyalty 5: -2: You gain 1 life.
+card "Test Saga" {0} Enchantment - Saga: (As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI - You gain 1 life.\nII - You gain 10 life.\nIII - You gain 100 life.
+card "Test Mirror" {0} Sorcery: Create a token that's a copy of target nonland permanent.
+card "Test Glass" {0} Artifact: You may have ~ enter as a copy of any nonland permanent on the battlefield.
+card "Test Echo" {0} Instant: Copy target permanent spell.
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "a token copy of a planeswalker enters with the printed loyalty"
+    given seat 1 hand: Test Mirror x1, Test Sage x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sage
+    and all pass
+    and seat 1 activates Test Sage loyalty -2
+    and all pass
+    and seat 1 casts Test Mirror targeting seat 1 "Test Sage"
+    and all pass
+    then seat 1 battlefield has Test Sage x2
+    and Test Sage has 3 loyalty counters
+    and Test Sage #2 has 5 loyalty counters
+
+test "a permanent that enters as a copy of a planeswalker has the printed loyalty"
+    given seat 1 hand: Test Glass x1, Test Sage x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sage
+    and all pass
+    and seat 1 activates Test Sage loyalty -2
+    and all pass
+    and seat 1 casts Test Glass
+    and all pass
+    and seat 1 copies seat 1 "Test Sage"
+    then seat 1 battlefield has Test Glass x1
+    and Test Sage #2 has 5 loyalty counters
+
+test "a copy of a planeswalker spell becomes a token with the printed loyalty"
+    given seat 1 hand: Test Echo x1, Test Sage x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sage
+    and seat 1 casts Test Echo targeting seat 1 "Test Sage"
+    and all pass
+    then seat 1 battlefield has Test Sage x2
+    and Test Sage has 5 loyalty counters
+
+test "a permanent that enters as a copy of a Saga starts with its first chapter and goes on each turn"
+    given seat 1 battlefield: Test Saga x1 counters lore: 2
+    and seat 1 hand: Test Glass x1
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Glass
+    and all pass
+    and seat 1 copies seat 1 "Test Saga"
+    and all pass
+    then seat 1 life is 21
+    and Test Saga #2 has 1 lore counters
+    when the game reaches turn 3 main1
+    and all pass
+    and all pass
+    then seat 1 life is 131

@@ -51,7 +51,9 @@ function problemOf(choice: DamageChoice, draft: Draft, attacker: string): string
       if (n > 0n && each < share.lethal) allLethal = false;
     }
     if (copies !== BigInt(share.copies)) {
-      return `The groups of each blocker must add up to the creatures blocking each ${attacker}.`;
+      return choice.blocking
+        ? `The groups of each attacker must add up to the creatures each ${attacker} blocks.`
+        : `The groups of each blocker must add up to the creatures blocking each ${attacker}.`;
     }
   }
   const player = parseDamage(draft.player);
@@ -109,6 +111,14 @@ export function DamageAssignDialog({
     }));
   };
 
+  const blocking = choices.filter((choice) => choice.blocking).length;
+  const subtitle =
+    blocking === 0
+      ? "Divide each attacker's damage among the creatures blocking it."
+      : blocking === choices.length
+        ? "Divide each blocker's damage among the creatures it blocks."
+        : "Divide each creature's damage among the creatures it fights.";
+
   const submit = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (problem !== null) return;
@@ -132,11 +142,7 @@ export function DamageAssignDialog({
   );
 
   return (
-    <TableDialog
-      title="Assign combat damage"
-      subtitle="Divide each attacker's damage among the creatures blocking it."
-      className="damage-dialog"
-    >
+    <TableDialog title="Assign combat damage" subtitle={subtitle} className="damage-dialog">
       <form onSubmit={submit}>
         {choices.map((choice, i) => {
           const attacker = nameOf(choice.attacker);

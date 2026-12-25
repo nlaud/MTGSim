@@ -1,0 +1,32 @@
+rule 309.5a
+title Invented dungeon rooms exercise library, goad, lose-life-unless, and pump effects
+
+card "Test Plains" Basic Land - Plains
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Artifact" {0} Artifact
+card "Test Delver" {0} Creature - Scout 1/1: When ~ enters, venture into the dungeon.
+card "Test Vault" Dungeon: Entry -> Scry Hall, Search Hall: Scry 2.\nScry Hall -> Top Hall: Goad target creature.\nSearch Hall -> Top Hall: Search your library for up to four basic land cards, reveal them, put them into your hand, then shuffle.\nTop Hall -> End Hall: Reveal the top four cards of your library. Put a creature card from among them onto the battlefield with four +1/+1 counters on it. It gains hexproof until your next turn. Then shuffle.\nEnd Hall: Target creature gets -4/-0 until your next turn.
+
+test "dungeon room scries, forks, and runs search and reveal-to-battlefield"
+    given seat 1 dungeons: Test Vault
+    and seat 1 hand: Test Delver x3
+    and seat 1 library: Test Artifact x1, Test Plains x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delver
+    and all pass
+    then seat 1 is asked to scry
+    when seat 1 puts all on top
+    and seat 1 casts Test Delver
+    and all pass
+    then seat 1 is asked to room
+    when seat 1 chooses the room Search Hall
+    and all pass
+    then seat 1 is asked to search library
+    when seat 1 chooses library cards Test Plains
+    then seat 1 hand has Test Plains x1
+    when seat 1 casts Test Delver
+    and all pass
+    then seat 1 is asked to choose library cards
+    when seat 1 chooses library cards Test Bear
+    then seat 1 battlefield has Test Bear x1
+    and Test Bear has 4 +1/+1 counters

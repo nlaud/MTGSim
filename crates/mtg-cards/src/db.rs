@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const SCHEMA_VERSION: i32 = 5;
+pub const SCHEMA_VERSION: i32 = 6;
 
 pub const PARSER_VERSION: i64 = match i64::from_str_radix(env!("MTG_PARSER_FINGERPRINT"), 10) {
     Ok(v) => v,
@@ -40,6 +40,8 @@ pub struct CardFaceRecord {
     pub toughness: Option<String>,
     pub loyalty: Option<String>,
     pub defense: Option<String>,
+    #[serde(default)]
+    pub color_indicator: Vec<String>,
 }
 
 pub type CardFace = CardFaceRecord;
@@ -194,6 +196,24 @@ pub fn inert_face_from_record(f: &CardFaceRecord) -> mtg_ir::CardFace {
     )
 }
 
+fn add_color_indicator(face: &mut mtg_ir::CardFace, record: &CardFaceRecord) {
+    let colors: Vec<mtg_ir::Color> = record
+        .color_indicator
+        .iter()
+        .filter_map(|code| match code.as_str() {
+            "W" => Some(mtg_ir::Color::White),
+            "U" => Some(mtg_ir::Color::Blue),
+            "B" => Some(mtg_ir::Color::Black),
+            "R" => Some(mtg_ir::Color::Red),
+            "G" => Some(mtg_ir::Color::Green),
+            _ => None,
+        })
+        .collect();
+    if !colors.is_empty() {
+        face.abilities.push(mtg_ir::Ability::ColorIndicator(colors));
+    }
+}
+
 #[derive(Default)]
 struct RelatedCards {
     meld_into: std::collections::BTreeSet<String>,
@@ -247,6 +267,37 @@ pub(crate) const SET_NUMBER_QUERY: &str = "SELECT oracle_id, printing_id FROM pr
 const WAL_SIZE_LIMIT: i64 = 64 * 1024 * 1024;
 
 const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Some names belong to two cards: a playtest card or an art card can share the name of a card
+/// that a deck may hold, and two names can differ in an accent only.
+fn the_card_a_deck_means(
+    conn: &Connection,
+    query_name: &str,
+    cards: Vec<String>,
+) -> Result<Vec<String>, rusqlite::Error> {
+    let mut stmt = conn.prepare("SELECT name, legalities FROM cards WHERE oracle_id = ?1")?;
+    let mut same_spelling = Vec::new();
+    let mut in_a_format = Vec::new();
+    for oracle_id in &cards {
+        let (name, legalities): (String, String) =
+            stmt.query_row(params![oracle_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        if name.eq_ignore_ascii_case(query_name.trim()) {
+            same_spelling.push(oracle_id.clone());
+        }
+        let legalities: std::collections::BTreeMap<String, String> =
+            serde_json::from_str(&legalities).unwrap_or_default();
+        if legalities.values().any(|status| status != "not_legal") {
+            in_a_format.push(oracle_id.clone());
+        }
+    }
+    if same_spelling.len() == 1 {
+        return Ok(same_spelling);
+    }
+    if in_a_format.len() == 1 {
+        return Ok(in_a_format);
+    }
+    Ok(cards)
+}
 
 impl CardDatabase {
     pub fn open(path: &Path) -> Result<Self, rusqlite::Error> {
@@ -424,6 +475,7 @@ impl CardDatabase {
                 toughness TEXT,
                 loyalty TEXT,
                 defense TEXT,
+                color_indicator TEXT,
                 PRIMARY KEY (oracle_id, face_index)
             );
             CREATE INDEX IF NOT EXISTS idx_faces_oracle_id ON faces(oracle_id);
@@ -484,7 +536,7 @@ impl CardDatabase {
                 PRIMARY KEY (oracle_id, token_printing_id)
             );",
         )?;
-        for column in ["loyalty", "defense"] {
+        for column in ["loyalty", "defense", "color_indicator"] {
             let exists = conn
                 .prepare("SELECT 1 FROM pragma_table_info('faces') WHERE name = ?1")?
                 .exists(params![column])?;
@@ -590,6 +642,7 @@ impl CardDatabase {
             if primary_matches.len() == 1 {
                 return Ok(primary_matches);
             }
+            return the_card_a_deck_means(&conn, query_name, results);
         }
 
         Ok(results)
@@ -785,7 +838,7 @@ impl CardDatabase {
 
         let mut faces_stmt = conn.prepare(
             "SELECT face_index, name, mana_cost, type_line, oracle_text, power, toughness,
-                    loyalty, defense
+                    loyalty, defense, color_indicator
              FROM faces WHERE oracle_id = ?1 ORDER BY face_index ASC",
         )?;
         let faces_iter = faces_stmt.query_map(params![oracle_id], |row| {
@@ -799,6 +852,10 @@ impl CardDatabase {
                 toughness: row.get(6)?,
                 loyalty: row.get(7)?,
                 defense: row.get(8)?,
+                color_indicator: row
+                    .get::<_, Option<String>>(9)?
+                    .and_then(|colors| serde_json::from_str(&colors).ok())
+                    .unwrap_or_default(),
             })
         })?;
 
@@ -1213,6 +1270,10 @@ impl CardDatabase {
                 }
             }
 
+            for (face, record) in parsed_faces.iter_mut().zip(&detail.faces) {
+                add_color_indicator(face, record);
+            }
+
             let mut engine_err = None;
             if all_ok && !used_override {
                 for f in &parsed_faces {
@@ -1241,7 +1302,10 @@ impl CardDatabase {
             return Ok((card_def, status));
         }
 
-        let (face, status) = self.get_or_parse_card(oracle_id)?;
+        let (mut face, status) = self.get_or_parse_card(oracle_id)?;
+        if let Some(record) = detail.faces.first() {
+            add_color_indicator(&mut face, record);
+        }
         let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, vec![face]);
         Ok((card_def, status))
     }
@@ -1649,8 +1713,8 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
     let mut insert_face = conn.prepare_cached(
         "INSERT INTO faces (
             oracle_id, face_index, name, mana_cost, type_line, oracle_text, power, toughness,
-            loyalty, defense
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            loyalty, defense, color_indicator
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
     )?;
     match faces {
         Some(faces) if faces.len() > 1 => {
@@ -1666,6 +1730,7 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
                     str_field(f, "toughness"),
                     str_field(f, "loyalty"),
                     str_field(f, "defense"),
+                    json_field(f, "color_indicator", serde_json::json!([])),
                 ])?;
             }
         }
@@ -1681,6 +1746,7 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
                 field("toughness"),
                 field("loyalty"),
                 field("defense"),
+                json_field(card, "color_indicator", serde_json::json!([])),
             ])?;
         }
     }
@@ -1793,6 +1859,18 @@ impl mtg_core::CardCatalog for DbCatalog {
         self.inner.peek(card_id)
     }
 
+    fn may_have_keyword(&self, kind: mtg_ir::KeywordId) -> bool {
+        self.inner.may_have_keyword(kind)
+    }
+
+    fn card_names_keyword(&self, card_id: &str, kind: mtg_ir::KeywordId) -> bool {
+        self.inner.card_names_keyword(card_id, kind)
+    }
+
+    fn may_give_cards_abilities(&self) -> bool {
+        self.inner.may_give_cards_abilities()
+    }
+
     fn get_by_name(&self, name: &str) -> Option<mtg_core::CardDef> {
         if let Some(def) = self.inner.get_by_name(name) {
             return Some(def);
@@ -1836,10 +1914,7 @@ impl mtg_core::CardCatalog for DbCatalog {
         filter: Option<&mtg_ir::Filter>,
         limit: usize,
     ) -> Vec<mtg_core::catalog::CardNameMatch> {
-        let mut out = self.inner.sample_card_names(filter, limit);
-        if out.len() >= limit {
-            return out;
-        }
+        let mut out: Vec<mtg_core::catalog::CardNameMatch> = Vec::new();
         for item in self
             .db
             .search_card_names("", filter, limit)
@@ -1861,6 +1936,9 @@ impl mtg_core::CardCatalog for DbCatalog {
             {
                 out.push(found);
             }
+        }
+        if out.is_empty() {
+            return self.inner.sample_card_names(filter, limit);
         }
         out
     }

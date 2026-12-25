@@ -92,6 +92,7 @@ export function buildDivisionControls(params: {
   };
 
   targets.forEach((t, index) => {
+    if (t.kind === 'skipped') return;
     const name =
       t.kind === 'player'
         ? (playerNames[t.value] ?? `Seat ${(t.value + 1).toString()}`)

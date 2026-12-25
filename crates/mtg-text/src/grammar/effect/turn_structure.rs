@@ -12,7 +12,9 @@ fn words(stream: &mut TokenStream, list: &[&str]) -> bool {
 
 fn parse_part(stream: &mut TokenStream) -> Option<TurnPart> {
     let cp = stream.checkpoint();
-    let part = if stream.match_word("draw") {
+    let part = if stream.match_word("untap") {
+        TurnPart::Untap
+    } else if stream.match_word("draw") {
         TurnPart::Draw
     } else if stream.match_word("upkeep") {
         TurnPart::Upkeep

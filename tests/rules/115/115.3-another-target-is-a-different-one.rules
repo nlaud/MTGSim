@@ -1,0 +1,63 @@
+rule 115.3
+title Another target must differ from the earlier target, and one object can be chosen for two uses of the word target
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ox" {0} Creature - Ox 0/9
+card "Test Duel" {0} Sorcery: Target creature you control fights another target creature you control.
+card "Test Tug" {0} Instant: Target creature gets +8/+7 until end of turn. Another target creature gets -2/-3 until end of turn.
+card "Test Twist" {0} Instant: Target creature gets +9/+7 until end of turn. Target creature gets -4/-3 until end of turn.
+card "Test Marshal" {0} Creature - Human 1/1: {0}: Put nine +1/+1 counters on another target creature.
+card "Test Herald" {0} Creature - Human 1/1: {0}: Target creature gets +7/+5 until end of turn. Another target creature gets +6/+9 until end of turn.
+
+test "two targets get their own effect"
+    given seat 1 battlefield: Test Bear x1, Test Ox x1
+    and seat 1 hand: Test Tug x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tug targeting seat 1 "Test Bear" and seat 1 "Test Ox"
+    and all pass
+    then Test Bear is 10/9
+    and Test Ox is -2/6
+
+test "a spell with another target needs two targets"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Duel x1, Test Tug x1, Test Twist x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Duel
+    and seat 1 cannot cast Test Tug
+    and seat 1 can cast Test Twist
+
+test "two identical creatures in a pile are two targets"
+    given seat 1 battlefield: Test Bear x2
+    and seat 1 hand: Test Duel x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Duel targeting seat 1 "Test Bear" and seat 1 "Test Bear"
+    and all pass
+    then seat 1 graveyard has Test Bear x2
+
+test "one creature can be both targets when the text does not say another"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Twist x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twist targeting seat 1 "Test Bear" and seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 7/6
+
+test "another target without an earlier target is not the source"
+    given seat 1 battlefield: Test Marshal x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Marshal
+
+test "another target after an earlier target can be the source"
+    given seat 1 battlefield: Test Herald x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Herald ability 0 targeting seat 1 "Test Bear" and seat 1 "Test Herald"
+    and all pass
+    then Test Bear is 9/7
+    and Test Herald is 7/10
+
+test "one creature is refused as both targets"
+    given seat 1 battlefield: Test Bear x1, Test Ox x1
+    and seat 1 hand: Test Tug x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tug
+    then seat 1 is refused targeting seat 1 "Test Ox" and seat 1 "Test Ox"

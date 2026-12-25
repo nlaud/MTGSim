@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
 import type { CSSProperties, MouseEvent } from 'react';
 import { cardImageUrl } from '../../api';
 import type { CardDetail } from '../../generated/CardDetail';
@@ -14,12 +14,16 @@ import {
   MAX_STACKED_COPIES,
 } from '../cardStackUtils';
 import { activeEffects, getGroupCardInfo, zoomUrls } from './types';
-import { sectorName } from './boardPick';
+import { sectorName } from './sectorName';
+import { timeChangeLabel } from './timeTravelPick';
+import type { TimeChange } from './timeTravelPick';
 import type { BoardPick } from './boardPick';
 import { tileBadges } from './tileBadges';
 import { formatManaCost } from './manaCost';
 import { kindKey } from './zoneAnimation';
 import { ChosenColors } from './ChosenColors';
+import { KeywordIcons } from './KeywordIcons';
+import { keywordMarks } from './keywordLabels';
 import { DivisionStepper } from './DivisionStepper';
 import type { DivisionControl } from './DivisionStepper';
 import type { CardPinHandler, CardZoomHandler, PendingPart } from './types';
@@ -39,6 +43,7 @@ interface BattlefieldTileProps {
   isLegalBlocker?: boolean | undefined;
   isSelectedBlocker?: boolean | undefined;
   pickedQty?: Qty | undefined;
+  timeChange?: TimeChange | undefined;
   boardPickKind?: BoardPick['kind'] | undefined;
   isManaClickable?: boolean | undefined;
   division?: DivisionControl | undefined;
@@ -48,6 +53,7 @@ interface BattlefieldTileProps {
   doorAction?: DoorAction | undefined;
   onDoorClick?: ((group: GroupView | Group, door: number) => void) | undefined;
   isAttackTarget?: boolean | undefined;
+  phasedOutIds?: ReadonlySet<GroupView['id']> | undefined;
   attachments?: readonly (GroupView | Group)[] | undefined;
   legalTargetIds?: readonly number[] | undefined;
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
@@ -58,6 +64,8 @@ interface BattlefieldTileProps {
 }
 
 export type DoorAction = 'payToUnlock' | 'unlock' | 'lock';
+
+const NO_IDS: ReadonlySet<GroupView['id']> = new Set();
 
 const LOCK = (
   <svg className="bf-door-lock" viewBox="0 0 16 16" aria-hidden="true">
@@ -148,6 +156,7 @@ export function BattlefieldTile({
   isLegalBlocker = false,
   isSelectedBlocker = false,
   pickedQty,
+  timeChange,
   boardPickKind,
   isManaClickable = false,
   division,
@@ -157,6 +166,7 @@ export function BattlefieldTile({
   doorAction = 'payToUnlock',
   onDoorClick,
   isAttackTarget = false,
+  phasedOutIds = NO_IDS,
   attachments = [],
   legalTargetIds = [],
   onTileClick,
@@ -165,6 +175,7 @@ export function BattlefieldTile({
   onContextMenuCard,
   onMoveClick,
 }: BattlefieldTileProps) {
+  const isPhasedOut = phasedOutIds.has(group.id);
   const info = getGroupCardInfo(group, cardCache, tokenArt);
   const tapped = group.state.tapped || (isDeclaredAttacker && !info.vigilance);
   const layers = getStackLayers(group.qty, MAX_STACKED_COPIES);
@@ -190,6 +201,20 @@ export function BattlefieldTile({
     [],
   );
 
+  const showHostZoom = () => {
+    if (onHoverCard && (zoomSrcs.length > 0 || notes.length > 0)) {
+      onHoverCard(zoomSrcs, rootRef.current?.getBoundingClientRect() ?? null, notes);
+    }
+  };
+
+  const refreshZoom = useEffectEvent(() => {
+    if (hoveredRef.current) showHostZoom();
+  });
+  const zoomShows = [...zoomSrcs, ...notes].join('\n');
+  useEffect(() => {
+    refreshZoom();
+  }, [zoomShows]);
+
   const handleMouseEnter = (e: MouseEvent<HTMLDivElement>) => {
     hoveredRef.current = true;
     if (onHoverCard && zoomSrcs.length > 0) {
@@ -206,12 +231,19 @@ export function BattlefieldTile({
 
   const handleContextMenu = (e: MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
+    hoveredRef.current = false;
     if (onContextMenuCard) {
-      onContextMenuCard(zoomSrcs, e.currentTarget.getBoundingClientRect(), notes, group);
+      onContextMenuCard(
+        zoomSrcs,
+        e.currentTarget.getBoundingClientRect(),
+        notes,
+        isPhasedOut ? undefined : group,
+      );
     }
   };
 
   const handleClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (isPhasedOut) return;
     if (isSandbox) {
       if (onMoveClick) {
         onMoveClick(group, info.name, e.currentTarget.getBoundingClientRect());
@@ -224,24 +256,19 @@ export function BattlefieldTile({
     }
   };
 
-  const showHostZoom = () => {
-    if (onHoverCard && (zoomSrcs.length > 0 || notes.length > 0)) {
-      onHoverCard(zoomSrcs, rootRef.current?.getBoundingClientRect() ?? null, notes);
-    }
-  };
-
   const showCount = isCountGreaterThan(group.qty, 1);
   const mergedParts = 'merged' in group.state ? group.state.merged : [];
 
   const isClickable =
-    isSandbox ||
-    isTargetCandidate ||
-    isLegalAttacker ||
-    isLegalBlocker ||
-    isManaClickable ||
-    isAttackTarget ||
-    isAttacking ||
-    Boolean(onTileClick);
+    !isPhasedOut &&
+    (isSandbox ||
+      isTargetCandidate ||
+      isLegalAttacker ||
+      isLegalBlocker ||
+      isManaClickable ||
+      isAttackTarget ||
+      isAttacking ||
+      Boolean(onTileClick));
 
   const rootRef = useRef<HTMLDivElement>(null);
   const partKey = part?.key;
@@ -286,9 +313,11 @@ export function BattlefieldTile({
     isSelectedBlocker ? 'selected-blocker' : '',
     pickedQty !== undefined ? 'picked' : '',
     division ? 'has-division' : '',
+    part?.bandChip?.isOpen ? 'band-open' : '',
     part?.role === 'block' ? 'pending-block' : '',
     isManaClickable ? 'mana-clickable' : '',
     canActivate ? 'can-activate' : '',
+    isPhasedOut ? 'phased-out' : '',
     group.state.faceDown ? 'face-down' : '',
     'flipped' in group.state && group.state.flipped ? 'flipped' : '',
     isAttackTarget ? 'attack-target' : '',
@@ -320,7 +349,7 @@ export function BattlefieldTile({
       onClick={handleClick}
       role={isClickable ? 'button' : undefined}
       tabIndex={isClickable ? 0 : undefined}
-      aria-label={`${formatQty(group.qty)} ${faceDown ? 'Face-down card' : info.name}${tapped ? ', tapped' : ''}${isAttacking ? ', attacking' : ''}`}
+      aria-label={`${formatQty(group.qty)} ${faceDown ? 'Face-down card' : info.name}${tapped ? ', tapped' : ''}${isAttacking ? ', attacking' : ''}${isPhasedOut ? ', phased out' : ''}`}
       style={
         {
           cursor: isClickable
@@ -333,6 +362,25 @@ export function BattlefieldTile({
       }
     >
       {division && <DivisionStepper control={division} />}
+      {part?.bandChip && !part.bandChip.onPress && (
+        <span className={`band-chip${part.bandChip.isOpen ? ' open' : ''}`}>
+          {part.bandChip.text}
+        </span>
+      )}
+      {part?.bandChip?.onPress && (
+        <button
+          type="button"
+          className="band-chip"
+          title={part.bandChip.title}
+          aria-label={`${part.bandChip.text}: ${info.name}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            part.bandChip?.onPress?.();
+          }}
+        >
+          {part.bandChip.text}
+        </button>
+      )}
       {showCount && (
         <span className="count" title={`${formatQty(group.qty)} copies`}>
           x{formatShortQty(group.qty)}
@@ -350,6 +398,7 @@ export function BattlefieldTile({
                 cardCache={cardCache}
                 tokenArt={tokenArt}
                 isSandbox={isSandbox}
+                isPhasedOut={phasedOutIds.has(attached.id)}
                 isTargetCandidate={legalTargetIds.includes(attached.id)}
                 canActivate={activatableIds.includes(attached.id)}
                 onTileClick={onTileClick}
@@ -401,9 +450,12 @@ export function BattlefieldTile({
               onPick={(door) => onDoorClick?.(group, door)}
             />
           )}
-          {'chosenColors' in group.state && group.state.chosenColors.length > 0 && (
-            <ChosenColors colors={group.state.chosenColors} />
-          )}
+          <div className="bf-marks">
+            <KeywordIcons marks={keywordMarks(group)} />
+            {'chosenColors' in group.state && group.state.chosenColors.length > 0 && (
+              <ChosenColors colors={group.state.chosenColors} />
+            )}
+          </div>
           <div className="bf-badges">
             {group.state.counters.loyalty && (
               <span
@@ -413,12 +465,29 @@ export function BattlefieldTile({
                 Loyalty {group.state.counters.loyalty}
               </span>
             )}
+            {isPhasedOut && (
+              <span
+                className="badge badge-phased-out"
+                title="Phased out: treated as though it does not exist"
+              >
+                Phased out
+              </span>
+            )}
             {tileBadges(group).map((badge) => (
               <span key={badge.kind} className={`badge badge-${badge.kind}`} title={badge.title}>
                 {badge.text}
               </span>
             ))}
+            {timeChange && (
+              <span
+                className="badge badge-picked"
+                title={timeChangeLabel(timeChange, group.qty).title}
+              >
+                {timeChangeLabel(timeChange, group.qty).text}
+              </span>
+            )}
             {pickedQty !== undefined &&
+              !timeChange &&
               (boardPickKind === 'sector' ? (
                 <span
                   className="badge badge-picked"
@@ -513,6 +582,7 @@ interface AttachedStripProps {
   cardCache: Record<string, CardDetail>;
   tokenArt?: Record<string, string | null> | undefined;
   isSandbox: boolean;
+  isPhasedOut: boolean;
   isTargetCandidate: boolean;
   canActivate: boolean;
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
@@ -528,6 +598,7 @@ function AttachedStrip({
   cardCache,
   tokenArt,
   isSandbox,
+  isPhasedOut,
   isTargetCandidate,
   canActivate,
   onTileClick,
@@ -540,8 +611,10 @@ function AttachedStrip({
   const zoomSrcs = zoomUrls(info);
   const artUrl = info.printingId ? cardImageUrl(info.printingId, attachedFace, 'art') : null;
   const pile = group.qty !== '1';
+  const label = `${info.name}, attached to ${hostName}${isPhasedOut ? ', phased out' : ''}`;
   const activate = (e: MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();
+    if (isPhasedOut) return;
     if (isSandbox) {
       onMoveClick?.(group, info.name, e.currentTarget.getBoundingClientRect());
     } else {
@@ -552,6 +625,7 @@ function AttachedStrip({
     <div
       className={[
         'bf-attach',
+        isPhasedOut ? 'phased-out' : '',
         isTargetCandidate ? 'target-legal' : '',
         canActivate ? 'can-activate' : '',
       ]
@@ -561,13 +635,13 @@ function AttachedStrip({
       data-group-id={group.id.toString()}
       data-attached-to={group.state.attachedTo ?? undefined}
       data-qty={group.qty}
-      role="button"
-      tabIndex={0}
-      title={`${info.name}, attached to ${hostName}`}
-      aria-label={`${formatQty(group.qty)} ${info.name}, attached to ${hostName}`}
+      role={isPhasedOut ? undefined : 'button'}
+      tabIndex={isPhasedOut ? undefined : 0}
+      title={label}
+      aria-label={`${formatQty(group.qty)} ${label}`}
       onClick={activate}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Enter' && !isPhasedOut) {
           e.preventDefault();
           e.stopPropagation();
           onTileClick?.(group);

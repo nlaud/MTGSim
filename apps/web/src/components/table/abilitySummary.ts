@@ -3,6 +3,7 @@ import type { CounterKind } from '../../generated/CounterKind';
 import type { Effect } from '../../generated/Effect';
 import type { Value } from '../../generated/Value';
 import type { Ability } from '../../generated/Ability';
+import { KEYWORD_NAMES } from './keywordNames';
 import { formatManaCost } from './manaCost';
 
 const COUNTER_NAMES: Record<Exclude<CounterKind, `keyword:${string}`>, string> = {
@@ -22,9 +23,12 @@ const COUNTER_NAMES: Record<Exclude<CounterKind, `keyword:${string}`>, string> =
   finality: 'finality',
   hone: 'hone',
   rad: 'rad',
+  time: 'time',
+  age: 'age',
+  fade: 'fade',
 };
 
-function counterName(kind: CounterKind): string {
+export function counterName(kind: CounterKind): string {
   return kind.startsWith('keyword:')
     ? kind.slice('keyword:'.length)
     : COUNTER_NAMES[kind as keyof typeof COUNTER_NAMES];
@@ -69,15 +73,12 @@ export function formatCost(cost: Cost): string {
     if ('crew' in cost) {
       return `Crew ${cost.crew.toString()}`;
     }
+    if ('saddle' in cost) {
+      return `Saddle ${cost.saddle.toString()}`;
+    }
     if ('discardCard' in cost) {
       const c = formatValue(cost.discardCard);
       return `Discard ${c} card${c === '1' ? '' : 's'}`;
-    }
-    if ('kicker' in cost) {
-      return `Kicker ${formatManaCost(cost.kicker)}`;
-    }
-    if ('flashback' in cost) {
-      return `Flashback ${formatManaCost(cost.flashback)}`;
     }
   }
   return 'Cost';
@@ -90,12 +91,28 @@ export function formatCosts(costs: Cost[]): string {
 
 const WORD_EFFECTS: Record<Extract<Effect, string>, string> = {
   unattach: 'Unattach',
+  swapWithAuraInHand: 'Exchange this with an Aura card in your hand',
+  nextCardText: '',
   venture: 'Venture into the dungeon',
   chooseColor: 'Choose a color',
+  chooseSector: 'Choose a sector',
+  limitBlocksToSectors: 'Creatures can be blocked only in their own sector',
   eachPlayerChoosesParty: 'Each player chooses a party',
   becomeSolved: 'Solve the Case',
   stationCounters: 'Put charge counters on this',
   openAttraction: 'Open an Attraction',
+  proliferate: 'Proliferate',
+  cascade: 'Cascade',
+  populate: 'Populate',
+  exploit: 'Sacrifice a creature',
+  encode: 'encode this card on a creature you control',
+  myriad: 'Make a token for each other opponent',
+  demonstrate: 'An opponent of your choice copies this spell too',
+  learn: 'Learn',
+  attachToCreatedToken: 'Attach this to the token',
+  unearthSource: 'Return this card from your graveyard until the next end step',
+  returnEarthbent: 'Return that land tapped',
+  returnCrafted: 'Return this card transformed',
 };
 
 export function summarizeEffect(eff: Effect): string {
@@ -117,6 +134,9 @@ export function summarizeEffect(eff: Effect): string {
   }
   if ('destroy' in eff) {
     return 'Destroy target';
+  }
+  if ('tokenOfSource' in eff) {
+    return 'Create a token copy of this card';
   }
   if ('exile' in eff) {
     return 'Exile target';
@@ -231,6 +251,7 @@ export type ActivatedAbility = Extract<Ability, { activated: unknown }>;
 export function activatedAbilityLabel({ activated }: ActivatedAbility): string {
   if (activated.costs.some((c) => typeof c === 'object' && 'loyalty' in c)) return 'Loyalty';
   if (activated.is_mana_ability) return 'Mana';
+  if (activated.keyword) return KEYWORD_NAMES[activated.keyword];
   if (activated.costs.some((c) => typeof c === 'object' && 'crew' in c)) return 'Crew';
   if (activated.effects.some((e) => typeof e === 'object' && 'attach' in e)) return 'Equip';
   return 'Activated';

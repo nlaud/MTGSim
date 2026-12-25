@@ -47,6 +47,7 @@ pub enum NamedChoiceKind {
 #[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum AsEntersChoice {
     Color,
+    Player,
     Opponent,
     CardType,
     CreatureType,
@@ -122,6 +123,7 @@ pub enum ChosenValue {
     /// The word at this place in the list of the "choose <word> or <word>" ability (rule 607.2f).
     Word {
         index: usize,
+        word: String,
     },
     /// Whether the cost of an "as this enters, you may pay" ability was paid (rule 607.2g).
     Paid {
@@ -135,6 +137,10 @@ pub enum ChosenValue {
     /// A permanent chosen as the object entered (rule 707.2c).
     Object {
         id: u64,
+    },
+    Sector {
+        #[ts(as = "u8")]
+        sector: crate::sector::Sector,
     },
 }
 
@@ -165,6 +171,7 @@ impl ChosenValue {
             Self::CreatureType { creature_type } => subtypes.iter().any(|s| {
                 s.eq_ignore_ascii_case(creature_type) || s == crate::continuous::ALL_CREATURE_TYPES
             }),
+            Self::Word { word, .. } => subtypes.iter().any(|s| s.eq_ignore_ascii_case(word)),
             _ => false,
         }
     }
@@ -259,6 +266,18 @@ pub enum ReplacementKind {
         counter: CounterKind,
         count: Value,
     },
+    Amplify {
+        count: Value,
+    },
+    Tribute {
+        count: Value,
+    },
+    Devour {
+        filter: Filter,
+        count: Value,
+    },
+    Sunburst,
+    BecomesDay,
     /// "As ~ is turned face up, put N counters on it": applied while it is turned face up,
     /// not afterward (rule 708.11).
     AsTurnedFaceUp {
@@ -270,6 +289,9 @@ pub enum ReplacementKind {
         filter: Option<Filter>,
         #[serde(default)]
         optional: bool,
+    },
+    AsTransformsGetEmblem {
+        abilities: Vec<crate::ability::Ability>,
     },
     AsEntersChoose {
         choice: AsEntersChoice,
@@ -313,6 +335,12 @@ pub enum ReplacementKind {
         from: PlayerFilter,
     },
     TokenCreation {
+        player: PlayerFilter,
+        multiplier: u32,
+        #[serde(default)]
+        card_type: Option<crate::CardType>,
+    },
+    Mill {
         player: PlayerFilter,
         multiplier: u32,
     },
@@ -361,6 +389,10 @@ pub enum ReplacementKind {
         player: PlayerFilter,
         filter: Option<Filter>,
         multiplier: u32,
+    },
+    SearchLibraryTop {
+        player: PlayerFilter,
+        count: u32,
     },
 }
 

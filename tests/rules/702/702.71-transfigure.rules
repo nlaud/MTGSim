@@ -1,0 +1,26 @@
+rule 702.71a
+title Transfigure trades the permanent for a creature with the same mana value
+
+card "Test Swamp" Basic Land - Swamp
+card "Test Cocoon" {2}{B} Creature - Insect 1/1: Transfigure {1}{B}
+card "Test Ogre" {3} Creature - Ogre 3/3
+card "Test Bear" {2} Creature - Bear 2/2
+card "Test Idol" {3} Artifact
+
+test "it finds a creature card with the mana value of the permanent"
+    given seat 1 battlefield: Test Swamp x2, Test Cocoon x2
+    and seat 1 library: Test Ogre x1, Test Bear x1, Test Idol x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Cocoon
+    and seat 1 pays automatically
+    then seat 1 graveyard has Test Cocoon x1
+    when all pass
+    then seat 1 is refused choosing library cards Test Bear
+    and seat 1 is refused choosing library cards Test Idol
+    when seat 1 chooses library cards Test Ogre
+    then seat 1 battlefield has Test Ogre x1, Test Cocoon x1
+
+test "it works only as a sorcery"
+    given seat 1 battlefield: Test Swamp x2, Test Cocoon x1
+    given turn 1 upkeep, seat 1
+    then seat 1 is refused activating Test Cocoon

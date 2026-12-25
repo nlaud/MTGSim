@@ -379,10 +379,13 @@ pub fn condition_label(cond: &Condition) -> String {
         Condition::YourTurn => "your_turn".to_string(),
         Condition::YouControl(_) => "you_control".to_string(),
         Condition::TargetsMatch(_) => "targets_match".to_string(),
+        Condition::ObjectMatches { .. } => "object_matches".to_string(),
         Condition::Not(inner) => format!("not({})", condition_label(inner)),
         Condition::LifeTotal { .. } => "life_total".to_string(),
         Condition::HasCounter { counter, .. } => format!("has_{counter:?}").to_lowercase(),
-        Condition::WasKicked => "was_kicked".to_string(),
+        Condition::WasKicked { .. } => "was_kicked".to_string(),
+        Condition::WasCastFor(keyword) => format!("was_cast_for_{keyword:?}").to_lowercase(),
+        Condition::AdditionalCostPaid { .. } => "additional_cost_paid".to_string(),
         Condition::AttackedThisTurn => "attacked_this_turn".to_string(),
         Condition::HadToAttack => "had_to_attack".to_string(),
         Condition::AllTriggerConditionsThisTurn => "all_trigger_conditions_this_turn".to_string(),
@@ -396,6 +399,14 @@ pub fn condition_label(cond: &Condition) -> String {
         Condition::ClassLevel { min } => format!("class_level_{min}"),
         Condition::Solved => "solved".to_string(),
         Condition::CanMeldWith { .. } => "can_meld".to_string(),
+        Condition::WonClash => "won_clash".to_string(),
+        Condition::WonVote { choice, .. } => format!("won_vote_{choice}"),
+        Condition::Monstrous => "monstrous".to_string(),
+        Condition::Paired => "paired".to_string(),
+        Condition::Attached => "attached".to_string(),
+        Condition::CanPair(_) => "can_pair".to_string(),
+        Condition::EchoDue => "echo_due".to_string(),
+        Condition::AsItTriggers(inner) => condition_label(inner),
         Condition::All(parts) => parts
             .iter()
             .map(condition_label)
@@ -446,12 +457,12 @@ pub fn collect_effect_branches(effects: &[Effect]) -> Vec<String> {
                     }
                 }
                 Effect::UnlessPays {
-                    effect, if_paid, ..
+                    effects, if_paid, ..
                 } => {
                     let mut unless_prefix = prefix.to_vec();
                     unless_prefix
                         .push(if *if_paid { "if_paid" } else { "unless_paid" }.to_string());
-                    walk(std::slice::from_ref(effect.as_ref()), &unless_prefix, out);
+                    walk(effects, &unless_prefix, out);
                 }
                 Effect::FlipCoin {
                     on_win,
@@ -525,12 +536,15 @@ fn is_self_cast_or_stack_only(sa: &StaticAbility) -> bool {
     }
     sa.modifications.iter().all(|m| match m {
         ContinuousModification::CastableFromGraveyard
+        | ContinuousModification::CastableFromGraveyardFor(_)
         | ContinuousModification::CastOnlyDuring(_)
         | ContinuousModification::ChooseColorBeforeGame => true,
         ContinuousModification::CantBeCountered
         | ContinuousModification::CantBeCopied
         | ContinuousModification::CastAsThoughFlash
         | ContinuousModification::CostReduction(_)
+        | ContinuousModification::KeywordCostChange { .. }
+        | ContinuousModification::ActivateAgain { .. }
         | ContinuousModification::CostIncrease(_)
         | ContinuousModification::CostReductionGeneric(_) => sa.filter == mtg_ir::Filter::SelfRef,
         _ => false,
@@ -550,7 +564,12 @@ fn filter_requires_chosen(filter: &mtg_ir::Filter) -> bool {
         mtg_ir::Filter::ChosenColor | mtg_ir::Filter::ChosenName | mtg_ir::Filter::ChosenType => {
             true
         }
-        mtg_ir::Filter::ControlledBy(p) => **p == mtg_ir::PlayerRef::Chosen,
+        mtg_ir::Filter::ControlledBy(p) => {
+            matches!(
+                **p,
+                mtg_ir::PlayerRef::Chosen | mtg_ir::PlayerRef::Enchanted
+            )
+        }
         mtg_ir::Filter::And(parts) => parts.iter().any(filter_requires_chosen),
         _ => false,
     }
@@ -558,10 +577,13 @@ fn filter_requires_chosen(filter: &mtg_ir::Filter) -> bool {
 
 pub fn static_zone_condition(sa: &StaticAbility, zone: ZoneKind) -> Option<Vec<&Condition>> {
     if sa.condition.is_none() && is_self_cast_or_stack_only(sa) {
-        if sa
-            .modifications
-            .contains(&ContinuousModification::CastableFromGraveyard)
-            && zone == ZoneKind::Graveyard
+        if sa.modifications.iter().any(|m| {
+            matches!(
+                m,
+                ContinuousModification::CastableFromGraveyard
+                    | ContinuousModification::CastableFromGraveyardFor(_)
+            )
+        }) && zone == ZoneKind::Graveyard
         {
             return Some(Vec::new());
         }
@@ -736,10 +758,14 @@ impl CharsFingerprint {
         c.cant_block.hash(&mut f);
         c.cant_be_blocked.hash(&mut s);
         c.cant_be_blocked.hash(&mut f);
+        c.as_though_without.hash(&mut s);
+        c.as_though_without.hash(&mut f);
         c.cant_be_blocked_by_more_than_one.hash(&mut s);
         c.cant_be_blocked_by_more_than_one.hash(&mut f);
         c.doesnt_untap.hash(&mut s);
         c.doesnt_untap.hash(&mut f);
+        c.lost_all_abilities.hash(&mut s);
+        c.lost_all_abilities.hash(&mut f);
         c.extra_land_plays.hash(&mut s);
         c.extra_land_plays.hash(&mut f);
         c.attack_tax_players.hash(&mut s);
@@ -750,6 +776,8 @@ impl CharsFingerprint {
         c.block_tax.hash(&mut f);
         c.blocks_each_combat_if_able.hash(&mut s);
         c.blocks_each_combat_if_able.hash(&mut f);
+        c.must_block.hash(&mut s);
+        c.must_block.hash(&mut f);
         c.cant_have.hash(&mut s);
         c.cant_have.hash(&mut f);
         c.attacks_each_combat_if_able.hash(&mut s);
@@ -800,6 +828,7 @@ impl StateFingerprint {
         feed!(game.pending_combat_entries.len());
         feed!(game.pending_arrangements.len());
         feed!(game.pending_retarget);
+        feed!(game.queued_retargets);
         feed!(game.pending_retarget_one);
         feed!(game.shield_targets.len());
         feed!(game.turn_up_choices);
@@ -811,6 +840,7 @@ impl StateFingerprint {
         feed!(game.granted_triggers.len());
         feed!(game.pending_triggers.len());
         feed!(game.turn_plan.extra_turns.len());
+        feed!(game.turn_plan.turn_order_from);
         feed!(game.turn_plan.skips.len());
         feed!(game.turn_plan.added.len());
         feed!(game.turn_plan.detours.len());
@@ -843,6 +873,7 @@ impl StateFingerprint {
             feed!(p.mana_pool.green);
             feed!(p.mana_pool.colorless);
             feed!(p.mana_pool.snow);
+            feed!(p.mana_pool.lasting_red);
             feed!(p.mana_pool.restricted.len());
             for r in &p.mana_pool.restricted {
                 feed!(r.color);
@@ -863,6 +894,9 @@ impl StateFingerprint {
             }
             feed!(p.lost);
             feed!(p.drew_from_empty);
+            feed!(p.casts_no_more_spells);
+            feed!(p.citys_blessing);
+            feed!(p.enduring_story);
             feed!(p.won_game);
             feed!(p.spells_cast_this_turn);
             feed!(p.cards_drawn_this_turn);
@@ -871,7 +905,13 @@ impl StateFingerprint {
             feed!(p.tally.descended);
             feed!(p.tally.dilemmas);
             feed!(p.tally.crimes);
+            feed!(p.tally.exhaust_abilities);
+            feed!(p.tally.nonland_left_or_warped);
+            feed!(p.tally.freerunning);
             feed!(p.tally.spell_mana);
+            feed!(p.tally.damage_taken);
+            feed!(p.tally.life_lost);
+            feed!(p.tally.types_that_damaged_a_player);
             feed!(p.speed);
             feed!(p.counters);
             feed!(p.sideboard.len());
@@ -892,18 +932,24 @@ impl StateFingerprint {
             feed!(g.state.marked_damage);
             feed!(g.state.counters);
             feed!(g.state.attached_to);
+            feed!(g.state.paired);
             feed!(g.state.face_down);
             feed!(g.state.current_face);
             feed!(g.state.applied_effects);
             feed!(g.state.chosen);
             feed!(g.state.chosen_copy.is_some());
             feed!(g.state.solved);
+            feed!(g.state.saddled);
+            feed!(g.state.only_once_used);
+            feed!(g.state.entered_this_turn);
             feed!(g.state.class_level);
             feed!(g.state.room);
             feed!(g.state.prepared);
             feed!(g.state.attacking);
+            feed!(g.state.band);
             feed!(g.state.blocking);
             feed!(g.state.had_to_attack);
+            feed!(g.state.echo_upkeep);
             feed!(g.state.stickers.len());
             feed!(g.state.stored_die_rolls);
             feed!(g.state.noted_card);
@@ -1718,7 +1764,13 @@ mod tests {
         for kicked in [false, true] {
             let s_gid = game.gen_group_id();
             let mut st = ObjectState::new_card("mind-fog", PlayerId(0));
-            st.kicker_paid = kicked;
+            if kicked {
+                st.optional_costs_paid = vec![crate::PaidCost {
+                    keyword: mtg_ir::KeywordId::Kicker,
+                    cost: Vec::new(),
+                    times: 1,
+                }];
+            }
             st.targets = vec![TargetChoice::Player(PlayerId(1))];
             game.stack
                 .push_top(crate::object::Group::new(s_gid, Qty::ONE, st));

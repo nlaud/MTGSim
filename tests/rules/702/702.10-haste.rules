@@ -1,0 +1,51 @@
+rule 702.10c
+rule 702.10d
+title Haste allows activating tap and untap abilities while summoning sick, and multiple instances are redundant
+
+card "Test Mountain" Land - Mountain
+card "Test Ping" {R} Creature - Goblin 1/1: Haste.\n{T}: Deal 1 damage to target player.
+card "Test Untapper" {R} Creature - Goblin 1/1: Haste.\n{Q}: Deal 1 damage to target player.
+card "Test Tapper" {R} Instant: Tap target creature.
+card "Test Twin Runner" {R} Creature - Goblin 1/1: Haste. Haste.
+card "Test Chill" {R} Instant: Target creature loses haste until end of turn.
+
+test "haste allows activating a tap ability on a summoning-sick creature"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Ping x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ping
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 activates Test Ping targeting seat 2
+    and all pass
+    then seat 2 life is 19
+
+test "haste allows activating an untap ability on a summoning-sick creature"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Untapper x1, Test Tapper x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Untapper
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 casts Test Tapper targeting seat 1 "Test Untapper"
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 activates Test Untapper targeting seat 2
+    and all pass
+    then seat 2 life is 19
+    and Test Untapper is untapped
+
+test "multiple instances of haste are redundant"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Twin Runner x1, Test Chill x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Runner
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 casts Test Chill targeting seat 1 "Test Twin Runner"
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Twin Runner against seat 2

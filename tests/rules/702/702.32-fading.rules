@@ -1,0 +1,64 @@
+rule 702.32a
+title Fading counts down and sacrifices the permanent when nothing is left
+
+card "Test Forest" Land - Forest
+card "Test Fading Bear" {G} Creature - Bear 2/2: Fading 2
+card "Test Drain" {1} Artifact: Whenever a creature enters, you gain 1 life.
+card "Test Pinger" {G} Creature - Elf 1/1: Fading 1\nRemove a fade counter from ~: You gain 1 life.
+card "Test Card" {5} Sorcery: Draw a card.
+card "Test Ember" {R} Artifact: Fading 3\n{T}: You gain 1 life for each fade counter on ~.
+
+test "it enters with its counters, loses one each upkeep, and then is sacrificed"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Fading Bear x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Fading Bear
+    and seat 1 pays automatically
+    and all pass
+    then Test Fading Bear has 2 fade counters
+    when the game reaches turn 2 upkeep
+    then the stack is empty
+    when the game reaches turn 3 upkeep
+    and all pass
+    then Test Fading Bear has 1 fade counters
+    when the game reaches turn 5 upkeep
+    and all pass
+    then seat 1 battlefield has Test Fading Bear x1
+    and Test Fading Bear has 0 fade counters
+    when the game reaches turn 7 upkeep
+    and all pass
+    then seat 1 graveyard has Test Fading Bear x1
+
+test "each permanent of a pile loses its own counter"
+    given seat 1 battlefield: Test Fading Bear counters fade: 1 x3
+    given turn 1 upkeep, seat 1
+    when all pass
+    then Test Fading Bear has 0 fade counters
+    and seat 1 has 1 pile of Test Fading Bear
+    and seat 1 battlefield has Test Fading Bear x3
+
+test "a fade counter pays for an ability, and each counter pays once"
+    given seat 1 battlefield: Test Pinger counters fade: 1 x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Pinger ability 1
+    and all pass
+    then seat 1 life is 21
+    and Test Pinger has 0 fade counters
+    and seat 1 cannot activate Test Pinger
+
+test "one permanent of a pile pays with its own counter"
+    given seat 1 battlefield: Test Pinger counters fade: 2 x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Pinger ability 1
+    and all pass
+    then seat 1 life is 21
+    and seat 1 has 2 piles of Test Pinger
+
+test "a value counts the counters that are left"
+    given seat 1 battlefield: Test Ember counters fade: 3 x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Ember ability 1
+    and all pass
+    then seat 1 life is 23

@@ -26,7 +26,7 @@ pub enum GameStep {
     ExpectRevealedOpening(usize, String),
     ExpectNoRevealedOpening(usize),
     ExpectRefusedRevealOpening(usize, String),
-    StickerChoose(usize, u32),
+    StickerChoose(usize, Option<u32>),
     StickerTarget(usize, String),
     StickerPosition {
         seat: usize,
@@ -114,7 +114,7 @@ static RE_COUNTERS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^seat (\d+) has (\d+) (poison|energy|experience|ticket) counters?$").unwrap()
 });
 static RE_SIZE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^seat (\d+) has (\d+) cards? in (hand|library|graveyard)$").unwrap()
+    Regex::new(r"^seat (\d+) has (\d+) cards? in (hand|library|graveyard|exile)$").unwrap()
 });
 static RE_TURN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^it is turn (\d+) and seat (\d+) is the active player$").unwrap()
@@ -126,7 +126,7 @@ static RE_ASKED: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 static RE_STICKER_CHOOSE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^seat (\d+) chooses sticker (\d+)$").unwrap());
+    LazyLock::new(|| Regex::new(r"^seat (\d+) chooses (?:sticker (\d+)|no sticker)$").unwrap());
 static RE_STICKER_TARGET: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^seat (\d+) puts the sticker on "?([^"]+?)"?$"#).unwrap());
 static RE_STICKER_POSITION: LazyLock<Regex> =
@@ -216,7 +216,10 @@ pub fn parse_game_step(kind: StepKind, rest: &str) -> Result<Option<GameStep>> {
                 }));
             }
             if let Some(c) = RE_STICKER_CHOOSE.captures(rest) {
-                return Ok(Some(GameStep::StickerChoose(num(&c[1])?, c[2].parse()?)));
+                return Ok(Some(GameStep::StickerChoose(
+                    num(&c[1])?,
+                    c.get(2).map(|id| id.as_str().parse()).transpose()?,
+                )));
             }
             if let Some(c) = RE_STICKER_TARGET.captures(rest) {
                 return Ok(Some(GameStep::StickerTarget(
@@ -405,6 +408,12 @@ pub fn execute_game_step(game: &mut Game, step: &GameStep) -> Result<()> {
             let actual = match zone.as_str() {
                 "hand" => p.hand.total_count(),
                 "library" => p.library.total_count(),
+                "exile" => game
+                    .exile
+                    .groups
+                    .iter()
+                    .filter(|g| g.state.owner.0 == seat - 1)
+                    .fold(mtg_core::Qty::ZERO, |sum, g| sum + &g.qty),
                 _ => p.graveyard.total_count(),
             };
             if actual != mtg_core::Qty::from(*n) {

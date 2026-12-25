@@ -1,0 +1,116 @@
+rule 702.166a
+rule 702.166b
+rule 702.166c
+rule 702.166d
+title Bargain sacrifices an artifact, enchantment or token as an additional cost
+
+card "Test Deal" {1}{G} Instant: Bargain\nTest Deal deals 2 damage to target player. If this spell was bargained, you gain 3 life.
+card "Test Cheap Deal" {5} Sorcery: Bargain\nThis spell costs {3} less to cast if it's bargained.\nDraw a card.
+card "Test Giant" {1} Creature - Giant 3/3: Bargain\nWhen this creature enters, if it was bargained, you gain 3 life.
+card "Test Finish" {0} Sorcery: Bargain\nIf this spell was bargained, destroy up to one target creature.\nYou gain 1 life.
+card "Test Trinket" {0} Artifact: {T}: You gain 1 life.
+card "Test Aura" {0} Enchantment: You have hexproof.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Rally" {0} Sorcery: Create two 1/2 green Soldier creature tokens.
+card "Test Echo" {0} Instant: Copy target creature spell you control.
+
+test "a sacrificed artifact makes the spell bargained"
+    given seat 1 battlefield: Test Trinket x1, Test Bear x1
+    and seat 1 hand: Test Deal x1
+    given turn 1 main1, seat 1
+    and seat 1 mana G: 2
+    when seat 1 casts "Test Deal (Paying 1)" targeting seat 2 sacrificing "Test Trinket"
+    then seat 1 graveyard has Test Trinket x1
+    when all pass
+    then seat 2 life is 18
+    and seat 1 life is 23
+
+test "without the sacrifice it does the lesser thing"
+    given seat 1 battlefield: Test Aura x1
+    and seat 1 hand: Test Deal x1
+    given turn 1 main1, seat 1
+    and seat 1 mana G: 2
+    when seat 1 casts "Test Deal (Paying 0)" targeting seat 2
+    and all pass
+    then seat 2 life is 18
+    and seat 1 life is 20
+    and seat 1 battlefield has Test Aura x1
+
+test "a creature that is no artifact, enchantment or token cannot be sacrificed"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Trinket x1
+    and seat 1 hand: Test Deal x1
+    given turn 1 main1, seat 1
+    and seat 1 mana G: 2
+    then seat 1 cannot cast "Test Deal (Paying 1)"
+    when seat 1 casts Test Deal targeting seat 2
+    and all pass
+    then seat 2 life is 18
+    and seat 1 life is 20
+    and seat 1 battlefield has Test Bear x1
+
+test "one token of a pile is sacrificed"
+    given seat 1 hand: Test Deal x1, Test Rally x1
+    given turn 1 main1, seat 1
+    and seat 1 mana G: 2
+    when seat 1 casts Test Rally
+    and all pass
+    and seat 1 casts "Test Deal (Paying 1)" targeting seat 2 sacrificing "Soldier"
+    and all pass
+    then seat 2 life is 18
+    and seat 1 life is 23
+    and seat 1 battlefield has Soldier x1
+
+test "a bargained spell can cost less"
+    given seat 1 battlefield: Test Trinket x1
+    and seat 1 hand: Test Cheap Deal x1
+    and seat 1 library: Test Bear x1
+    given turn 1 main1, seat 1
+    and seat 1 mana C: 2
+    when seat 1 casts "Test Cheap Deal (Paying 1)" sacrificing "Test Trinket"
+    and all pass
+    then seat 1 hand has Test Bear x1
+    and seat 1 has 0 colorless mana
+
+test "it costs the full mana without the bargain"
+    given seat 1 hand: Test Cheap Deal x1
+    and seat 1 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    and seat 1 mana C: 2
+    then seat 1 cannot cast Test Cheap Deal
+
+test "a permanent remembers that its spell was bargained"
+    given seat 1 battlefield: Test Trinket x1
+    and seat 1 hand: Test Giant x2
+    given turn 1 main1, seat 1
+    and seat 1 mana C: 2
+    when seat 1 casts "Test Giant (Paying 1)" sacrificing "Test Trinket"
+    and all pass
+    then seat 1 life is 23
+    when seat 1 casts Test Giant
+    and all pass
+    then seat 1 life is 23
+
+test "a copy of a bargained spell is bargained"
+    given seat 1 battlefield: Test Trinket x1
+    and seat 1 hand: Test Giant x1, Test Echo x1
+    given turn 1 main1, seat 1
+    and seat 1 mana C: 1
+    when seat 1 casts "Test Giant (Paying 1)" sacrificing "Test Trinket"
+    and seat 1 casts Test Echo targeting seat 1 "Test Giant"
+    and all pass
+    then seat 1 life is 26
+
+test "the target of the bargained part is chosen only for a bargained spell"
+    given seat 1 battlefield: Test Trinket x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Finish x2
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Finish (Paying 0)"
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+    and seat 1 life is 21
+    when seat 1 casts "Test Finish (Paying 1)" targeting seat 2 "Test Bear" sacrificing "Test Trinket"
+    and all pass
+    then seat 2 battlefield has Test Bear x0
+    and seat 1 life is 22

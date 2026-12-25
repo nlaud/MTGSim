@@ -16,11 +16,13 @@ import {
   type ActivatedAbility,
 } from './abilitySummary';
 import { classLevelBars } from './classLevel';
+import { costAction, describeCost } from './describeCost';
 import { formatManaCost } from './manaCost';
 
 export type CardActionRun =
   | { kind: 'ability'; abilityIndex: number }
   | { kind: 'special'; action: SpecialActionKind }
+  | { kind: 'convoke' }
   | { kind: 'cast' }
   | { kind: 'play' }
   | { kind: 'companion' };
@@ -35,6 +37,16 @@ export interface CardAction {
   disabledReason: string | null;
 }
 
+export const CONVOKE_ACTION: CardAction = {
+  key: 'convoke',
+  run: { kind: 'convoke' },
+  kindLabel: 'Tap to pay',
+  costText: '{T}',
+  effectText: 'Pay for one mana of the spell.',
+  isLegal: true,
+  disabledReason: null,
+};
+
 export interface CardActionContext {
   cardName: string;
   legalActions: readonly PriorityAction[];
@@ -48,6 +60,8 @@ export interface CardActionContext {
 
 function abilityBlockText(reason: AbilityBlock, label: string, sorcerySpeed: boolean): string {
   switch (reason) {
+    case 'splitSecond':
+      return 'A spell with split second is on the stack';
     case 'prohibited':
       return 'An effect stops this ability';
     case 'wrongTiming':
@@ -64,12 +78,16 @@ function abilityBlockText(reason: AbilityBlock, label: string, sorcerySpeed: boo
       return 'Not enough loyalty';
     case 'notEnoughMana':
       return 'Not enough mana';
+    case 'alreadyUsed':
+      return 'Already activated: only once';
     case 'notEnoughCrewPower':
-      return 'Not enough untapped creature power to crew';
+      return `Not enough untapped creature power to ${label.toLowerCase()}`;
     case 'cannotPayCost':
       return 'Cannot pay cost';
     case 'noLegalTargets':
-      return label === 'Equip' ? 'No creature to attach it to' : 'No legal targets';
+      return label === 'Equip' || label === 'Reconfigure'
+        ? 'No creature to attach it to'
+        : 'No legal targets';
   }
 }
 
@@ -96,6 +114,72 @@ export function activatedAbilityWords(
   const split = splitAbilityText(formatCardText(text, cardName));
   const isLoyalty = ability !== null && activatedAbilityLabel(ability) === 'Loyalty';
   return { cost: isLoyalty ? costs : (split.cost ?? costs), effect: split.effect };
+}
+
+export function suspendAction(
+  groupId: GroupId,
+  action: Extract<SpecialActionKind, { kind: 'suspend' }>,
+  cardName: string,
+  texts: readonly AbilityText[] = [],
+): CardAction {
+  const text = texts
+    .filter((t) => t.groupId === groupId && t.text.startsWith('Suspend '))
+    .at(action.option)?.text;
+  const suspend = formatCardText(text ?? 'Suspend', cardName).replace(/\s*\([^()]*\)/g, '');
+  const count = /^Suspend (\d+)/.exec(suspend)?.[1] ?? 'X';
+  return {
+    key: `suspend-${action.option.toString()}`,
+    run: { kind: 'special', action },
+    kindLabel: 'Special',
+    costText: suspend,
+    effectText: `Exile ${cardName} with ${count} time ${count === '1' ? 'counter' : 'counters'} on it.`,
+    isLegal: true,
+    disabledReason: null,
+  };
+}
+
+export function plotAction(
+  groupId: GroupId,
+  action: Extract<SpecialActionKind, { kind: 'plot' }>,
+  cardName: string,
+  texts: readonly AbilityText[] = [],
+  grantedCost?: string,
+): CardAction {
+  const text =
+    texts.filter((t) => t.groupId === groupId && t.text.startsWith('Plot ')).at(action.option)
+      ?.text ?? (grantedCost ? `Plot ${grantedCost}` : null);
+  return {
+    key: `plot-${action.option.toString()}`,
+    run: { kind: 'special', action },
+    kindLabel: 'Special',
+    costText: text ? formatCardText(text, cardName).replace(/\s*\([^()]*\)/g, '') : 'Plot',
+    effectText: `Exile ${cardName}. Cast it for free on a later turn, in your main phase.`,
+    isLegal: true,
+    disabledReason: null,
+  };
+}
+
+export function foretellAction(
+  groupId: GroupId,
+  action: SpecialActionKind,
+  cardName: string,
+  texts: readonly AbilityText[] = [],
+): CardAction {
+  const text = texts.find((t) => t.groupId === groupId && t.text.startsWith('Foretell '))?.text;
+  const cost = text
+    ? formatCardText(text, cardName)
+        .replace(/\s*\([^()]*\)/g, '')
+        .replace(/^Foretell /, '')
+    : null;
+  return {
+    key: 'foretell',
+    run: { kind: 'special', action },
+    kindLabel: 'Special',
+    costText: 'Foretell: {2}',
+    effectText: `Exile ${cardName} face down. Cast it on a later turn for ${cost ?? 'its foretell cost'}.`,
+    isLegal: true,
+    disabledReason: null,
+  };
 }
 
 export function permanentActions(
@@ -140,11 +224,17 @@ export function permanentActions(
     });
   };
 
-  if (state.faceDown && 'turnUpCost' in state) {
-    addSpecial(
-      { kind: 'turnFaceUp' },
-      { label: 'Special', cost: formatManaCost(state.turnUpCost), effect: 'Turn it face up.' },
-    );
+  if (state.faceDown && 'turnUpCosts' in state) {
+    state.turnUpCosts.forEach((costs, cost) => {
+      addSpecial(
+        { kind: 'turnFaceUp', cost },
+        {
+          label: 'Special',
+          cost: describeCost(costs) || costAction(costs),
+          effect: 'Turn it face up.',
+        },
+      );
+    });
   }
 
   const nextLevel = 'classLevel' in state ? state.classLevel + 1 : null;
@@ -197,7 +287,10 @@ export function permanentActions(
         if (short) return 'Not enough loyalty';
         return sorceryTime ? 'Only one loyalty ability per turn' : 'Sorcery speed only';
       }
-      if (label === 'Crew') return 'Not enough untapped creature power to crew';
+      if (label === 'Crew' || label === 'Saddle') {
+        return `Not enough untapped creature power to ${label.toLowerCase()}`;
+      }
+      if (label === 'Station') return 'No other untapped creature to tap';
       if (costs.includes('tap') && state.tapped) return 'Already tapped';
       if (costs.includes('tap') && state.summoningSick && !keywords.includes('haste')) {
         return 'Summoning sick';

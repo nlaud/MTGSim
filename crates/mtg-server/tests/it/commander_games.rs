@@ -138,6 +138,63 @@ async fn a_commander_game_gives_every_seat_its_commanders_and_forty_life() {
     assert_eq!(commanders[0].as_array().unwrap().len(), 1);
     assert_eq!(commanders[1].as_array().unwrap().len(), 2);
     assert_eq!(replay["decks"][0].as_array().unwrap().len(), 99);
+
+    let start = |replay: &Value| json!({"replay": replay, "upto": null});
+    let (status, body) = call(&setup.app, "POST", "/api/replays", Some(replay.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let mut other_data = replay.clone();
+    other_data["commanders"][1][0] = json!("no-such-card");
+    for (uri, body) in [
+        ("/api/replays", other_data.clone()),
+        ("/api/games/replay", start(&other_data)),
+    ] {
+        let (status, body) = call(&setup.app, "POST", uri, Some(body)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
+        let message = body["error"].as_str().unwrap_or_default();
+        assert!(message.contains("no-such-card"), "{uri}: {message}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replay_seat_view_says_nothing_about_the_hands_of_other_players() {
+    let setup = setup().await;
+    let cycling = save_deck(
+        &setup.app,
+        "Cycling",
+        "freeform",
+        "20 Synthetic Drifter\n40 Synthetic Forest",
+    )
+    .await;
+    let (status, body) = call(
+        &setup.app,
+        "POST",
+        "/api/games",
+        Some(json!({"deckSlugs": [cycling, cycling], "seed": 6})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let game_id = body["gameId"].as_str().unwrap();
+    let uri = format!("/api/games/{game_id}/replay");
+    let (_, replay) = call(&setup.app, "GET", &uri, None).await;
+    let (status, body) = call(&setup.app, "POST", "/api/replays", Some(replay)).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let replay_id = body["replayId"].as_str().unwrap();
+    let frame = async |view: &str| {
+        let uri = format!("/api/replays/{replay_id}/frame?at=0&view={view}");
+        call(&setup.app, "GET", &uri, None).await.1["view"].clone()
+    };
+    let hands = frame("full").await;
+    let ids_in_hand = |seat: usize| -> Vec<Value> {
+        let hand = hands["players"][seat]["hand"].as_array().unwrap();
+        hand.iter().map(|card| card["id"].clone()).collect()
+    };
+    for seat in 0..2 {
+        let view = frame(&seat.to_string()).await;
+        let texts = view["abilityTexts"].as_array().unwrap();
+        let about = |hand: Vec<Value>| texts.iter().any(|t| hand.contains(&t["groupId"]));
+        assert!(about(ids_in_hand(seat)), "seat {seat} reads its own hand");
+        assert!(!about(ids_in_hand(1 - seat)), "seat {seat} sees a hand");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

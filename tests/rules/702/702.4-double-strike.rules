@@ -1,0 +1,74 @@
+rule 702.4b
+rule 702.4c
+rule 702.4d
+rule 702.4e
+title Double strike deals damage in both combat damage steps and responds to mid-combat changes
+
+card "Test Plains" Land - Plains
+card "Test Duelist" {1}{W} Creature - Human 2/2: Double strike.
+card "Test Twin Duelist" {2}{W} Creature - Human 2/2: Double strike. Double strike.
+card "Test Striker" {1}{W} Creature - Human 2/2: First strike.
+card "Test Brute" {2}{G} Creature - Beast 3/2
+card "Test Strip" {W} Instant: Target creature loses double strike until end of turn.
+card "Test Grant" {W} Instant: Target creature you control gains double strike and gets +0/+1 until end of turn.
+
+test "double strike deals damage in both combat damage steps and kills a larger blocker first"
+    given seat 1 battlefield: Test Duelist x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Duelist against seat 2
+    and all pass
+    then seat 2 life is 16
+
+test "double strike kills a normal blocker in the first step before taking damage"
+    given seat 1 battlefield: Test Duelist x1
+    and seat 2 battlefield: Test Brute x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Duelist against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Duelist with Test Brute
+    and all pass
+    then seat 1 battlefield has Test Duelist x1
+    and seat 2 graveyard has Test Brute x1
+
+test "removing double strike after the first step stops the second strike"
+    given seat 1 battlefield: Test Duelist x1, Test Plains x1
+    and seat 1 hand: Test Strip x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Duelist against seat 2
+    when seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 life is 18
+    when seat 1 casts Test Strip targeting seat 1 "Test Duelist"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 2 life is 18
+
+test "giving double strike to a first striker after the first step lets it strike again"
+    given seat 1 battlefield: Test Striker x1, Test Plains x1
+    and seat 1 hand: Test Grant x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Striker against seat 2
+    when seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 life is 18
+    when seat 1 casts Test Grant targeting seat 1 "Test Striker"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 2 life is 16
+
+test "multiple instances of double strike are redundant"
+    given seat 1 battlefield: Test Twin Duelist x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Twin Duelist against seat 2
+    and all pass
+    then seat 2 life is 16

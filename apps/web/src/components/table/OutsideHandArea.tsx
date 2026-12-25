@@ -6,10 +6,12 @@ import type { CardDetail } from '../../generated/CardDetail';
 import type { CommanderView } from '../../generated/CommanderView';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { GroupId } from '../../generated/GroupId';
+import type { SpecialActionKind } from '../../generated/SpecialActionKind';
 import { formatQty } from '../cardStackUtils';
-import { activatedAbilityWords, type CardAction } from './cardActions';
+import { activatedAbilityWords, plotAction, type CardAction } from './cardActions';
 import { castBlockText, NO_PRIORITY_TEXT } from './castBlock';
 import { OutsideCardActionDialog } from './OutsideCardActionDialog';
+import { specialActions } from './priority';
 import { getGroupCardInfo, zoomUrls } from './types';
 import type { HandCardKey } from './handOrder';
 import { useHandDrag } from './useHandDrag';
@@ -27,6 +29,7 @@ interface OutsideHandAreaProps {
   onPlayLand: (groupId: GroupId, cardKey: HandCardKey | null) => void;
   onCastSpell: (groupId: GroupId) => void;
   onTakeCompanion?: ((groupId: GroupId) => void) | undefined;
+  onSpecialAction?: ((groupId: GroupId, action: SpecialActionKind) => void) | undefined;
   onActivateAbility?: ((groupId: GroupId, abilityIndex: number) => void) | undefined;
   abilityTexts?: readonly AbilityText[] | undefined;
   commanders?: readonly CommanderView[] | undefined;
@@ -45,6 +48,7 @@ export function OutsideHandArea({
   onPlayLand,
   onCastSpell,
   onTakeCompanion,
+  onSpecialAction,
   onActivateAbility,
   abilityTexts = [],
   commanders = [],
@@ -74,6 +78,9 @@ export function OutsideHandArea({
     }
   }
   const blocked = new Map(priority?.blocked.map((b) => [b.groupId, b.reason] as const) ?? []);
+
+  const manaCostOf = (group: OutsideCard['group']) =>
+    group.state.kind?.kind === 'card' ? cardCache[group.state.kind.value]?.manaCost : undefined;
 
   const actionsOf = ({ group }: OutsideCard): CardAction[] => {
     const { name } = getGroupCardInfo(group, cardCache);
@@ -107,6 +114,11 @@ export function OutsideHandArea({
         effectText: `Put ${name} into your hand.`,
       });
     }
+    for (const special of priority ? specialActions(priority) : []) {
+      if (special.groupId === group.id && special.action.kind === 'plot') {
+        actions.push(plotAction(group.id, special.action, name, abilityTexts, manaCostOf(group)));
+      }
+    }
     for (const abilityIndex of activations.get(group.id) ?? []) {
       const words = activatedAbilityWords(group.id, abilityIndex, null, name, abilityTexts);
       actions.push({
@@ -123,6 +135,7 @@ export function OutsideHandArea({
 
   const run = (groupId: GroupId, action: CardAction, timeStamp: number) => {
     setMenuId(null);
+    onLeaveCard?.();
     switch (action.run.kind) {
       case 'cast':
         onCastSpell(groupId);
@@ -137,6 +150,9 @@ export function OutsideHandArea({
         onActivateAbility?.(groupId, action.run.abilityIndex);
         break;
       case 'special':
+        onSpecialAction?.(groupId, action.run.action);
+        break;
+      case 'convoke':
         return;
     }
     restSince.current = timeStamp;
@@ -151,6 +167,8 @@ export function OutsideHandArea({
     } else if (actions.length > 1) {
       onLeaveCard?.();
       setMenuId(card.group.id);
+    } else if (card.suspended) {
+      onNotice?.('Its owner casts it when the last time counter is removed');
     } else {
       onNotice?.(priority ? castBlockText(blocked.get(card.group.id) ?? null) : NO_PRIORITY_TEXT);
     }
@@ -184,17 +202,35 @@ export function OutsideHandArea({
     const gridUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'grid') : null;
 
     const hints = {
+      convoke: '',
       cast: ' (click to cast spell)',
       play: ' (click to play land)',
       companion: ' (click to pay 3 and put it into your hand)',
       ability: ' (click to activate its ability)',
-      special: '',
+      special: ' (click to plot it)',
     };
     const first = actions[0];
     const hint =
       actions.length > 1 ? ' (click to choose an action)' : first ? hints[first.run.kind] : '';
     const taxText = tax > 0 ? `, costs ${tax.toString()} more with commander tax` : '';
     const qty = formatQty(group.qty);
+    const timeCounters = card.suspended ? formatQty(group.state.counters.time ?? '0') : null;
+    const place =
+      'foretold' in group.state && group.state.foretold
+        ? 'Foretold'
+        : 'plotted' in group.state && group.state.plotted
+          ? 'Plotted'
+          : 'warped' in group.state && group.state.warped
+            ? 'Warped'
+            : ZONE_NAME[zone];
+    const placeText =
+      place === 'Foretold' || place === 'Plotted' || place === 'Warped'
+        ? `${place.toLowerCase()} in exile`
+        : `in ${place}`;
+    const timeText =
+      timeCounters === null
+        ? ''
+        : `, suspended with ${timeCounters} time ${timeCounters === '1' ? 'counter' : 'counters'}`;
     return (
       <div
         key={key}
@@ -213,7 +249,7 @@ export function OutsideHandArea({
         data-zone={zone}
         role="button"
         tabIndex={0}
-        aria-label={`${qty === '1' ? '' : `${qty} `}${info.name}, in ${ZONE_NAME[zone]}${taxText}${hint}`}
+        aria-label={`${qty === '1' ? '' : `${qty} `}${info.name}, ${placeText}${timeText}${taxText}${hint}`}
         onMouseEnter={(e: MouseEvent<HTMLDivElement>) => {
           if (zoomSrcs.length > 0 && !draggingKey) {
             onHoverCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect());
@@ -243,7 +279,9 @@ export function OutsideHandArea({
             <div className="hand-card-fallback">{info.name}</div>
           )}
           {qty !== '1' && <span className="count">x{qty}</span>}
-          <span className="zone-tag">{ZONE_NAME[zone]}</span>
+          <span className="zone-tag">
+            {timeCounters === null ? place : `Suspended: ${timeCounters}`}
+          </span>
           {tax > 0 && (
             <span className="tax-badge" title={`Commander tax: ${tax.toString()} more mana`}>
               +{tax}

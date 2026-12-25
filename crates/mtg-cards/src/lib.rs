@@ -252,6 +252,34 @@ mod tests {
     }
 
     #[test]
+    fn a_name_that_two_cards_share_means_the_card_that_a_deck_can_hold() {
+        let tmp = tempdir().expect("temp dir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+        let card = |id: &str, name: &str, status: &str| {
+            let mut card = synthetic_card(&format!("p-{id}"), name, "normal", None);
+            card["oracle_id"] = serde_json::json!(format!("oracle-{id}"));
+            card["legalities"] = serde_json::json!({ "modern": status, "vintage": "not_legal" });
+            card
+        };
+        for (id, name, status) in [
+            ("played", "Synthetic Herring", "legal"),
+            ("playtest", "Synthetic Herring", "not_legal"),
+            ("plain", "Synthetic Cafe", "legal"),
+            ("accent", "Synthetic Caf\u{e9}", "legal"),
+            ("first", "Synthetic Double", "legal"),
+            ("second", "Synthetic Double", "banned"),
+        ] {
+            db.insert_card_json(&card(id, name, status))
+                .expect("insert");
+        }
+        let find = |name: &str| db.find_by_name(name).expect("find");
+        assert_eq!(find("synthetic herring"), ["oracle-played"]);
+        assert_eq!(find("Synthetic Cafe"), ["oracle-plain"]);
+        assert_eq!(find("Synthetic Caf\u{e9}"), ["oracle-accent"]);
+        assert_eq!(find("Synthetic Double").len(), 2);
+    }
+
+    #[test]
     fn a_face_keeps_its_own_defense_and_loyalty() {
         let db = CardDatabase::open_in_memory().expect("open db");
         let siege = serde_json::json!({
@@ -283,6 +311,58 @@ mod tests {
         assert_eq!(status, SupportStatus::Implemented);
         assert_eq!(def.faces[0].defense, Some(5));
         assert_eq!(def.faces[1].loyalty, Some(3));
+    }
+
+    #[test]
+    fn a_face_without_a_mana_cost_has_the_colors_of_its_indicator() {
+        use mtg_ir::Color;
+        let db = CardDatabase::open_in_memory().expect("open db");
+        db.insert_card_json(&serde_json::json!({
+            "id": "print-moon",
+            "oracle_id": "oracle-moon",
+            "name": "Synthetic Dusk // Synthetic Moon",
+            "layout": "transform",
+            "type_line": "Creature - Human // Creature - Werewolf",
+            "legalities": { "modern": "legal" },
+            "card_faces": [
+                {
+                    "name": "Synthetic Dusk",
+                    "mana_cost": "{1}{W}",
+                    "type_line": "Creature - Human",
+                    "power": "2",
+                    "toughness": "2"
+                },
+                {
+                    "name": "Synthetic Moon",
+                    "mana_cost": "",
+                    "color_indicator": ["R", "G"],
+                    "type_line": "Creature - Werewolf",
+                    "power": "4",
+                    "toughness": "4"
+                }
+            ]
+        }))
+        .expect("insert");
+        db.insert_card_json(&serde_json::json!({
+            "id": "print-tide",
+            "oracle_id": "oracle-tide",
+            "name": "Synthetic Tide",
+            "layout": "normal",
+            "mana_cost": "",
+            "color_indicator": ["U"],
+            "type_line": "Sorcery",
+            "oracle_text": "Draw a card.",
+            "legalities": { "modern": "legal" }
+        }))
+        .expect("insert");
+        let (moon, _) = db.get_or_parse_card_def("oracle-moon").expect("parse");
+        assert_eq!(moon.faces[0].colors(), vec![Color::White]);
+        assert_eq!(moon.faces[1].colors(), vec![Color::Red, Color::Green]);
+        for _ in 0..2 {
+            let (tide, status) = db.get_or_parse_card_def("oracle-tide").expect("parse");
+            assert_eq!(status, SupportStatus::Implemented);
+            assert_eq!(tide.face.colors(), vec![Color::Blue]);
+        }
     }
 
     #[test]

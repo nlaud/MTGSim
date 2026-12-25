@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import type { ManaCost } from '../../generated/ManaCost';
 import { DivisionStepper } from './DivisionStepper';
 import type { DivisionControl } from './DivisionStepper';
+import type { ManaColor } from '../../generated/ManaColor';
 import type { ManaPool } from '../../generated/ManaPool';
 import { formatQty } from '../cardStackUtils';
-import { formatManaCost } from './manaCost';
+import { formatManaCost, phyrexianSymbol } from './manaCost';
 import { SPACE_PRIMARY, useSpaceConfirms } from './useSpaceConfirms';
 import { AbilityTextBlock } from './AbilityTextBlock';
 import type { AskerText } from './askerText';
@@ -88,18 +89,22 @@ interface PassPriorityControlProps {
   onToggleFullControl?: (() => void) | undefined;
   perspectiveSwitch?: PerspectiveSwitch | undefined;
   isPayMana?: boolean | undefined;
+  canConvoke?: boolean | undefined;
   payCost?: ManaCost | undefined;
   payPool?: ManaPool | undefined;
   canAutoPay?: boolean | undefined;
   onAutoPay?: (() => void) | undefined;
+  payableWithLife?: readonly ManaColor[] | undefined;
+  onPayWithLife?: ((color: ManaColor) => void) | undefined;
   onCancelCast?: (() => void) | undefined;
-  confirmPick?: { ready: boolean; confirm: () => void } | undefined;
+  confirmPick?: { ready: boolean; label: string; confirm: () => void } | undefined;
   mulligan?: { onKeep: () => void; onMulligan: () => void } | undefined;
   openingHand?: { count: number; onDone: () => void } | undefined;
   isDeclareAttackers?: boolean | undefined;
   attackCost?: number | undefined;
   attackCount?: string | undefined;
   onConfirmAttackers?: (() => void) | undefined;
+  onDoneBanding?: (() => void) | undefined;
   isDeclareBlockers?: boolean | undefined;
   blockCount?: string | undefined;
   blockCost?: number | undefined;
@@ -135,9 +140,12 @@ export function PassPriorityControl({
   onToggleFullControl,
   perspectiveSwitch,
   isPayMana = false,
+  canConvoke = false,
   payCost,
   canAutoPay = false,
   onAutoPay,
+  payableWithLife = [],
+  onPayWithLife,
   onCancelCast,
   confirmPick,
   mulligan,
@@ -146,6 +154,7 @@ export function PassPriorityControl({
   attackCost = 0,
   attackCount = '0',
   onConfirmAttackers,
+  onDoneBanding,
   isDeclareBlockers = false,
   blockCount = '0',
   blockCost = 0,
@@ -159,7 +168,8 @@ export function PassPriorityControl({
   boardPick,
 }: PassPriorityControlProps) {
   useSpaceConfirms();
-  const cancelCast = (isPayMana || isTargeting || boardPick) && onCancelCast ? onCancelCast : null;
+  const isPicking = isPayMana || isTargeting || Boolean(boardPick) || Boolean(confirmPick);
+  const cancelCast = isPicking && onCancelCast ? onCancelCast : null;
   useEscapeCancels(cancelCast);
 
   let status: string;
@@ -172,7 +182,13 @@ export function PassPriorityControl({
   } else if (waitingFor) {
     status = `Waiting for ${waitingFor}`;
   } else if (isPayMana) {
-    status = canAutoPay ? 'Pay mana cost' : 'Click mana sources to pay';
+    status = canConvoke
+      ? 'Click mana sources, or permanents to tap'
+      : canAutoPay
+        ? 'Pay mana cost'
+        : 'Click mana sources to pay';
+  } else if (onDoneBanding) {
+    status = 'Click creatures to add to the band';
   } else if (isDeclareAttackers) {
     status =
       attackCost > 0 ? `Declare attackers (pay ${attackCost.toString()})` : 'Declare attackers';
@@ -255,6 +271,16 @@ export function PassPriorityControl({
             Auto pay
             <kbd>Space</kbd>
           </button>
+          {payableWithLife.map((color) => (
+            <button
+              key={color}
+              type="button"
+              className="btn2 pay-life-btn"
+              onClick={() => onPayWithLife?.(color)}
+            >
+              Pay 2 life for {phyrexianSymbol(color)}
+            </button>
+          ))}
         </div>
       )}
 
@@ -283,7 +309,20 @@ export function PassPriorityControl({
         </button>
       )}
 
-      {isDeclareAttackers && (
+      {onDoneBanding && (
+        <button
+          {...{ [SPACE_PRIMARY]: '' }}
+          type="button"
+          className="pass-btn combat-btn"
+          data-sound="confirm"
+          onClick={onDoneBanding}
+        >
+          Done
+          <kbd>Space</kbd>
+        </button>
+      )}
+
+      {isDeclareAttackers && !onDoneBanding && (
         <button
           {...{ [SPACE_PRIMARY]: '' }}
           type="button"
@@ -364,9 +403,9 @@ export function PassPriorityControl({
           data-sound="confirm"
           disabled={!confirmPick.ready}
           onClick={confirmPick.confirm}
-          aria-label="Confirm"
+          aria-label={confirmPick.label}
         >
-          Confirm
+          {confirmPick.label}
           <kbd>Space</kbd>
         </button>
       )}

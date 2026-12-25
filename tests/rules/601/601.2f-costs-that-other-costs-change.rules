@@ -1,0 +1,268 @@
+rule 601.2f
+rule 118.7c
+rule 118.9d
+title Alternative and additional costs, taxes, discounts, X and the ways to pay without mana, two or three at a time
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Forest" Land - Forest
+card "Test Mountain" Land - Mountain
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Green Bear" {G} Creature - Bear 2/2
+card "Test Coin" {0} Artifact
+card "Test Tax" {0} Enchantment: Spells cost {1} more to cast.
+card "Test Quiet Tax" {0} Enchantment: Noncreature spells cost {1} more to cast.
+card "Test Relief" {0} Artifact: Spells you cast cost {1} less to cast.
+card "Test Blue Relief" {0} Artifact: Spells you cast cost {U} less to cast.
+card "Test Beast Relief" {0} Artifact: Creature spells you cast cost {3} less to cast.
+card "Test Veil" {0} Artifact: Aura spells you cast cost {1} less to cast.
+card "Test Echoing Hum" {2} Sorcery: You gain 1 life.\nFlashback {3}
+card "Test Swift Runner" {5} Creature - Elf 3/3: Dash {2}
+card "Test Chief" {4} Legendary Creature - Elf 3/3: Dash {2}
+card "Test Choir" {5} Sorcery: Convoke\nYou gain 4 life.
+card "Test Choir Leader" {3} Legendary Creature - Elf 2/2: Convoke
+card "Test Fall" {0} Instant: Destroy target creature.
+card "Test Dig" {4}{R} Sorcery: Delve\nYou gain 4 life.
+card "Test Plan" {3} Instant: Improvise\nYou gain 4 life.
+card "Test Faun" {4} Enchantment Creature - Nymph 2/2: Bestow {2}\nEnchanted creature gets +2/+2.
+card "Test Wrap" {1} Enchantment - Aura: Enchant creature\nEnchanted creature gets +1/+1.
+card "Test Shadow" {4} Creature - Shade 5/5: Morph {2}
+card "Test Cry" {R} Instant: Kicker {2}\nYou gain 1 life. If this spell was kicked, you gain 5 life.
+card "Test Blaze" {X}{R} Sorcery: ~ deals X damage to target player.
+card "Test Wide Spark" {R} Instant: ~ deals 2 damage to target creature you don't control.\nOverload {3}{R}
+card "Test Hound" {G} Creature - Dog 1/1: Kicker {1}\nWhen this creature enters, if it was kicked, you gain 3 life.
+card "Test Rapids" {5} Sorcery: You gain 1 life.\nCascade
+card "Test Hulk" {8} Creature - Eldrazi 6/6: Emerge {6}
+card "Test Ogre" {4} Creature - Ogre 4/4
+card "Test Offer" {1} Sorcery: As an additional cost to cast Test Offer, sacrifice a creature.\nYou gain 6 life.\nFlashback {2}
+card "Test Late Hum" {4} Sorcery: You gain 1 life.\nSuspend 1—{0}
+card "Test Menu" {1} Sorcery: Spree\n+ {1} — You gain 2 life.\n+ {2} — Each opponent loses 3 life.
+
+test "a tax and a discount both change a flashback cost"
+    given seat 1 battlefield: Test Wastes x4, Test Tax x2, Test Relief x1
+    and seat 1 graveyard: Test Echoing Hum x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Echoing Hum
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 21
+    and seat 1 battlefield has Test Wastes tapped x4
+
+test "a flashback cost with a tax needs the extra mana"
+    given seat 1 battlefield: Test Wastes x3, Test Tax x1
+    and seat 1 graveyard: Test Echoing Hum x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Echoing Hum
+
+test "a discount of a color the cost does not have takes generic mana from the dash cost"
+    given seat 1 battlefield: Test Wastes x1, Test Blue Relief x1
+    and seat 1 hand: Test Swift Runner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Swift Runner (Dash)"
+    and all pass
+    then seat 1 battlefield has Test Swift Runner x1
+
+test "the commander tax is added to an alternative cost, and a discount applies to both"
+    given seat 1 commander: Test Chief
+    and seat 1 battlefield: Test Wastes x5, Test Relief x1
+    and seat 2 hand: Test Fall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Chief (Dash)"
+    and all pass
+    then seat 1 battlefield has Test Wastes tapped x1
+    when seat 1 passes priority
+    and seat 2 casts Test Fall targeting seat 1 "Test Chief"
+    and all pass
+    and seat 1 puts the commander into the command zone
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Chief (Dash)"
+    and all pass
+    then seat 1 battlefield has Test Wastes tapped x4
+    and seat 1 battlefield has Test Chief x1
+
+test "creatures tapped for convoke pay the commander tax"
+    given seat 1 commander: Test Choir Leader
+    and seat 1 battlefield: Test Bear x5, Test Wastes x3
+    and seat 2 hand: Test Fall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts unpaid Test Choir Leader
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Wastes tapped x3
+    when seat 1 passes priority
+    and seat 2 casts Test Fall targeting seat 1 "Test Choir Leader"
+    and all pass
+    and seat 1 puts the commander into the command zone
+    given turn 1 main1, seat 1
+    when seat 1 casts unpaid Test Choir Leader
+    and seat 1 convokes with Test Bear, Test Bear, Test Bear, Test Bear, Test Bear
+    and all pass
+    then seat 1 battlefield has Test Choir Leader x1
+    and seat 1 battlefield has Test Bear tapped x5
+
+test "delve pays for a tax too"
+    given seat 1 battlefield: Test Mountain x1, Test Tax x1
+    and seat 1 graveyard: Test Bear x5
+    and seat 1 hand: Test Dig x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dig
+    and seat 1 exiles graveyard Test Bear x5
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 24
+    and seat 1 exile has Test Bear x5
+
+test "delve pays no more than what is left after a discount"
+    given seat 1 battlefield: Test Mountain x1, Test Relief x1
+    and seat 1 graveyard: Test Bear x5
+    and seat 1 hand: Test Dig x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dig
+    then seat 1 is refused exiling graveyard Test Bear x4
+    when seat 1 exiles graveyard Test Bear x3
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 24
+
+test "artifacts tapped for improvise pay for a tax"
+    given seat 1 battlefield: Test Coin x4, Test Tax x1
+    and seat 1 hand: Test Plan x1
+    given turn 1 main1, seat 1
+    when seat 1 casts unpaid Test Plan
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 24
+    and seat 1 battlefield has Test Coin tapped x4
+
+test "a bestowed spell pays the tax on noncreature spells and gets the discount of Auras"
+    given seat 1 battlefield: Test Wastes x3, Test Bear x1, Test Quiet Tax x2, Test Veil x1, Test Beast Relief x1
+    and seat 1 hand: Test Faun x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Faun (Bestow)" targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 4/4
+    and seat 1 battlefield has Test Wastes tapped x3
+
+test "an Aura that enchants pays the same tax and gets the same discount"
+    given seat 1 battlefield: Test Wastes x3, Test Bear x1, Test Quiet Tax x2, Test Veil x1
+    and seat 1 hand: Test Wrap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wrap targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 3/3
+    and seat 1 battlefield has Test Wastes tapped x2
+
+test "the same card as a creature spell pays neither"
+    given seat 1 battlefield: Test Wastes x3, Test Bear x1, Test Quiet Tax x2, Test Veil x1, Test Beast Relief x1
+    and seat 1 hand: Test Faun x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Faun
+    and all pass
+    then seat 1 battlefield has Test Faun x1
+    and seat 1 battlefield has Test Wastes tapped x1
+
+test "a face-down spell gets the discount of creature spells"
+    given seat 1 battlefield: Test Wastes x2, Test Beast Relief x1, Test Tax x1
+    and seat 1 hand: Test Shadow x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shadow (Face down)
+    and all pass
+    then seat 1 battlefield has Test Wastes tapped x1
+
+test "a discount takes from the kicker when the rest of the cost has no generic mana"
+    given seat 1 battlefield: Test Mountain x2, Test Relief x1
+    and seat 1 hand: Test Cry x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cry (Kicked)
+    and all pass
+    then seat 1 life is 26
+
+test "the most X counts the tax"
+    given seat 1 battlefield: Test Mountain x5, Test Tax x2
+    and seat 1 hand: Test Blaze x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blaze targeting seat 2
+    then the most X seat 1 can pay is 2
+
+test "a discount on X makes a larger X possible"
+    given seat 1 battlefield: Test Mountain x3, Test Relief x2
+    and seat 1 hand: Test Blaze x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blaze x 4 targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 16
+
+test "an overloaded spell pays the tax once"
+    given seat 1 battlefield: Test Mountain x5, Test Tax x1
+    and seat 2 battlefield: Test Bear x3
+    and seat 1 hand: Test Wide Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Wide Spark (Overload)"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Bear x3
+    and seat 1 battlefield has Test Mountain tapped x5
+
+test "a spell cast for free still pays a tax and may pay its kicker"
+    given seat 1 battlefield: Test Wastes x8, Test Tax x1
+    and seat 1 hand: Test Rapids x1
+    and seat 1 library: Test Bear x1, Test Hound x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rapids
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 battlefield has Test Wastes tapped x6
+    when seat 1 accepts the optional effect
+    and seat 1 pays optional costs 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Wastes tapped x8
+    and seat 1 battlefield has Test Hound x1
+    and seat 1 life is 24
+
+test "the sacrifice of emerge pays for a tax too"
+    given seat 1 battlefield: Test Ogre x1, Test Wastes x3, Test Tax x1
+    and seat 1 hand: Test Hulk x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Hulk (Emerge)"
+    and seat 1 chooses permanent seat 1 "Test Ogre"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Hulk x1
+    and seat 1 battlefield has Test Wastes tapped x3
+
+test "an additional cost of the card is paid with flashback as well"
+    given seat 1 battlefield: Test Wastes x2, Test Bear x1
+    and seat 1 graveyard: Test Offer x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Offer sacrificing "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 26
+    and seat 1 graveyard has Test Bear x1
+    and seat 1 exile has Test Offer x1
+
+test "without a creature to sacrifice the card cannot be cast with flashback"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 graveyard: Test Offer x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Offer
+
+test "a tax counts once for a spell with two paid modes"
+    given seat 1 battlefield: Test Wastes x5, Test Tax x1
+    and seat 1 hand: Test Menu x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Menu modes 0,1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 22
+    and seat 2 life is 17
+    and seat 1 battlefield has Test Wastes tapped x5
+
+test "a commander that only its alternative cost makes affordable can be cast"
+    given seat 1 commander: Test Chief
+    and seat 1 battlefield: Test Wastes x2
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Chief (Dash)"
+    and all pass
+    then seat 1 battlefield has Test Chief x1

@@ -1,0 +1,111 @@
+rule 702.19a
+rule 702.19c
+rule 702.19d
+rule 702.19e
+rule 702.19f
+rule 702.19g
+title Trample when blocking, trample over planeswalkers, removed blockers, removed planeswalkers, and redundancy
+
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Trampler" {3}{G} Creature - Beast 5/5: Trample.
+card "Test Twin Trampler" {3}{G} Creature - Beast 5/5: Trample. Trample.
+card "Test Pw Trampler" {4}{G} Creature - Beast 7/7: Trample over planeswalkers.
+card "Test Twin Pw Trampler" {4}{G} Creature - Beast 7/7: Trample over planeswalkers. Trample over planeswalkers.
+card "Test Squire" {W} Creature - Human 1/1
+card "Test Sage" {2}{U} Legendary Planeswalker - Sage loyalty 3: +1: You gain 1 life.
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Bane" {1}{B} Instant: Destroy target planeswalker.
+
+test "trample has no effect when a creature is blocking"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Trampler x1
+    and seat 1 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Bear with Test Trampler
+    and all pass
+    then seat 1 life is 20
+    and seat 1 graveyard has Test Bear x1
+
+test "trample over planeswalkers assigns excess past loyalty to defending player"
+    given seat 1 battlefield: Test Pw Trampler x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Pw Trampler against seat 2 "Test Sage"
+    and all pass
+    then seat 2 life is 16
+    and seat 2 graveyard has Test Sage x1
+
+test "trample over planeswalkers accounts for another attacker against the same planeswalker"
+    given seat 1 battlefield: Test Squire x1, Test Pw Trampler x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Squire against seat 2 "Test Sage" and Test Pw Trampler against seat 2 "Test Sage"
+    and all pass
+    then seat 2 life is 15
+    and seat 2 graveyard has Test Sage x1
+
+test "blocked trampler whose blocker is removed deals full damage to defending player"
+    given seat 1 battlefield: Test Trampler x1, Test Swamp x1
+    and seat 1 hand: Test Doom x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Trampler against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Trampler with Test Bear
+    when seat 1 casts Test Doom targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 2 life is 15
+
+test "trample over planeswalkers deals damage to defending player if the planeswalker leaves combat"
+    given seat 1 battlefield: Test Pw Trampler x1, Test Swamp x2
+    and seat 1 hand: Test Bane x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Pw Trampler against seat 2 "Test Sage"
+    when seat 1 casts Test Bane targeting seat 2 "Test Sage"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 2 life is 13
+
+test "regular trample attacking a planeswalker deals no excess damage to the defending player"
+    given seat 1 battlefield: Test Trampler x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Trampler against seat 2 "Test Sage"
+    and all pass
+    then seat 2 life is 20
+    and seat 2 graveyard has Test Sage x1
+
+test "regular trample does not deal damage to defending player if the planeswalker leaves combat"
+    given seat 1 battlefield: Test Trampler x1, Test Swamp x2
+    and seat 1 hand: Test Bane x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Trampler against seat 2 "Test Sage"
+    when seat 1 casts Test Bane targeting seat 2 "Test Sage"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 2 life is 20
+
+test "multiple instances of trample and trample over planeswalkers are redundant"
+    given seat 1 battlefield: Test Twin Trampler x1, Test Twin Pw Trampler x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Twin Pw Trampler against seat 2 "Test Sage"
+    and all pass
+    then seat 2 life is 16
+    and seat 2 graveyard has Test Sage x1

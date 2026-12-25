@@ -1,7 +1,7 @@
 use crate::ast::*;
 use crate::error::ParseError;
+use crate::grammar::keyword_ability::parse_keyword_abilities;
 use crate::grammar::stream::TokenStream;
-use crate::registry::*;
 use crate::tokenize::Token;
 
 pub(crate) fn parse_pump_and_keywords(
@@ -12,15 +12,31 @@ pub(crate) fn parse_pump_and_keywords(
     let mut power_mod = 0i32;
     let mut toughness_mod = 0i32;
     let mut keywords = Vec::new();
+    let mut abilities = Vec::new();
     let mut has_duration = false;
+    let mut duration = DurationAst::UntilEndOfTurn;
     let mut x_pt: Option<(i32, bool, i32, bool)> = None;
 
     while stream.has_more() {
+        let cp_dur = stream.checkpoint();
         if stream.match_word("until") && stream.match_word("end") {
             let _ = stream.match_word("of") && stream.match_word("turn");
             has_duration = true;
+            duration = DurationAst::UntilEndOfTurn;
             break;
         }
+        stream.restore(cp_dur);
+        let cp_dur = stream.checkpoint();
+        if stream.match_word("until")
+            && stream.match_word("your")
+            && stream.match_word("next")
+            && stream.match_word("turn")
+        {
+            has_duration = true;
+            duration = DurationAst::UntilYourNextTurn;
+            break;
+        }
+        stream.restore(cp_dur);
 
         let _ = stream.match_word("and");
 
@@ -93,6 +109,11 @@ pub(crate) fn parse_pump_and_keywords(
                 if stream.peek_word() == Some("until") {
                     break;
                 }
+                if let Some(kas) = parse_keyword_abilities(stream) {
+                    abilities.extend(kas);
+                    let _ = stream.match_word("and") || stream.match_exact_token(&Token::Comma);
+                    continue;
+                }
                 if let Some(kw) = try_parse_next_keyword(stream) {
                     keywords.push(kw);
                     let _ = stream.match_word("and") || stream.match_exact_token(&Token::Comma);
@@ -104,6 +125,10 @@ pub(crate) fn parse_pump_and_keywords(
         }
 
         if stream.peek_word() != Some("until") {
+            if let Some(more) = parse_keyword_abilities(stream) {
+                abilities.extend(more);
+                continue;
+            }
             if let Some(kw) = try_parse_next_keyword(stream) {
                 keywords.push(kw);
                 continue;
@@ -123,8 +148,26 @@ pub(crate) fn parse_pump_and_keywords(
         return Err(ParseError::Unparsed(msg));
     }
 
+    let mut also = Vec::new();
+    if duration == DurationAst::UntilEndOfTurn {
+        let cp_also = stream.checkpoint();
+        match stream
+            .match_word("and")
+            .then(|| crate::grammar::as_though::parse_as_though(stream))
+            .flatten()
+        {
+            Some(as_though) if as_though.this_turn => also = as_though.modifications,
+            _ => stream.restore(cp_also),
+        }
+    }
+
     if let Some((power, power_is_x, toughness, toughness_is_x)) = x_pt {
-        if !keywords.is_empty() || power_mod != 0 || toughness_mod != 0 {
+        if !also.is_empty()
+            || !keywords.is_empty()
+            || !abilities.is_empty()
+            || power_mod != 0
+            || toughness_mod != 0
+        {
             return Err(ParseError::Unparsed(
                 "pump with X and other changes".to_string(),
             ));
@@ -138,32 +181,45 @@ pub(crate) fn parse_pump_and_keywords(
         });
     }
 
+    if !abilities.is_empty() || !also.is_empty() {
+        let mut modifications = Vec::new();
+        if power_mod != 0 || toughness_mod != 0 {
+            modifications.push(ContinuousModificationAst::ModifyPt {
+                power: power_mod,
+                toughness: toughness_mod,
+            });
+        }
+        modifications.extend(
+            keywords
+                .into_iter()
+                .map(ContinuousModificationAst::AddKeyword),
+        );
+        modifications.extend(abilities.into_iter().map(|ability| {
+            ContinuousModificationAst::AddAbility(Box::new(AbilityAst::Keyword(ability)))
+        }));
+        modifications.extend(also);
+        return Ok(VerbAst::Restrict {
+            target,
+            modifications,
+            duration,
+        });
+    }
+
     Ok(VerbAst::PumpAndKeywords {
         target,
         power_mod,
         toughness_mod,
         keywords,
-        duration: DurationAst::UntilEndOfTurn,
+        duration,
     })
 }
 
 pub fn try_parse_next_keyword(stream: &mut TokenStream) -> Option<mtg_ir::keyword::KeywordId> {
-    if let Some(w1) = stream.peek_word() {
-        let w1_lower = w1.to_lowercase();
-        if let Some(w2_tok) = stream.peek_at(1) {
-            if let Token::Word(w2) = &w2_tok.token {
-                let combined = format!("{} {}", w1_lower, w2.to_lowercase());
-                if let Some(kw) = parse_keyword(&combined) {
-                    stream.next();
-                    stream.next();
-                    return Some(kw);
-                }
-            }
-        }
-        if let Some(kw) = parse_keyword(&w1_lower) {
-            stream.next();
-            return Some(kw);
-        }
+    let start = stream.checkpoint();
+    let keyword = crate::grammar::keyword_ability::keyword_name(stream);
+    if keyword.is_none_or(|keyword| keyword.is_word()) {
+        return keyword;
     }
+    stream.restore(start);
     None
 }

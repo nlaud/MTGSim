@@ -1,0 +1,63 @@
+rule 701.61a
+title Foraging exiles three cards from your graveyard or sacrifices a Food
+
+card "Test Forage" {0} Sorcery: You may forage. If you do, you gain 1 life.
+card "Test Watch" {0} Enchantment: Whenever you forage, you gain 3 life.
+card "Test Pie" {0} Artifact - Food
+card "Test Small" {0} Creature - Rat 1/1
+
+test "forage exiles three cards from graveyard when no Food is controlled"
+    given seat 1 graveyard: Test Small x3
+    and seat 1 battlefield: Test Watch x1
+    and seat 1 hand: Test Forage x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Forage
+    and all pass
+    and seat 1 pays the cost
+    then seat 1 is asked to choose graveyard cards
+    when seat 1 exiles graveyard Test Small, Test Small, Test Small
+    and all pass
+    then seat 1 exile has Test Small x3
+    and seat 1 life is 24
+
+test "forage sacrifices a Food when available and fewer than three graveyard cards exist"
+    given seat 1 battlefield: Test Pie x1, Test Watch x1
+    and seat 1 hand: Test Forage x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Forage
+    and all pass
+    and seat 1 pays the cost
+    and all pass
+    then seat 1 battlefield has Test Pie x0
+    and seat 1 graveyard has Test Pie x1
+    and seat 1 life is 24
+
+test "forage lets the player choose between exiling three graveyard cards and sacrificing a Food"
+    given seat 1 graveyard: Test Small x3
+    and seat 1 battlefield: Test Pie x1, Test Watch x1
+    and seat 1 hand: Test Forage x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Forage
+    and all pass
+    and seat 1 pays the cost
+    then seat 1 is asked to forage
+    when seat 1 chooses option 1
+    and all pass
+    then seat 1 graveyard has Test Pie x1
+    and seat 1 graveyard has Test Small x3
+    and seat 1 life is 24
+
+test "a player with neither three graveyard cards nor a Food cannot forage"
+    given seat 1 graveyard: Test Small x2
+    and seat 2 battlefield: Test Pie x1
+    and seat 1 hand: Test Forage x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Forage
+    and all pass
+    then the stack is empty
+    and seat 1 life is 20
+    and seat 1 graveyard has Test Small x2

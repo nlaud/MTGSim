@@ -49,7 +49,7 @@ It shows cards that belong to Wizards of the Coast: look at it on this computer 
 
 Check these when a run fails before the first journey starts:
 
-- `ffmpeg -version` works, or `FFMPEG` names the program. Without it, a journey with a clip fails and leaves its frames in a `-frames` folder.
+- `ffmpeg -version` works, or `FFMPEG` names the program. Without it, a journey with a clip fails and leaves its frames in a temporary folder that the error names.
 - Chromium for Playwright is installed: `pnpm --filter web exec playwright install chromium`.
 - The ports 7800 up (one for each worker), 7840 up (real cards) and 7889 are free. A server left from an interrupted run holds its port: find it with `netstat -ano | grep :7800` and stop only a process that a verification run started.
 - `cargo build --profile e2e -p mtg-server -p fake-scryfall --bins --examples` builds. The run does it first, and the first build takes minutes.
@@ -131,6 +131,7 @@ Stop any server a run left behind (see Doctor), and only one a run started.
 | `apps/web/verify/*.spec.ts`                   | The journeys, one file for each feature                    |
 | `apps/web/e2e/table_helpers.ts`               | Game setup and table helpers shared with the e2e suite     |
 | `apps/web/e2e/hand.ts`                        | `openHand` and `clickHandCard`, as a player opens the hand |
+| `apps/web/verify/scene.ts`                    | `startScene` starts a game with a board already in place   |
 | `crates/fake-scryfall/src/commander_cards.rs` | The invented commanders                                    |
 | `crates/fake-scryfall/src/table_ui_cards.rs`  | The invented cards                                         |
 | [features/](features/README.md)               | The feature map                                            |

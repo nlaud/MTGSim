@@ -1,0 +1,104 @@
+rule 701.21a
+title Sacrificing moves a permanent to its owner's graveyard without destroying it
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Shield" {0} Creature - Troll 2/2: {0}: Regenerate this creature.
+card "Test Wall" {0} Creature - Wall 2/2: Indestructible
+card "Test Sac" {0} Instant: Sacrifice a creature.
+card "Test FoeSac" {0} Instant: Target opponent sacrifices a creature.
+card "Test Lamb" {0} Creature - Goat 0/1: When you sacrifice this creature, you gain 7 life.
+card "Test Kill" {0} Instant: Destroy target creature.
+card "Test Take" {0} Instant: Gain control of target creature.
+card "Test Fuse" {0} Creature - Goblin 1/1: At the beginning of your end step, sacrifice this creature.\nWhen you sacrifice this creature, you gain 7 life.
+card "Test Late" {0} Creature - Goblin 1/1: When this creature enters, sacrifice it.
+
+test "sacrificing moves a permanent from the battlefield to its owner's graveyard"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Sac x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sac
+    and all pass
+    then seat 1 battlefield is empty
+    and seat 1 graveyard has Test Bear x1
+
+test "sacrificing bypasses regeneration shields"
+    given seat 1 battlefield: Test Shield x1
+    and seat 1 hand: Test Sac x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Shield ability 0
+    and all pass
+    and seat 1 casts Test Sac
+    and all pass
+    then seat 1 battlefield is empty
+    and seat 1 graveyard has Test Shield x1
+
+test "sacrificing bypasses indestructible"
+    given seat 1 battlefield: Test Wall x1
+    and seat 1 hand: Test Sac x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sac
+    and all pass
+    then seat 1 battlefield is empty
+    and seat 1 graveyard has Test Wall x1
+
+test "a sacrificed permanent controlled by an opponent goes to its owner's graveyard"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 hand: Test Take x1
+    and seat 1 hand: Test FoeSac x1
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 casts Test Take targeting seat 1 "Test Bear"
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+    when seat 1 casts Test FoeSac targeting seat 2
+    and all pass
+    then seat 2 battlefield is empty
+    and seat 1 graveyard has Test Bear x1
+    and seat 2 graveyard has Test Bear x0
+
+test "a player cannot sacrifice a permanent they do not control"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Sac x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sac
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+    and seat 2 graveyard is empty
+
+test "a permanent can see its own sacrifice, and no other way to die"
+    given seat 1 battlefield: Test Lamb x1
+    and seat 1 hand: Test Sac x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sac
+    and all pass
+    then seat 1 graveyard has Test Lamb x1, Test Sac x1
+    and the stack is empty
+    and seat 1 life is 27
+
+test "a destroyed permanent was not sacrificed"
+    given seat 1 battlefield: Test Lamb x1
+    and seat 1 hand: Test Kill x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Kill targeting seat 1 "Test Lamb"
+    and all pass
+    then seat 1 graveyard has Test Lamb x1, Test Kill x1
+    and seat 1 life is 20
+
+test "an effect that sacrifices its own source is a sacrifice"
+    given seat 1 battlefield: Test Fuse x1
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 graveyard has Test Fuse x1
+    and seat 1 life is 27
+
+test "a player cannot sacrifice a source that another player took"
+    given seat 1 hand: Test Late x1
+    and seat 2 hand: Test Take x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Late
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 casts Test Take targeting seat 1 "Test Late"
+    and all pass
+    then seat 2 battlefield has Test Late x1

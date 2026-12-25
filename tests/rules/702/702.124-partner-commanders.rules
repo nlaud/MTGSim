@@ -1,0 +1,108 @@
+rule 702.124a
+rule 702.124b
+rule 702.124c
+rule 702.124f
+rule 702.124g
+rule 702.124h
+rule 702.124i
+rule 702.124k
+rule 702.124m
+title Two commanders need the same partner ability
+
+card "Test Plains" Basic Land - Plains
+card "Test Forest" Basic Land - Forest
+card "Test Elf" {G} Creature - Elf 1/1
+card "Test Alice" {2}{W} Legendary Creature - Human 3/3: Partner
+card "Test Bob" {2}{G} Legendary Creature - Human 3/3: Partner
+card "Test Carol" {2}{W} Legendary Creature - Human 3/3: Partner
+card "Test Dave" {2}{W} Legendary Creature - Human 3/3
+card "Test Erin" {2}{W} Legendary Creature - Human 3/3: Partner with Test Finn
+card "Test Finn" {2}{W} Legendary Creature - Human 3/3: Partner with Test Erin
+card "Test Gail" {2}{W} Legendary Creature - Human 3/3: Partner with Test Hank
+card "Test Iris" {2}{W} Legendary Creature - Human 3/3: Partner - Survivors
+card "Test Jack" {2}{W} Legendary Creature - Human 3/3: Partner - Survivors
+card "Test Kate" {2}{W} Legendary Creature - Human 3/3: Partner - Friends forever
+card "Test Liam" {2}{W} Legendary Creature - Human 3/3: Choose a Background
+card "Test Past" {2}{W} Legendary Enchantment - Background: Creatures you control get +0/+2.
+card "Test Dull Past" {2}{W} Enchantment - Background: Creatures you control get +0/+2.
+card "Test Mia" {2}{W} Legendary Creature - Human 3/3: Doctor's companion
+card "Test Healer" {2}{W} Legendary Creature - Time Lord Doctor 3/3
+card "Test Alien" {2}{W} Legendary Creature - Alien Time Lord Doctor 3/3
+card "Test Nora" {2}{W} Legendary Creature - Human 3/3: Partner\nChoose a Background
+
+test "two with partner, and the deck has 100 cards with both"
+    given seat 1 commander: Test Alice, Test Carol
+    and seat 1 deck: Test Plains x98
+    then seat 1 commander deck is legal
+    given seat 2 commander: Test Alice, Test Carol
+    and seat 2 deck: Test Plains x99
+    then seat 2 commander deck is not legal
+    given seat 3 commander: Test Alice, Test Dave
+    and seat 3 deck: Test Plains x98
+    then seat 3 commander deck is not legal
+
+test "the color identities are combined"
+    given seat 1 commander: Test Alice, Test Bob
+    and seat 1 deck: Test Plains x49, Test Forest x48, Test Elf x1
+    then seat 1 commander deck is legal
+    given seat 2 commander: Test Alice, Test Carol
+    and seat 2 deck: Test Plains x97, Test Elf x1
+    then seat 2 commander deck is not legal
+
+test "partner with needs the other name on both"
+    given seat 1 commander: Test Erin, Test Finn
+    and seat 1 deck: Test Plains x98
+    then seat 1 commander deck is legal
+    given seat 2 commander: Test Erin, Test Gail
+    and seat 2 deck: Test Plains x98
+    then seat 2 commander deck is not legal
+    given seat 3 commander: Test Erin, Test Alice
+    and seat 3 deck: Test Plains x98
+    then seat 3 commander deck is not legal
+
+test "a named variant needs the same variant"
+    given seat 1 commander: Test Iris, Test Jack
+    and seat 1 deck: Test Plains x98
+    then seat 1 commander deck is legal
+    given seat 2 commander: Test Iris, Test Kate
+    and seat 2 deck: Test Plains x98
+    then seat 2 commander deck is not legal
+    given seat 3 commander: Test Iris, Test Alice
+    and seat 3 deck: Test Plains x98
+    then seat 3 commander deck is not legal
+
+test "a Background goes with one that chooses it, and never alone"
+    given seat 1 commander: Test Liam, Test Past
+    and seat 1 deck: Test Plains x98
+    then seat 1 commander deck is legal
+    given seat 2 commander: Test Liam, Test Dull Past
+    and seat 2 deck: Test Plains x98
+    then seat 2 commander deck is not legal
+    given seat 3 commander: Test Past
+    and seat 3 deck: Test Plains x99
+    then seat 3 commander deck is not legal
+    given seat 4 commander: Test Alice, Test Past
+    and seat 4 deck: Test Plains x98
+    then seat 4 commander deck is not legal
+
+test "a companion of a Doctor goes with a Time Lord Doctor of no other type"
+    given seat 1 commander: Test Mia, Test Healer
+    and seat 1 deck: Test Plains x98
+    then seat 1 commander deck is legal
+    given seat 2 commander: Test Mia, Test Alien
+    and seat 2 deck: Test Plains x98
+    then seat 2 commander deck is not legal
+    given seat 3 commander: Test Mia, Test Alice
+    and seat 3 deck: Test Plains x98
+    then seat 3 commander deck is not legal
+
+test "a card with two partner abilities uses one of them"
+    given seat 1 commander: Test Nora, Test Alice
+    and seat 1 deck: Test Plains x98
+    then seat 1 commander deck is legal
+    given seat 2 commander: Test Nora, Test Past
+    and seat 2 deck: Test Plains x98
+    then seat 2 commander deck is legal
+    given seat 3 commander: Test Nora, Test Alice, Test Past
+    and seat 3 deck: Test Plains x97
+    then seat 3 commander deck is not legal

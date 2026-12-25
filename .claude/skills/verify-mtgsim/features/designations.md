@@ -5,6 +5,7 @@ What a player has beside cards: the monarch, the initiative, day and night, the 
 ## Sub-features
 
 - The monarch: a crown tag in the seat header.
+- The speed of a player: the tag `.seat-tag.speed` (see [keyword-abilities.md](keyword-abilities.md)).
 - The initiative: a tag in the seat header, and the seat moves into its dungeon (see [dungeons.md](dungeons.md)).
 - Day and night: shown on the turn bar once the game has either.
 - Player counters: poison (with the count to lose, such as 5/10), energy and experience badges in the seat header.

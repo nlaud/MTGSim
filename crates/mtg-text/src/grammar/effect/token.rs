@@ -11,6 +11,46 @@ use crate::tokenize::Token;
 use mtg_ir::Color;
 use mtg_ir::card_type::CardType;
 
+pub(crate) fn predefined_token_verb(
+    word: &str,
+    count: ValueAst,
+    player: SubjectAst,
+    combat: Option<crate::ast::CombatEntryAst>,
+) -> Result<Option<VerbAst>, ParseError> {
+    let Some(rules_texts) = predefined_token_abilities(word) else {
+        return Ok(None);
+    };
+    let abilities = rules_texts
+        .iter()
+        .map(|text| crate::grammar::sentence::parse_embedded_ability(text))
+        .collect::<Result<Vec<_>, _>>()?;
+    let subtype = lookup_subtype(word).unwrap_or_else(|| capitalize(word));
+    let colors = if word == "heartwood" {
+        vec![Color::Red, Color::Green]
+    } else {
+        Vec::new()
+    };
+    Ok(Some(VerbAst::CreateToken {
+        supertypes: Vec::new(),
+        attach_to: None,
+        count,
+        power: 0,
+        toughness: 0,
+        colors,
+        subtypes: vec![subtype],
+        card_types: vec![CardType::Artifact],
+        keywords: if word == "vibranium" {
+            vec![mtg_ir::KeywordId::Indestructible]
+        } else {
+            Vec::new()
+        },
+        abilities,
+        name: None,
+        player,
+        combat,
+    }))
+}
+
 pub(crate) fn parse_create_token(
     stream: &mut TokenStream,
     default_player: SubjectAst,
@@ -48,7 +88,12 @@ pub(crate) fn parse_create_token(
     if token_name.is_some() && stream.match_word("legendary") {
         supertypes.push(mtg_ir::card_type::SuperType::Legendary);
     }
-    let leading_combat = crate::grammar::effect::combat_entry::parse_combat_entry(stream);
+    let leading_combat =
+        crate::grammar::effect::combat_entry::parse_combat_entry(stream).or_else(|| {
+            stream
+                .match_word("tapped")
+                .then_some(crate::ast::CombatEntryAst::Tapped)
+        });
 
     let cp_token_copy = stream.checkpoint();
     let is_tokens = stream.match_word("token") || stream.match_word("tokens");
@@ -80,6 +125,7 @@ pub(crate) fn parse_create_token(
             exceptions,
             player: default_player,
             attach_to,
+            combat: leading_combat,
         });
     }
     stream.restore(cp_token_copy);
@@ -148,43 +194,19 @@ pub(crate) fn parse_create_token(
                     abilities: Vec::new(),
                     name: Some("Walker".to_string()),
                     player: default_player,
-                    combat: None,
+                    combat: leading_combat,
                 });
             }
-            if let Some(rules_texts) = predefined_token_abilities(&word) {
+            if predefined_token_abilities(&word).is_some() {
                 stream.next();
-                let abilities = rules_texts
-                    .iter()
-                    .map(|text| crate::grammar::sentence::parse_embedded_ability(text))
-                    .collect::<Result<Vec<_>, _>>()?;
-                let subtype = lookup_subtype(&word).unwrap_or_else(|| capitalize(&word));
-                let colors = if word == "heartwood" {
-                    vec![Color::Red, Color::Green]
-                } else {
-                    Vec::new()
-                };
-                return Ok(VerbAst::CreateToken {
-                    supertypes: Vec::new(),
-                    attach_to: None,
-                    count,
-                    power: 0,
-                    toughness: 0,
-                    colors,
-                    subtypes: vec![subtype],
-                    card_types: vec![CardType::Artifact],
-                    keywords: if word == "vibranium" {
-                        vec![mtg_ir::KeywordId::Indestructible]
-                    } else {
-                        Vec::new()
-                    },
-                    abilities,
-                    name: None,
-                    player: default_player,
-                    combat: crate::grammar::effect::combat_entry::parse_combat_entry(stream),
-                });
-            }
-            if matches!(word.as_str(), "junk" | "map") {
-                return Err(ParseError::Unparsed(format!("{word} token not supported")));
+                let combat = leading_combat
+                    .clone()
+                    .or_else(|| crate::grammar::effect::combat_entry::parse_combat_entry(stream));
+                if let Some(verb) =
+                    predefined_token_verb(&word, count.clone(), default_player.clone(), combat)?
+                {
+                    return Ok(verb);
+                }
             }
         }
         stream.restore(cp);

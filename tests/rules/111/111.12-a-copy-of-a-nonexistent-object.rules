@@ -1,13 +1,16 @@
 rule 111.12
-title If an effect would make a token that is a copy of an object that does not exist, no token is created
+rule 608.2h
+title No token is created as a copy of an object that never was, but an object that has left is copied as it last existed
 
 card "Test Mountain" Land - Mountain
 card "Test Rite" {R} Sorcery: Exile target creature. Create a token that's a copy of it.
+card "Test Swap" {0} Sorcery: Return target creature with power 5 or less to its owner's hand. Create a token that's a copy of it.
 card "Test Twin Rite" {R} Sorcery: Tap target creature. Create a token that's a copy of it.
+card "Test Shy Rite" {0} Sorcery: Tap up to one target creature. Create a token that's a copy of it.
 card "Test Bear" {1}{G} Creature - Bear 2/2
 card "Test Herald" {R} Sorcery: Create a 1/1 white Soldier creature token.
 
-test "a token that was exiled has ceased to exist, so it cannot be copied"
+test "a token that was exiled is copied as it last existed"
     given seat 1 battlefield: Test Mountain x2
     and seat 1 hand: Test Herald x1, Test Rite x1
     given turn 1 main1, seat 1
@@ -17,7 +20,25 @@ test "a token that was exiled has ceased to exist, so it cannot be copied"
     and seat 1 casts Test Rite targeting seat 1 "Soldier"
     and seat 1 pays automatically
     and all pass
-    then seat 1 battlefield has Test Mountain x2
+    then seat 1 battlefield has Soldier x1
+
+test "a creature that was returned to a hand is copied as it last existed"
+    given seat 1 hand: Test Swap x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swap targeting seat 2 "Test Bear"
+    and all pass
+    then seat 2 hand has Test Bear x1
+    and seat 1 battlefield has Test Bear x1
+
+test "without a target there is nothing to copy"
+    given seat 1 hand: Test Shy Rite x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shy Rite
+    and seat 1 targets no one
+    and all pass
+    then seat 1 battlefield is empty
 
 test "an object that still exists can be copied"
     given seat 1 battlefield: Test Mountain x1, Test Bear x1

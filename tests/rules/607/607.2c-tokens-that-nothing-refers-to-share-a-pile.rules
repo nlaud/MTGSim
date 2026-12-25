@@ -1,0 +1,21 @@
+rule 607.2c
+title A token is linked to the permanent that made it only when that permanent refers to it
+
+card "Test Plain" Land - Plains
+card "Test Beetle" {1} Creature - Insect 1/1: At the beginning of each player's end step, create a token that's a copy of this creature.
+
+test "of eight beetles the card, the older tokens and the tokens of this turn are three piles"
+    given seat 1 battlefield: Test Beetle x1
+    and seat 1 library: Test Plain x9
+    and seat 2 library: Test Plain x9
+    given turn 1 main1, seat 1
+    when the game reaches turn 1 end
+    and all pass
+    and the game reaches turn 2 end
+    and all pass
+    and all pass
+    and the game reaches turn 3 end
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Beetle x8
+    and seat 1 has 3 piles of Test Beetle

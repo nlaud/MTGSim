@@ -1,0 +1,64 @@
+rule 701.40a
+rule 701.40b
+rule 701.40c
+rule 701.40d
+rule 701.40g
+title Manifesting puts a card onto the battlefield face down as a 2/2 creature
+
+card "Test Manifest" {0} Instant: You gain 1 life. Manifest the top card of your library.
+card "Test Bear" {1}{G} Creature - Bear 2/3
+card "Test Morph" {2}{G} Creature - Elf 3/3: Morph {G}
+card "Test Disguise" {3}{W} Creature - Scout 2/4: Disguise {W}
+card "Test Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Forest" Land - Forest
+card "Test Plains" Land - Plains
+card "Test Watch" {0} Creature - Observer 1/1: Whenever a permanent is turned face up, you gain 3 life.
+
+test "manifesting puts the top card face down as a 2/2 creature that can turn up for its mana cost"
+    given seat 1 library: Test Bear x1
+    and seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Manifest x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Manifest
+    and all pass
+    then Test Bear is face down
+    and Test Bear is 2/2
+    when seat 1 turns Test Bear face up
+    then Test Bear is face up
+    and Test Bear is 2/3
+
+test "a manifested instant cannot be turned face up and does not trigger turned-face-up abilities"
+    given seat 1 library: Test Bolt x1
+    and seat 1 battlefield: Test Watch x1
+    and seat 1 hand: Test Manifest x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Manifest
+    and all pass
+    then Test Bolt is face down
+    and seat 1 cannot turn Test Bolt face up
+    and seat 1 life is 21
+
+test "a manifested card with morph can turn face up for its morph cost"
+    given seat 1 library: Test Morph x1
+    and seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Manifest x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Manifest
+    and all pass
+    then Test Morph is face down
+    when seat 1 turns Test Morph face up
+    then Test Morph is face up
+    and Test Morph is 3/3
+
+test "a manifested card with disguise can turn face up for its disguise cost"
+    given seat 1 library: Test Disguise x1
+    and seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Manifest x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Manifest
+    and all pass
+    then Test Disguise is face down
+    when seat 1 turns Test Disguise face up
+    then Test Disguise is face up
+    and Test Disguise is 2/4

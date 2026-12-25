@@ -1,0 +1,146 @@
+rule 701.58a
+rule 701.58b
+rule 701.58c
+rule 701.58d
+rule 701.58e
+rule 701.58f
+rule 701.58g
+title Cloaking puts a card onto the battlefield face down as a 2/2 creature with ward {2}
+
+card "Test Cloak" {0} Instant: Cloak the top card of your library.
+card "Test Cloak Two" {0} Instant: Cloak the top two cards of your library.
+card "Test Bear" {1}{G} Creature - Bear 2/3
+card "Test Morph" {2}{G} Creature - Elf 3/3: Morph {G}
+card "Test Morph Cheap" {1}{G} Creature - Fox 2/4: Morph {3}{G}
+card "Test Disguise" {3}{W} Creature - Scout 2/4: Disguise {W}
+card "Test Disguise Cheap" {1}{W} Creature - Owl 2/3: Disguise {3}{W}
+card "Test Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Sprout" {2} Instant: You gain 1 life.
+card "Test Junk" {0} Creature - Rat 1/1
+card "Test Forest" Land - Forest
+card "Test Plains" Land - Plains
+card "Test Mountain" Land - Mountain
+card "Test Ward" {0} Enchantment: Creatures can't enter the battlefield.
+card "Test Count" {0} Enchantment: Creatures you control enter with a number of +1/+1 counters equal to the number of creatures you control.
+card "Test Watch" {0} Creature - Observer 1/1: Whenever a permanent is turned face up, you gain 3 life.
+
+test "a cloaked card is a face-down 2/2 creature with ward 2 that turns up for its mana cost"
+    given seat 1 library: Test Bear x1
+    and seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Cloak x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cloak
+    and all pass
+    then Test Bear is face down
+    and Test Bear is 2/2
+    when seat 1 passes priority
+    and seat 2 casts Test Bolt targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Bolt x1
+    and Test Bear is face down
+    when seat 1 turns Test Bear face up
+    then Test Bear is face up
+    and Test Bear is 2/3
+
+test "a cloaked card with morph can turn face up for its morph cost or its mana cost"
+    given seat 1 library: Test Morph x1
+    and seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Cloak x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cloak
+    and all pass
+    when seat 1 turns Test Morph face up
+    then Test Morph is face up
+    and Test Morph is 3/3
+
+test "the player chooses which cost turns a cloaked card with morph face up when both can be paid"
+    given seat 1 library: Test Morph x1
+    and seat 1 battlefield: Test Forest x4
+    and seat 1 hand: Test Cloak x1, Test Sprout x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cloak
+    and all pass
+    when seat 1 turns Test Morph face up for {2}{G}
+    then Test Morph is face up
+    and seat 1 cannot cast Test Sprout
+
+test "the player chooses which cost turns a cloaked card with disguise face up when both can be paid"
+    given seat 1 library: Test Disguise x1
+    and seat 1 battlefield: Test Plains x5
+    and seat 1 hand: Test Cloak x1, Test Sprout x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cloak
+    and all pass
+    when seat 1 turns Test Disguise face up for {3}{W}
+    then Test Disguise is face up
+    and seat 1 cannot cast Test Sprout
+
+test "a cloaked card with morph can use its printed mana cost when cheaper"
+    given seat 1 library: Test Morph Cheap x1
+    and seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Cloak x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cloak
+    and all pass
+    when seat 1 turns Test Morph Cheap face up
+    then Test Morph Cheap is face up
+    and Test Morph Cheap is 2/4
+
+test "a cloaked card with disguise can turn face up for its disguise cost or its mana cost"
+    given seat 1 library: Test Disguise x1
+    and seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Cloak x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cloak
+    and all pass
+    when seat 1 turns Test Disguise face up
+    then Test Disguise is face up
+    and Test Disguise is 2/4
+
+test "a cloaked card with disguise can use its printed mana cost when cheaper"
+    given seat 1 library: Test Disguise Cheap x1
+    and seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Cloak x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cloak
+    and all pass
+    when seat 1 turns Test Disguise Cheap face up
+    then Test Disguise Cheap is face up
+    and Test Disguise Cheap is 2/3
+
+test "cloaking multiple cards from a library cloaks them one at a time"
+    given seat 1 library: Test Junk x1, Test Bear x1
+    and seat 1 battlefield: Test Count x1
+    and seat 1 hand: Test Cloak Two x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cloak Two
+    and all pass
+    then Test Bear is face down
+    and Test Junk is face down
+    and Test Bear has 1 +1/+1 counters
+    and Test Junk has 2 +1/+1 counters
+
+test "a card that cannot enter face down stays unmodified on top of the library"
+    given seat 1 library: Test Junk x1, Test Bear x1
+    and seat 1 battlefield: Test Ward x1
+    and seat 1 hand: Test Cloak x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cloak
+    and all pass
+    then seat 1 battlefield has Test Bear x0
+    and the top card of seat 1 library is Test Bear
+
+test "a cloaked instant cannot turn face up and does not trigger face-up watchers"
+    given seat 1 library: Test Bolt x1
+    and seat 1 battlefield: Test Watch x1
+    and seat 1 hand: Test Cloak x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cloak
+    and all pass
+    then Test Bolt is face down
+    and seat 1 cannot turn Test Bolt face up
+    and seat 1 life is 20

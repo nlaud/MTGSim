@@ -1,0 +1,18 @@
+rule 701.29a
+title Fateseal rearranges the top cards of an opponent's library
+
+card "Test Alpha" {0} Artifact
+card "Test Beta" {0} Artifact
+card "Test Gamma" {0} Artifact
+card "Test Gaze" {0} Sorcery: Fateseal 2.
+
+test "fateseal lets the controller move top cards of an opponent's library to the bottom"
+    given seat 1 hand: Test Gaze x1
+    and seat 2 library: Test Gamma x1, Test Beta x1, Test Alpha x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gaze
+    and all pass
+    then seat 1 is asked to fateseal
+    when seat 1 arranges top Test Beta and other Test Alpha
+    then the top card of seat 2 library is Test Beta
+    and the bottom card of seat 2 library is Test Alpha

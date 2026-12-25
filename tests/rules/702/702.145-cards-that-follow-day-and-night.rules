@@ -1,0 +1,64 @@
+rule 702.145b
+rule 732.2
+title Cards ask whether it is day or night, and see it change
+
+card "Test Watcher" {2}{W} Creature - Human 2/2: Whenever day becomes night or night becomes day, you gain 3 life.
+card "Test Dawn" {2}{W} Creature - Angel 2/2: If it's neither day nor night, it becomes day as ~ enters.
+card "Test Sunrise" {0} Instant: It becomes day.
+card "Test Nightfall" {0} Instant: It becomes night.
+card "Test Moonrise" {3}{W} Sorcery: This spell costs {3} less to cast if it's night.\nYou gain 9 life.
+card "Test Plains" Land - Plains
+
+test "the first designation is not a change, and every change after it is"
+    given seat 1 battlefield: Test Watcher x2
+    and seat 2 battlefield: Test Watcher x1
+    and seat 1 hand: Test Sunrise x2, Test Nightfall x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sunrise
+    and all pass
+    then seat 1 life is 20
+    when seat 1 casts Test Nightfall
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 26
+    and seat 2 life is 23
+    when seat 1 casts Test Nightfall
+    and all pass
+    then seat 1 life is 26
+    when seat 1 casts Test Sunrise
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 32
+
+test "it becomes day as the creature enters"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test Dawn x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dawn
+    and all pass
+    then the designation is day
+
+test "it stays night as the creature enters"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test Dawn x1
+    and the designation: night
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dawn
+    and all pass
+    then the designation is night
+
+test "a spell costs less at night"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Moonrise x1, Test Nightfall x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Moonrise
+    when seat 1 casts Test Nightfall
+    and all pass
+    then the designation is night
+    when seat 1 casts Test Moonrise
+    and all pass
+    then seat 1 life is 29

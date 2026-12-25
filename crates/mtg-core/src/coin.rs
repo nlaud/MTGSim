@@ -2,6 +2,7 @@ use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::qty::Qty;
+use crate::queued_choices::{Part, PartsToRun};
 use crate::replacement::collect_active_replacement_effects;
 use crate::resolution::{PendingResolutionChoice, ResolutionContext};
 use mtg_ir::effect::{CoinSide, Effect};
@@ -155,50 +156,29 @@ impl Game {
             qty: Qty::ONE,
         });
 
-        let track = context.activity_tracker.is_some();
-        let saved_branches =
-            track.then(|| std::mem::replace(&mut context.activity_branches, activity_branches));
-        match won {
-            Some(true) => {
-                if track {
-                    context.activity_branches.push("coin(win)".to_string());
-                }
-                for eff in on_win {
-                    self.execute_effect(eff, controller, context);
-                }
-                if track {
-                    context.activity_branches.pop();
-                }
-            }
-            Some(false) => {
-                if track {
-                    context.activity_branches.push("coin(lose)".to_string());
-                }
-                for eff in on_lose {
-                    self.execute_effect(eff, controller, context);
-                }
-                if track {
-                    context.activity_branches.pop();
-                }
-            }
-            None => {}
-        }
-
-        let (face_label, face_effects) = match result {
+        let called = won.map(|won| match won {
+            true => ("coin(win)", on_win),
+            false => ("coin(lose)", on_lose),
+        });
+        let face = match result {
             CoinSide::Heads => ("coin(heads)", on_heads),
             CoinSide::Tails => ("coin(tails)", on_tails),
         };
-        if track && !face_effects.is_empty() {
-            context.activity_branches.push(face_label.to_string());
-        }
-        for eff in face_effects {
-            self.execute_effect(eff, controller, context);
-        }
-        if track && !face_effects.is_empty() {
-            context.activity_branches.pop();
-        }
-        if let Some(prev) = saved_branches {
-            context.activity_branches = prev;
-        }
+        let parts = called
+            .into_iter()
+            .chain([face])
+            .filter(|(_, effects)| !effects.is_empty())
+            .map(|(label, effects)| Part {
+                effects: effects.to_vec(),
+                label: label.to_string(),
+            })
+            .collect();
+        let run = PartsToRun {
+            parts,
+            controller,
+            outer_base: None,
+            activity_branches,
+        };
+        self.run_parts(run, context);
     }
 }

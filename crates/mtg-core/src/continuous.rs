@@ -8,6 +8,7 @@ use mtg_ir::keyword::KeywordId;
 use mtg_ir::mana::Color;
 use mtg_ir::trigger::Condition;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
@@ -37,6 +38,13 @@ pub struct ContinuousEffectRecord {
     pub condition: Option<Condition>,
 }
 
+impl ContinuousEffectRecord {
+    pub(crate) fn lasts_while_controlled(&self) -> bool {
+        self.duration == EffectDuration::WhileSourceOnBattlefield
+            && self.filter == EffectFilter::AppliedObjects
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -49,7 +57,7 @@ pub struct LayerTraceStep {
     pub characteristic: String,
     pub value_after: String,
     pub duration: Option<mtg_ir::continuous::EffectDuration>,
-    pub granted_keywords: Vec<KeywordId>,
+    pub granted_keywords: Vec<mtg_ir::keyword::KeywordAbility>,
 }
 
 fn default_ability_copies() -> i32 {
@@ -60,7 +68,7 @@ fn is_single_copy(copies: &i32) -> bool {
     *copies == 1
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct ComputedAbility {
@@ -79,6 +87,9 @@ pub struct ComputedAbility {
     )]
     #[ts(skip)]
     pub copies: i32,
+    #[serde(skip)]
+    #[ts(skip)]
+    pub keeps_attachment: Option<mtg_ir::keyword::ProtectionKeep>,
 }
 
 impl ComputedAbility {
@@ -89,6 +100,7 @@ impl ComputedAbility {
             copy_link: None,
             stamp: 0,
             copies: 1,
+            keeps_attachment: None,
         }
     }
 }
@@ -110,6 +122,12 @@ pub struct ComputedCharacteristics {
     pub abilities: Vec<ComputedAbility>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub loyalty: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub defense: Option<i32>,
     #[serde(default)]
     pub base_power: Option<i32>,
     #[serde(default)]
@@ -126,11 +144,21 @@ pub struct ComputedCharacteristics {
     #[serde(default)]
     pub cant_attack_players: Vec<usize>,
     pub cant_block: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub crewing: crate::keywords::crew::Crewing,
     pub cant_be_blocked: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub as_though_without: Vec<(mtg_ir::KeywordAbility, Option<usize>)>,
+    pub may_block_creatures_with: Vec<mtg_ir::KeywordId>,
     #[serde(default)]
     pub cant_be_blocked_by_more_than_one: bool,
     #[serde(default)]
     pub doesnt_untap: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub lost_all_abilities: bool,
     #[serde(default)]
     pub extra_land_plays: u32,
     #[serde(default)]
@@ -142,8 +170,24 @@ pub struct ComputedCharacteristics {
     #[serde(default)]
     pub blocks_each_combat_if_able: bool,
     #[serde(default)]
+    pub must_block: Vec<GroupId>,
+    #[serde(default)]
     pub cant_have: Vec<KeywordId>,
     pub attacks_each_combat_if_able: bool,
+    #[serde(default)]
+    pub goaded_by: Vec<usize>,
+    pub attacks_players_if_able: Vec<usize>,
+    #[serde(default)]
+    pub detained: bool,
+    #[serde(default)]
+    pub cant_be_regenerated: bool,
+    #[serde(default)]
+    pub cant_transform: bool,
+    pub cant_be_beamed_up: bool,
+    #[serde(default)]
+    pub is_transformed: bool,
+    #[serde(default)]
+    pub static_regenerate: bool,
     #[serde(default)]
     pub all_creature_names: bool,
     #[serde(skip)]
@@ -153,20 +197,46 @@ pub struct ComputedCharacteristics {
     pub trace: Vec<LayerTraceStep>,
 }
 
+#[derive(Clone, Debug)]
+pub struct AbilitiesInPlay(pub(crate) Arc<ComputedCharacteristics>);
+
+impl AbilitiesInPlay {
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = &Ability> {
+        self.0.iter_abilities()
+    }
+
+    pub fn get(&self, index: usize) -> Option<&Ability> {
+        self.0.abilities.get(index).map(|entry| &entry.ability)
+    }
+}
+
+impl<'a> IntoIterator for &'a AbilitiesInPlay {
+    type Item = &'a Ability;
+    type IntoIter = std::iter::Map<
+        std::slice::Iter<'a, ComputedAbility>,
+        fn(&'a ComputedAbility) -> &'a Ability,
+    >;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.abilities.iter().map(|entry| &entry.ability)
+    }
+}
+
+impl std::ops::Index<usize> for AbilitiesInPlay {
+    type Output = Ability;
+
+    fn index(&self, index: usize) -> &Ability {
+        &self.0.abilities[index].ability
+    }
+}
+
 impl ComputedCharacteristics {
-    pub fn iter_abilities(&self) -> impl Iterator<Item = &Ability> {
+    pub fn iter_abilities(&self) -> impl ExactSizeIterator<Item = &Ability> {
         self.abilities.iter().map(|entry| &entry.ability)
     }
 
     pub fn clone_abilities(&self) -> Vec<Ability> {
         self.iter_abilities().cloned().collect()
-    }
-
-    pub fn into_abilities(self) -> Vec<Ability> {
-        self.abilities
-            .into_iter()
-            .map(|entry| entry.ability)
-            .collect()
     }
 
     pub fn ability_granter(&self, index: usize) -> Option<GroupId> {
@@ -209,6 +279,7 @@ impl ComputedCharacteristics {
                 copy_link,
                 stamp: 0,
                 copies: 1,
+                keeps_attachment: None,
             })
             .collect();
     }
@@ -219,6 +290,14 @@ impl ComputedCharacteristics {
 
     pub fn clear_abilities(&mut self) {
         self.abilities.clear();
+    }
+
+    pub fn has_keyword(&self, kind: KeywordId) -> bool {
+        self.keywords.contains(&kind)
+            || self
+                .abilities
+                .iter()
+                .any(|entry| crate::keywords::is_keyword(&entry.ability, kind))
     }
 
     pub fn from_base(state: &ObjectState, catalog: &dyn CardCatalog) -> Self {
@@ -256,10 +335,13 @@ impl ComputedCharacteristics {
                 keywords: Vec::new(),
                 abilities: if state.face_down_ward {
                     vec![ComputedAbility::new(
-                        Ability::Ward(vec![mtg_ir::cost::Cost::Mana(mtg_ir::mana::ManaCost {
-                            generic: 2,
-                            ..Default::default()
-                        })]),
+                        Ability::KeywordWith(mtg_ir::KeywordAbility::with_cost(
+                            mtg_ir::KeywordId::Ward,
+                            vec![mtg_ir::cost::Cost::Mana(mtg_ir::mana::ManaCost {
+                                generic: 2,
+                                ..Default::default()
+                            })],
+                        )),
                         None,
                     )]
                 } else {
@@ -267,6 +349,8 @@ impl ComputedCharacteristics {
                 },
                 power: Some(2),
                 toughness: Some(2),
+                loyalty: None,
+                defense: None,
                 base_power: None,
                 base_toughness: None,
                 mana_value: 0,
@@ -275,16 +359,29 @@ impl ComputedCharacteristics {
                 cant_attack_alone: false,
                 cant_attack_players: Vec::new(),
                 cant_block: false,
+                crewing: Default::default(),
                 cant_be_blocked: false,
+                as_though_without: Vec::new(),
+                may_block_creatures_with: Vec::new(),
                 cant_be_blocked_by_more_than_one: false,
                 doesnt_untap: false,
+                lost_all_abilities: false,
                 extra_land_plays: 0,
                 attack_tax_players: 0,
                 attack_tax_walkers: 0,
                 block_tax: 0,
                 blocks_each_combat_if_able: false,
+                must_block: Vec::new(),
                 cant_have: Vec::new(),
                 attacks_each_combat_if_able: false,
+                goaded_by: Vec::new(),
+                attacks_players_if_able: Vec::new(),
+                detained: false,
+                cant_be_regenerated: false,
+                cant_transform: false,
+                cant_be_beamed_up: false,
+                is_transformed: false,
+                static_regenerate: false,
                 all_creature_names: false,
                 modified_by_attachment: false,
                 trace: Vec::new(),
@@ -305,6 +402,7 @@ impl ComputedCharacteristics {
                     .unwrap_or(0)
             };
             chars.mana_value = front_value(front) + front_value(&meld.other);
+            chars.is_transformed = false;
             return chars;
         }
 
@@ -321,6 +419,13 @@ impl ComputedCharacteristics {
                 if let Some(def) = catalog.peek(card_id) {
                     let active = def.active_face(state);
                     let mut keywords = active.keywords.clone();
+                    if active
+                        .alternative_costs
+                        .iter()
+                        .any(|cost| matches!(cost, mtg_ir::cost::Cost::Mutate(_)))
+                    {
+                        keywords.push(mtg_ir::KeywordId::Mutate);
+                    }
                     for ab in &active.abilities {
                         if let Ability::Keyword(kw) = ab {
                             if !keywords.contains(kw) {
@@ -339,26 +444,12 @@ impl ComputedCharacteristics {
                             active.mana_cost.as_ref().map_or(0, |c| c.mana_value())
                         };
 
-                    let (card_types, supertypes, subtypes, abilities) = if def.layout
-                        == mtg_ir::CardLayout::Prototype
-                        && state.cast_prototyped
-                        && !def.faces.is_empty()
-                    {
-                        let base = &def.faces[0];
-                        (
-                            base.card_types.clone(),
-                            base.supertypes.clone(),
-                            base.subtypes.clone(),
-                            base.abilities.clone(),
-                        )
-                    } else {
-                        (
-                            active.card_types.clone(),
-                            active.supertypes.clone(),
-                            active.subtypes.clone(),
-                            active.abilities.clone(),
-                        )
-                    };
+                    let (card_types, supertypes, subtypes, abilities) = (
+                        active.card_types.clone(),
+                        active.supertypes.clone(),
+                        active.subtypes.clone(),
+                        active.abilities.clone(),
+                    );
 
                     let mut colors = active.colors();
                     if let Some(c) = state.pregame_color
@@ -407,6 +498,8 @@ impl ComputedCharacteristics {
                         abilities,
                         power,
                         toughness,
+                        loyalty: active.loyalty,
+                        defense: active.defense,
                         base_power: None,
                         base_toughness: None,
                         mana_value,
@@ -421,16 +514,29 @@ impl ComputedCharacteristics {
                         cant_attack_alone: false,
                         cant_attack_players: Vec::new(),
                         cant_block: false,
+                        crewing: Default::default(),
                         cant_be_blocked: false,
+                        as_though_without: Vec::new(),
+                        may_block_creatures_with: Vec::new(),
                         cant_be_blocked_by_more_than_one: false,
                         doesnt_untap: false,
+                        lost_all_abilities: false,
                         extra_land_plays: 0,
                         attack_tax_players: 0,
                         attack_tax_walkers: 0,
                         block_tax: 0,
                         blocks_each_combat_if_able: false,
+                        must_block: Vec::new(),
                         cant_have: Vec::new(),
                         attacks_each_combat_if_able: false,
+                        goaded_by: Vec::new(),
+                        attacks_players_if_able: Vec::new(),
+                        detained: false,
+                        cant_be_regenerated: false,
+                        cant_transform: false,
+                        cant_be_beamed_up: false,
+                        is_transformed: crate::multiface::is_transformed_permanent(catalog, state),
+                        static_regenerate: false,
                         all_creature_names: false,
                         modified_by_attachment: false,
                         trace: Vec::new(),
@@ -440,10 +546,8 @@ impl ComputedCharacteristics {
                 }
             }
             ObjectKind::Token(token) => {
-                let token = match (&token.back, state.current_face) {
-                    (Some(back), 1) => back.as_ref(),
-                    _ => token,
-                };
+                let mana_value = token.mana_cost.as_ref().map_or(0, |cost| cost.mana_value());
+                let token = token.face_up(state.current_face);
                 let mut keywords = token.keywords.clone();
                 let mut abilities = token.abilities.clone();
                 for kw in &keywords {
@@ -462,37 +566,58 @@ impl ComputedCharacteristics {
                     .into_iter()
                     .map(|ab| ComputedAbility::new(ab, token.granter))
                     .collect();
+                let mut card_types = token.card_types.clone();
+                let mut subtypes = token.subtypes.clone();
+                let mut enchant = token.enchant.clone();
+                if state.bestowed {
+                    crate::keywords::bestow(&mut card_types, &mut subtypes, &mut enchant);
+                }
                 Self {
                     name: token.name.clone(),
                     interchangeable_key: token.interchangeable_key.clone(),
-                    enchant: token.enchant.clone(),
-                    card_types: token.card_types.clone(),
+                    enchant,
+                    card_types,
                     supertypes: token.supertypes.clone(),
-                    subtypes: token.subtypes.clone(),
+                    subtypes,
                     colors: token.colors.clone(),
                     controller: state.controller.0,
                     keywords,
                     abilities,
                     power: token.power,
                     toughness: token.toughness,
+                    loyalty: token.loyalty,
+                    defense: token.defense,
                     base_power: None,
                     base_toughness: None,
-                    mana_value: 0,
-                    mana_cost: None,
+                    mana_value,
+                    mana_cost: token.mana_cost.clone(),
                     cant_attack: false,
                     cant_attack_alone: false,
                     cant_attack_players: Vec::new(),
                     cant_block: false,
+                    crewing: Default::default(),
                     cant_be_blocked: false,
+                    as_though_without: Vec::new(),
+                    may_block_creatures_with: Vec::new(),
                     cant_be_blocked_by_more_than_one: false,
                     doesnt_untap: false,
+                    lost_all_abilities: false,
                     extra_land_plays: 0,
                     attack_tax_players: 0,
                     attack_tax_walkers: 0,
                     block_tax: 0,
                     blocks_each_combat_if_able: false,
+                    must_block: Vec::new(),
                     cant_have: Vec::new(),
                     attacks_each_combat_if_able: false,
+                    goaded_by: Vec::new(),
+                    attacks_players_if_able: Vec::new(),
+                    detained: false,
+                    cant_be_regenerated: false,
+                    cant_transform: false,
+                    cant_be_beamed_up: false,
+                    is_transformed: crate::multiface::is_transformed_permanent(catalog, state),
+                    static_regenerate: false,
                     all_creature_names: false,
                     modified_by_attachment: false,
                     trace: Vec::new(),
@@ -511,6 +636,8 @@ impl ComputedCharacteristics {
                 abilities: Vec::new(),
                 power: None,
                 toughness: None,
+                loyalty: None,
+                defense: None,
                 base_power: None,
                 base_toughness: None,
                 mana_value: 0,
@@ -519,16 +646,29 @@ impl ComputedCharacteristics {
                 cant_attack_alone: false,
                 cant_attack_players: Vec::new(),
                 cant_block: false,
+                crewing: Default::default(),
                 cant_be_blocked: false,
+                as_though_without: Vec::new(),
+                may_block_creatures_with: Vec::new(),
                 cant_be_blocked_by_more_than_one: false,
                 doesnt_untap: false,
+                lost_all_abilities: false,
                 extra_land_plays: 0,
                 attack_tax_players: 0,
                 attack_tax_walkers: 0,
                 block_tax: 0,
                 blocks_each_combat_if_able: false,
+                must_block: Vec::new(),
                 cant_have: Vec::new(),
                 attacks_each_combat_if_able: false,
+                goaded_by: Vec::new(),
+                attacks_players_if_able: Vec::new(),
+                detained: false,
+                cant_be_regenerated: false,
+                cant_transform: false,
+                cant_be_beamed_up: false,
+                is_transformed: false,
+                static_regenerate: false,
                 all_creature_names: false,
                 modified_by_attachment: false,
                 trace: Vec::new(),
@@ -550,6 +690,8 @@ impl ComputedCharacteristics {
             abilities: Vec::new(),
             power: None,
             toughness: None,
+            loyalty: None,
+            defense: None,
             base_power: None,
             base_toughness: None,
             mana_value: 0,
@@ -558,16 +700,29 @@ impl ComputedCharacteristics {
             cant_attack_alone: false,
             cant_attack_players: Vec::new(),
             cant_block: false,
+            crewing: Default::default(),
             cant_be_blocked: false,
+            as_though_without: Vec::new(),
+            may_block_creatures_with: Vec::new(),
             cant_be_blocked_by_more_than_one: false,
             doesnt_untap: false,
+            lost_all_abilities: false,
             extra_land_plays: 0,
             attack_tax_players: 0,
             attack_tax_walkers: 0,
             block_tax: 0,
             blocks_each_combat_if_able: false,
+            must_block: Vec::new(),
             cant_have: Vec::new(),
             attacks_each_combat_if_able: false,
+            goaded_by: Vec::new(),
+            attacks_players_if_able: Vec::new(),
+            detained: false,
+            cant_be_regenerated: false,
+            cant_transform: false,
+            cant_be_beamed_up: false,
+            is_transformed: false,
+            static_regenerate: false,
             all_creature_names: false,
             modified_by_attachment: false,
             trace: Vec::new(),

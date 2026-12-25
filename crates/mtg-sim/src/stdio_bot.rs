@@ -1,7 +1,7 @@
 use crate::bot::{Bot, RandomBot};
 use crate::bots::{HeuristicBot, SearchBot};
 use clap::{Parser, ValueEnum};
-use mtg_core::decision::{Decision, DecisionRequest, PriorityAction};
+use mtg_core::decision::{Decision, DecisionRequest, HandCardsPurpose, PriorityAction};
 use mtg_core::object::{GroupId, TargetChoice};
 use mtg_core::protocol::{ClientMessage, ServerMessage};
 use mtg_core::qty::Qty;
@@ -185,13 +185,18 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
             }
         }
         DecisionRequest::ChooseTargets {
+            targets: specs,
             legal_choices,
             cancellable,
             ..
         } => {
-            let targets: Vec<TargetChoice> = legal_choices
+            let targets: Vec<TargetChoice> = specs
                 .iter()
-                .filter_map(|choices| choices.first().cloned())
+                .zip(legal_choices)
+                .filter_map(|(spec, choices)| {
+                    let left_out = spec.up_to.then_some(TargetChoice::Skipped);
+                    choices.first().copied().or(left_out)
+                })
                 .collect();
             if targets.len() == legal_choices.len() {
                 Decision::ChooseTargets { targets }
@@ -224,6 +229,7 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         },
         DecisionRequest::DeclareAttackers { .. } => Decision::DeclareAttackers {
             attacks: Vec::new(),
+            bands: Vec::new(),
         },
         DecisionRequest::DeclareBlockers { .. } => Decision::DeclareBlockers { blocks: Vec::new() },
         DecisionRequest::OrderTriggers { groups, .. } => Decision::OrderTriggers {
@@ -253,10 +259,7 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         DecisionRequest::ChooseOptional { .. } => Decision::ChooseOptional { accept: false },
         DecisionRequest::RevealDrawnCard { .. } => Decision::RevealDrawnCard { reveal: false },
         DecisionRequest::ChooseSticker { options, .. } => Decision::ChooseSticker {
-            sticker: options
-                .iter()
-                .find(|o| o.affordable)
-                .map_or(0, |o| o.sticker.id),
+            sticker: options.iter().find(|o| o.affordable).map(|o| o.sticker.id),
         },
         DecisionRequest::ChooseStickerTarget { candidates, .. } => match candidates.first() {
             Some(target) => Decision::ChooseStickerTarget { target: *target },
@@ -266,7 +269,10 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
             Decision::ChooseStickerPosition { position: 0 }
         }
         DecisionRequest::ChooseFace { options, .. } => Decision::ChooseFace {
-            choice_index: options.first().map_or(0, |o| o.face_index),
+            choice_index: options
+                .iter()
+                .position(|option| !option.unaffordable)
+                .unwrap_or(0),
         },
         DecisionRequest::ChooseOutsideGameCard { .. } => {
             Decision::ChooseOutsideGameCard { choice_index: 0 }
@@ -287,10 +293,14 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         DecisionRequest::ChooseDamageSource { options, .. } => Decision::ChooseDamageSource {
             source: options.first().copied().unwrap_or(GroupId(0)),
         },
-        DecisionRequest::ChooseNamed { .. } => Decision::ChooseNamed {
-            choice: 0,
-            name: None,
-        },
+        DecisionRequest::ChooseNamed { .. } => request
+            .named_choices()
+            .into_iter()
+            .next()
+            .unwrap_or(Decision::ChooseNamed {
+                choice: 0,
+                name: None,
+            }),
         DecisionRequest::ChooseGraveyardCards { .. } => Decision::ChooseGraveyardCards {
             choices: Vec::new(),
         },
@@ -307,6 +317,65 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         },
         DecisionRequest::OrderLibraryCards { cards, .. } => Decision::OrderLibraryCards {
             order: cards.clone(),
+        },
+        DecisionRequest::ArrangeLibraryTop { cards, .. } => Decision::ArrangeLibraryTop {
+            top: cards.iter().map(|c| c.group_id).collect(),
+            other: Vec::new(),
+        },
+        DecisionRequest::ChooseLibraryCards { cards, max, .. } => Decision::ChooseLibraryCards {
+            chosen: cards
+                .iter()
+                .filter(|c| c.selectable)
+                .take(*max)
+                .map(|c| c.group_id)
+                .collect(),
+        },
+        DecisionRequest::ChooseHandCards {
+            options,
+            purpose: HandCardsPurpose::Amplify,
+            ..
+        } => Decision::ChooseHandCards {
+            choices: options.clone(),
+        },
+        DecisionRequest::ChooseHandCards { options, min, .. } => Decision::ChooseHandCards {
+            choices: options.iter().copied().take(*min as usize).collect(),
+        },
+        DecisionRequest::ChooseBehold { options, .. } => Decision::ChooseBehold {
+            choice: options.first().copied(),
+        },
+        DecisionRequest::ChooseProliferate {
+            permanent_options,
+            player_options,
+            ..
+        } => Decision::ChooseProliferate {
+            permanents: permanent_options.clone(),
+            players: player_options.clone(),
+        },
+        DecisionRequest::ChoosePermanent { options, .. } => {
+            Decision::ChoosePermanent { choice: options[0] }
+        }
+        DecisionRequest::ChooseExert { .. } => Decision::ChooseExert { chosen: Vec::new() },
+        DecisionRequest::ChoosePlayer { options, .. } => Decision::ChoosePlayer {
+            choice: options.first().copied().unwrap_or(0),
+        },
+        DecisionRequest::ChooseVote { .. } => Decision::ChooseVote { choice: Some(0) },
+        DecisionRequest::ChooseEffectOption { .. } => Decision::ChooseEffectOption { choice: 0 },
+        DecisionRequest::ChooseTimeTravel { .. } => Decision::ChooseTimeTravel {
+            choices: Vec::new(),
+        },
+        DecisionRequest::ChooseOptionalCosts {
+            options,
+            may_decline,
+            ..
+        } => {
+            let mut times = vec![0; options.len()];
+            if !may_decline && let Some(must) = options.iter().position(|option| option.max > 0) {
+                times[must] = 1;
+            }
+            Decision::ChooseOptionalCosts { times }
+        }
+        DecisionRequest::ChooseWaterbend { .. } => Decision::ChooseWaterbend {
+            choices: Vec::new(),
         },
         DecisionRequest::ChooseAttachment { options, .. } => match options.first() {
             Some(target) => Decision::ChooseAttachment {
@@ -351,6 +420,17 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         DecisionRequest::ChooseLegend { options, .. } => match options.first() {
             Some(keep) => Decision::ChooseLegend { keep: *keep },
             None => return WireAnswer::NoAnswer,
+        },
+        DecisionRequest::ChooseSacrifice {
+            up_to: true,
+            materials_at_least,
+            options,
+            ..
+        } => Decision::ChooseSacrifice {
+            choices: crate::bot::first_of_the_piles(
+                options,
+                Qty::from(u64::from(materials_at_least.unwrap_or(0))),
+            ),
         },
         DecisionRequest::ChooseSacrifice { options, count, .. } => {
             let want = count.to_usize().unwrap_or(1);
@@ -403,6 +483,7 @@ mod tests {
         let crew = DecisionRequest::ChooseCrew {
             seat: 0,
             vehicle: GroupId(1),
+            keyword: mtg_ir::KeywordId::Crew,
             power: 3,
             options: Vec::new(),
             cancellable: false,

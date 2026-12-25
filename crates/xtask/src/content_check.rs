@@ -479,6 +479,7 @@ const KNOWN_SUBTYPES: &[&str] = &[
     "Swamp",
     "Plains",
     "Saga",
+    "Time Lord",
     "Urza's",
     "and/or",
 ];
@@ -497,6 +498,7 @@ fn is_allowed_override_string(s: &str) -> bool {
         return true;
     }
     if KNOWN_SUBTYPES.contains(&s)
+        || s == mtg_ir::continuous::ALL_CREATURE_TYPES
         || mtg_text::registry::lookup_subtype(s).is_some()
         || mtg_text::registry::parse_color(s).is_some()
         || mtg_text::registry::parse_mana_color(s).is_some()

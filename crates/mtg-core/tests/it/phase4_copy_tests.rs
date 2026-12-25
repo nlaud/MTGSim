@@ -415,6 +415,8 @@ fn test_copy_ability_on_stack() {
         trigger_context: None,
         granter: None,
         copy_link: None,
+        joins_attack: None,
+        stationed_by: None,
     };
     game.stack.push_top(Group::new(
         ab_id,

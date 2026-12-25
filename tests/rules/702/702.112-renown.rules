@@ -1,0 +1,119 @@
+rule 702.112a
+rule 702.112b
+rule 702.112c
+title Renown gives counters once, for combat damage to a player
+
+card "Test Squire" {0} Creature - Human Knight 2/2: Renown 2
+card "Test Twin Squire" {0} Creature - Human Knight 2/2: Renown 1\nRenown 2
+card "Test Hero" {0} Creature - Human Knight 2/2: Renown 1\nWhen this creature becomes renowned, you gain 5 life.\nAs long as this creature is renowned, it gets +2/+2.
+card "Test Crier" {0} Enchantment: Whenever a creature you control becomes renowned, you gain 1 life.
+card "Test Frozen Squire" {0} Creature - Human Knight 2/2: Renown 1\nThis creature can't have counters put on it.\nWhen this creature becomes renowned, you gain 5 life.
+card "Test Feast" {0} Sorcery: Destroy target renowned creature.
+card "Test Double" {0} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of any creature on the battlefield, except it has haste.
+card "Test Archer" {0} Creature - Human Archer 2/2: Renown 1\n{0}: This creature deals 1 damage to any target.
+card "Test Wall" {0} Creature - Wall 0/5: Defender
+
+test "combat damage to a player gives the counters once"
+    given seat 1 battlefield: Test Squire x1
+    and seat 1 library: Test Wall x5
+    and seat 2 library: Test Wall x5
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Squire against seat 2
+    and all pass
+    then Test Squire is 4/4
+    when the game reaches turn 5 declareattackers
+    and seat 1 attacks with Test Squire against seat 2
+    and all pass
+    then seat 2 life is 14
+    and the stack is empty
+    and Test Squire is 4/4
+
+test "a renowned creature does not trigger again"
+    given seat 1 battlefield: Test Squire x1
+    and seat 1 library: Test Wall x5
+    and seat 2 library: Test Wall x5
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Squire against seat 2
+    and all pass
+    and the game reaches turn 5 declareattackers
+    and seat 1 attacks with Test Squire against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 life is 14
+    and the stack is empty
+
+test "damage to a creature or outside combat gives none"
+    given seat 1 battlefield: Test Archer x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Archer targeting seat 2
+    and all pass
+    then seat 2 life is 19
+    and the stack is empty
+    when the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Archer against seat 2
+    given turn 3 declareblockers, seat 2
+    when seat 2 blocks Test Archer with Test Wall
+    and all pass
+    then the stack is empty
+    and Test Archer has 0 +1/+1 counters
+
+test "each creature of a pile becomes renowned"
+    given seat 1 battlefield: Test Squire x3, Test Crier x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Squire x3 against seat 2
+    and all pass
+    and the game reaches turn 3 main2
+    then the stack is empty
+    and Test Squire is 4/4
+    and seat 1 has 1 pile of Test Squire
+    and seat 1 life is 23
+
+test "only the first of two instances has an effect"
+    given seat 1 battlefield: Test Twin Squire x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Squire against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 orders triggers 1, 0
+    and all pass
+    then the stack is empty
+    and Test Twin Squire is 3/3
+
+test "abilities see the designation"
+    given seat 1 battlefield: Test Hero x1
+    given turn 3 declare attackers, seat 1
+    then Test Hero is 2/2
+    when seat 1 attacks with Test Hero against seat 2
+    and all pass
+    then seat 1 life is 25
+    and Test Hero is 5/5
+
+test "a creature that gets no counter still becomes renowned"
+    given seat 1 battlefield: Test Frozen Squire x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Frozen Squire against seat 2
+    and all pass
+    then seat 1 life is 25
+
+test "a copy of a renowned creature is not renowned"
+    given seat 1 battlefield: Test Squire x1
+    and seat 1 hand: Test Double x1, Test Feast x1
+    and seat 1 library: Test Wall x5
+    and seat 2 library: Test Wall x5
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Squire against seat 2
+    and all pass
+    and the game reaches turn 3 main2
+    and seat 1 casts Test Double
+    and all pass
+    and seat 1 copies seat 1 "Test Squire"
+    then seat 1 has 2 piles of Test Squire
+    when seat 1 casts Test Feast targeting seat 1 "Test Squire"
+    and all pass
+    then seat 1 has 1 pile of Test Squire
+    and Test Squire is 2/2

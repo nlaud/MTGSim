@@ -1,0 +1,87 @@
+rule 702.127a
+title The aftermath half of a split card is cast only from the graveyard, and is exiled then
+
+card "Test Dawn" {R} Instant: You gain 2 life.
+card "Test Dusk" {1}{R} Sorcery: Aftermath\nYou gain 5 life.
+multiface split "Test Dawn // Test Dusk" = "Test Dawn" + "Test Dusk"
+card "Test Noon" {3}{R} Instant: You gain 2 life.
+card "Test Midnight" {R} Sorcery: Aftermath\nYou gain 5 life.
+multiface split "Test Noon // Test Midnight" = "Test Noon" + "Test Midnight"
+card "Test Eve" {R} Sorcery: Aftermath\nYou gain 5 life.
+card "Test Morn" {R} Instant: You gain 2 life.
+multiface split "Test Eve // Test Morn" = "Test Eve" + "Test Morn"
+card "Test Mountain" Land - Mountain
+card "Test No" {0} Instant: Counter target spell.
+card "Test Echo" {0} Instant: Copy target instant or sorcery spell.
+card "Test Archive" {0} Enchantment: Each red card in your graveyard has flashback {R}.
+
+test "one half comes from the hand and the other from the graveyard"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 hand: Test Dawn // Test Dusk x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dawn // Test Dusk
+    and all pass
+    then seat 1 life is 22
+    and seat 1 graveyard has Test Dawn // Test Dusk x1
+    when seat 1 casts Test Dawn // Test Dusk
+    and all pass
+    then seat 1 life is 27
+    and seat 1 exile has Test Dawn // Test Dusk x1
+    and seat 1 battlefield has Test Mountain tapped x3
+
+test "the aftermath half has its own cost"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 graveyard: Test Dawn // Test Dusk
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Dawn // Test Dusk
+
+test "a hand with no mana for the first half offers nothing"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Dawn // Test Dusk x1
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    and seat 1 casts Test Dawn // Test Dusk
+    and all pass
+    then seat 1 life is 22
+
+test "the aftermath half keeps its own timing"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 graveyard: Test Dawn // Test Dusk
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    then seat 1 cannot cast Test Dawn // Test Dusk
+
+test "a countered aftermath spell is exiled"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 graveyard: Test Dawn // Test Dusk
+    and seat 2 hand: Test No x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dawn // Test Dusk
+    and seat 1 passes priority
+    and seat 2 casts Test No targeting seat 1 "Test Dusk"
+    and all pass
+    then seat 1 life is 20
+    and seat 1 exile has Test Dawn // Test Dusk x1
+
+test "the aftermath half cannot be cast from the hand"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Noon // Test Midnight x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Noon // Test Midnight
+
+test "a hand offers only the other half, also when the aftermath half is the first"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Eve // Test Morn x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Eve // Test Morn
+    and all pass
+    then seat 1 life is 22
+
+test "another way to cast the card does not make the aftermath half faster"
+    given seat 1 battlefield: Test Mountain x2, Test Archive x1
+    and seat 1 graveyard: Test Eve // Test Morn
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    and seat 1 casts Test Eve // Test Morn
+    and all pass
+    then seat 1 life is 22

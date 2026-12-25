@@ -1,0 +1,52 @@
+rule 734.1
+title Taking back a cast undoes its mana, but never a card that was drawn
+
+card "Test Giant" {W}{W} Creature - Giant 4/4
+card "Test Plains" Land - Plains
+card "Test Sphere" {1} Artifact: {1}, {T}, Sacrifice ~: Add one mana of any color. Draw a card.
+card "Test Wastes" Land: {T}: Add {W}. ~ deals 1 damage to you.
+card "Test Card" {9} Creature - Bear 2/2
+
+test "the card that a mana ability drew stays in the hand"
+    given seat 1 battlefield: Test Sphere x1, Test Plains x2
+    and seat 1 hand: Test Giant x1
+    and seat 1 library: Test Card x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Giant without paying
+    and seat 1 activates Test Plains
+    and seat 1 activates Test Sphere
+    and seat 1 chooses the color red
+    and seat 1 cancels the cast
+    then seat 1 hand has Test Giant x1
+    and seat 1 hand has Test Card x1
+    and seat 1 graveyard has Test Sphere x1
+    and seat 1 has 1 red mana
+    and seat 1 has 2 cards in hand
+
+test "a land that was tapped after the draw is untapped again"
+    given seat 1 battlefield: Test Sphere x1, Test Plains x2
+    and seat 1 hand: Test Giant x1
+    and seat 1 library: Test Card x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Giant without paying
+    and seat 1 activates Test Plains
+    and seat 1 activates Test Sphere
+    and seat 1 chooses the color red
+    and seat 1 activates Test Plains
+    and seat 1 cancels the cast
+    then seat 1 has 0 white mana
+    and seat 1 has 1 red mana
+    and seat 1 has 2 cards in hand
+
+test "a mana ability that deals damage is undone completely"
+    given seat 1 battlefield: Test Wastes x1, Test Plains x1
+    and seat 1 hand: Test Giant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Giant without paying
+    and seat 1 activates Test Wastes
+    then seat 1 life is 19
+    when seat 1 cancels the cast
+    then seat 1 life is 20
+    and seat 1 has 0 white mana
+    and Test Wastes is untapped
+    and seat 1 hand has Test Giant x1

@@ -2,4 +2,4 @@
 import type { GroupId } from "./GroupId";
 import type { PlayerId } from "./PlayerId";
 
-export type TargetChoice = { "kind": "object", "value": GroupId } | { "kind": "player", "value": PlayerId };
+export type TargetChoice = { "kind": "object", "value": GroupId } | { "kind": "player", "value": PlayerId } | { "kind": "skipped" };

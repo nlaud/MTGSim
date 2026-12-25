@@ -1,0 +1,174 @@
+rule 702.11c
+rule 702.11d
+rule 702.11e
+rule 702.11f
+rule 702.11g
+rule 702.11h
+title Hexproof on players, hexproof from qualities, losing hexproof variants, compound forms, and redundancy
+
+card "Test Plains" Land - Plains
+card "Test Swamp" Land - Swamp
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Ward" {W} Enchantment: You have hexproof.
+card "Test Zap" {R} Instant: ~ deals 2 damage to target player.
+card "Test Knight" {1}{W} Creature - Human 2/2: Hexproof from black.
+card "Test Twin Knight" {1}{W} Creature - Human 2/2: Hexproof from black. Hexproof from black.
+card "Test Dual Knight" {1}{W} Creature - Human 2/2: Hexproof from white and from black.
+card "Test Prismatic" {2}{G} Creature - Elemental 2/2: Hexproof from each color.
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Exile" {W} Instant: Exile target creature.
+card "Test Bounce" {U} Instant: Return target creature to its owner's hand.
+card "Test Colorless Zap" {1} Instant: ~ deals 3 damage to target creature.
+card "Test Strip" {U} Instant: Target creature loses hexproof until end of turn.
+card "Test Twin Hex" {1}{U} Creature - Spirit 2/2: Hexproof. Hexproof.
+card "Test Pinger" {2}{B} Creature - Human 1/1: {T}: ~ deals 1 damage to target creature.
+card "Test Hunt" {G} Instant: Destroy target creature with hexproof.
+card "Test Forest" Land - Forest
+card "Test Red Ward" {W} Enchantment: You have hexproof from red.
+card "Test Blue Zap" {U} Instant: ~ deals 2 damage to target player.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Lamp" {1} Artifact: Permanents your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof.
+card "Test Shrouded" {1}{G} Creature - Beast 2/2: Shroud.
+
+test "hexproof on a player stops opponent spells from targeting them"
+    given seat 1 battlefield: Test Ward x1, Test Mountain x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 18
+    when seat 1 passes priority
+    and seat 2 casts Test Zap
+    then the legal targets for target 1 are seat 2
+
+test "hexproof from black blocks black opponent spells but allows blue and controller black spells"
+    given seat 1 battlefield: Test Knight x1, Test Swamp x1
+    and seat 1 hand: Test Doom x1
+    and seat 2 battlefield: Test Swamp x1, Test Island x1
+    and seat 2 hand: Test Doom x1, Test Bounce x1
+    given turn 2 main1, seat 2
+    then seat 2 cannot cast "Test Doom"
+    when seat 2 casts Test Bounce targeting seat 1 "Test Knight"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 hand has Test Knight x1
+
+test "hexproof from black still allows the controller to target it with a black spell"
+    given seat 1 battlefield: Test Knight x1, Test Swamp x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test Knight"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Knight x1
+
+test "losing hexproof removes hexproof from a quality"
+    given seat 1 battlefield: Test Knight x1
+    and seat 2 battlefield: Test Island x1, Test Swamp x1
+    and seat 2 hand: Test Strip x1, Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Strip targeting seat 1 "Test Knight"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 casts Test Doom targeting seat 1 "Test Knight"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Knight x1
+
+test "hexproof from white and from black acts as two separate hexproof abilities"
+    given seat 1 battlefield: Test Dual Knight x1
+    and seat 2 battlefield: Test Plains x1, Test Swamp x1, Test Island x1
+    and seat 2 hand: Test Exile x1, Test Doom x1, Test Bounce x1
+    given turn 2 main1, seat 2
+    then seat 2 cannot cast "Test Exile"
+    and seat 2 cannot cast "Test Doom"
+    when seat 2 casts Test Bounce targeting seat 1 "Test Dual Knight"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 hand has Test Dual Knight x1
+
+test "hexproof from each color blocks colored spells and allows colorless spells"
+    given seat 1 battlefield: Test Prismatic x1
+    and seat 2 battlefield: Test Swamp x1, Test Mountain x1
+    and seat 2 hand: Test Doom x1, Test Colorless Zap x1
+    given turn 2 main1, seat 2
+    then seat 2 cannot cast "Test Doom"
+    when seat 2 casts Test Colorless Zap targeting seat 1 "Test Prismatic"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Prismatic x1
+
+test "multiple instances of the same hexproof ability are redundant"
+    given seat 1 battlefield: Test Twin Knight x1, Test Twin Hex x1
+    and seat 2 battlefield: Test Swamp x1, Test Island x1
+    and seat 2 hand: Test Strip x1, Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Strip targeting seat 1 "Test Twin Knight"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 casts Test Doom targeting seat 1 "Test Twin Knight"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Twin Knight x1
+
+test "hexproof from a quality stops the abilities of a source with that quality"
+    given seat 1 battlefield: Test Knight x1, Test Dual Knight x1, Test Bear x1
+    and seat 2 battlefield: Test Pinger x1
+    given turn 2 main1, seat 2
+    when seat 2 activates Test Pinger
+    then the legal targets for target 1 are seat 1 "Test Bear", seat 2 "Test Pinger"
+
+test "an effect that looks for hexproof finds hexproof from a quality"
+    given seat 1 battlefield: Test Knight x1, Test Bear x1
+    and seat 2 battlefield: Test Forest x1
+    and seat 2 hand: Test Hunt x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Hunt
+    then the legal targets for target 1 are seat 1 "Test Knight"
+
+test "two instances of hexproof stop an opponent as one does"
+    given seat 1 battlefield: Test Twin Hex x1
+    and seat 2 battlefield: Test Island x1, Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 2 main1, seat 2
+    then seat 2 cannot cast "Test Doom"
+
+test "hexproof from red on a player stops only the red spells of opponents"
+    given seat 1 battlefield: Test Red Ward x1, Test Mountain x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 battlefield: Test Mountain x1, Test Island x1
+    and seat 2 hand: Test Zap x1, Test Blue Zap x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 18
+    when seat 1 passes priority
+    and seat 2 casts Test Blue Zap targeting seat 1
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 16
+    when seat 1 passes priority
+    and seat 2 casts Test Zap
+    then the legal targets for target 1 are seat 2
+
+test "a player can target creatures as though they didn't have hexproof"
+    given seat 1 battlefield: Test Twin Hex x1, Test Knight x1, Test Shrouded x1
+    and seat 2 battlefield: Test Lamp x1, Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    and seat 3 battlefield: Test Swamp x1, Test Bear x1
+    and seat 3 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 casts Test Doom
+    then the legal targets for target 1 are seat 1 "Test Twin Hex", seat 1 "Test Knight", seat 3 "Test Bear"
+    when seat 2 cancels the cast
+    and seat 2 passes priority
+    and seat 3 casts Test Doom
+    then the legal targets for target 1 are seat 3 "Test Bear"

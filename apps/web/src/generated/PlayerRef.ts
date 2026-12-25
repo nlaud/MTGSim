@@ -3,4 +3,4 @@ import type { Filter } from "./Filter";
 import type { ObjRef } from "./ObjRef";
 import type { TargetSpec } from "./TargetSpec";
 
-export type PlayerRef = "you" | { "controller": ObjRef } | { "owner": ObjRef } | { "target": TargetSpec } | { "each": Filter } | "triggeringPlayer" | { "defendingPlayer": ObjRef } | "chosen";
+export type PlayerRef = "you" | { "controller": ObjRef } | { "owner": ObjRef } | { "target": TargetSpec } | { "each": Filter } | "triggeringPlayer" | { "defendingPlayer": ObjRef } | "chosen" | "enchanted";

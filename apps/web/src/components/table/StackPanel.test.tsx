@@ -186,6 +186,51 @@ describe('StackPanel', () => {
     expect(entry?.querySelector('b')).toHaveTextContent('The monarch');
   });
 
+  it('puts the picture of a card that left next to its delayed trigger', () => {
+    const ability: Group = {
+      id: 4,
+      qty: '1',
+      pinned: false,
+      state: makeObjectState({
+        artSource: { kind: 'card', value: { oracleId: 'chant', face: 0 } },
+        kind: {
+          kind: 'ability',
+          value: {
+            sourceGroupId: 999,
+            sourceCardId: null,
+            sourceSnapshot: null,
+            abilityIndex: 0,
+            ability: null,
+            kind: 'triggered',
+            controller: 0,
+            targets: [],
+            chosenModes: [],
+            xValue: null,
+            effects: [],
+            triggerContext: null,
+          },
+        },
+      }),
+    };
+    const { container } = render(
+      <StackPanel
+        stack={[ability]}
+        texts={[
+          {
+            groupId: 4,
+            sourceName: 'Test Chant',
+            text: 'Test Chant is cast again.',
+          },
+        ]}
+        cardCache={{ chant: makeCardDetail('Test Chant') }}
+        playerNames={['A', 'B']}
+      />,
+    );
+    const entry = container.querySelector('.stk');
+    expect(entry).not.toHaveClass('stk-no-art');
+    expect(entry?.querySelector('img')).not.toBeNull();
+  });
+
   it('shows the card of a spell when its entry is hovered, and hides it when the pointer leaves', () => {
     const onHoverCard = vi.fn();
     const onLeaveCard = vi.fn();

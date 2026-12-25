@@ -167,6 +167,7 @@ impl HeuristicBot {
         if legal_attackers.is_empty() || defenders.is_empty() {
             return Decision::DeclareAttackers {
                 attacks: Vec::new(),
+                bands: Vec::new(),
             };
         }
 
@@ -216,6 +217,7 @@ impl HeuristicBot {
                 .collect();
             let dec = Decision::DeclareAttackers {
                 attacks: all_attacks,
+                bands: Vec::new(),
             };
             if ctx.is_legal(&dec) {
                 return dec;
@@ -252,6 +254,7 @@ impl HeuristicBot {
         if !safe_attacks.is_empty() {
             let dec = Decision::DeclareAttackers {
                 attacks: safe_attacks,
+                bands: Vec::new(),
             };
             if ctx.is_legal(&dec) {
                 return dec;
@@ -422,18 +425,16 @@ impl HeuristicBot {
 
             if let Some(target) = best_target {
                 chosen_targets.push(target);
-            } else if let Some(first) = choices.first() {
-                chosen_targets.push(*first);
+            } else {
+                chosen_targets.push(choices.first().copied().unwrap_or(TargetChoice::Skipped));
             }
         }
 
-        if chosen_targets.len() == legal_choices.len() {
-            let dec = Decision::ChooseTargets {
-                targets: chosen_targets,
-            };
-            if ctx.is_legal(&dec) {
-                return dec;
-            }
+        let dec = Decision::ChooseTargets {
+            targets: chosen_targets,
+        };
+        if ctx.is_legal(&dec) {
+            return dec;
         }
 
         first_choice(ctx.candidate_decisions())
@@ -511,6 +512,11 @@ impl Bot for HeuristicBot {
                 text,
                 ..
             } => self.decide_targets(ctx, &legal_choices, &source_name, &text),
+            DecisionRequest::ChooseX {
+                assists: Some(_), ..
+            } => Decision::ChooseX {
+                x_value: mtg_core::Qty::ZERO,
+            },
             DecisionRequest::ChooseX { .. } => self.decide_x(ctx),
             DecisionRequest::DiscardToHandSize { count, .. } => self.decide_discard(ctx, count),
             _ => first_choice(&candidates),

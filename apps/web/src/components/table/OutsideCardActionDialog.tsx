@@ -22,11 +22,13 @@ export function OutsideCardActionDialog({
     <TableDialog
       title={cardName}
       subtitle="Choose what to do with this card."
-      className="hand-card-dialog"
+      className="hand-card-dialog card-action-dialog"
       onCancel={onClose}
     >
       <div className="outside-card-actions">
-        <CardFace name={cardName} imageUrl={imageUrl} />
+        <div className="card-choice-face">
+          <CardFace name={cardName} imageUrl={imageUrl} />
+        </div>
         <CardActionList actions={actions} onChoose={onChoose} />
       </div>
       <div className="modal-foot">

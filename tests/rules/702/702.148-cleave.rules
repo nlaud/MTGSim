@@ -1,0 +1,69 @@
+rule 702.148a
+rule 702.148b
+title A spell cast for its cleave cost loses the text in square brackets
+
+card "Test Trap" {R} Instant: Cleave {2}\nDestroy target creature [with flying].
+card "Test Harvest" {R} Sorcery: Cleave {2}\nYou gain 2 life [for each Swamp you control].
+card "Test Bird" {0} Creature - Bird 1/1: Flying
+card "Test Swamp" Land - Swamp
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Echo" {0} Instant: Copy target instant spell. You may choose new targets for the copy.
+
+test "the printed text counts when the mana cost is paid"
+    given seat 1 hand: Test Trap x1
+    and seat 2 battlefield: Test Bird x1, Test Bear x1
+    given turn 1 main1, seat 1
+    and seat 1 mana R: 1
+    when seat 1 casts Test Trap
+    then the legal targets for target 1 are seat 2 "Test Bird"
+    when seat 1 targets seat 2 "Test Bird"
+    and all pass
+    then seat 2 battlefield has Test Bird x0
+
+test "the bracketed text is gone when the cleave cost is paid"
+    given seat 1 hand: Test Trap x1
+    and seat 1 battlefield: Test Wastes x2
+    and seat 2 battlefield: Test Bird x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Trap (Cleave)"
+    then the legal targets for target 1 are seat 2 "Test Bird", seat 2 "Test Bear"
+    when seat 1 targets seat 2 "Test Bear"
+    and all pass
+    then seat 2 battlefield has Test Bear x0
+
+test "only the cleave cost helps without a target for the printed text"
+    given seat 1 hand: Test Trap x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    and seat 1 mana R: 1
+    then seat 1 cannot cast Test Trap
+    given seat 1 mana C: 1
+    then seat 1 can cast Test Trap
+
+test "a copy of a cleaved spell is cleaved too"
+    given seat 1 hand: Test Trap x1, Test Echo x1
+    and seat 1 battlefield: Test Wastes x2
+    and seat 2 battlefield: Test Bear x1, Test Bird x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Trap (Cleave)" targeting seat 2 "Test Bird"
+    and seat 1 casts Test Echo targeting seat 1 "Test Trap"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then the legal targets for target 1 are seat 2 "Test Bird", seat 2 "Test Bear"
+
+test "the question for a target has only the words of the spell that is cast"
+    given seat 1 hand: Test Trap x1
+    and seat 1 battlefield: Test Wastes x2
+    and seat 2 battlefield: Test Bird x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Trap (Cleave)"
+    then the question from "Test Trap" says: Destroy target creature.
+
+test "the question for a target of the printed spell has the printed text"
+    given seat 1 hand: Test Trap x1
+    and seat 2 battlefield: Test Bird x1, Test Bear x1
+    given turn 1 main1, seat 1
+    and seat 1 mana R: 1
+    when seat 1 casts Test Trap
+    then the question from "Test Trap" says: Destroy target creature [with flying].

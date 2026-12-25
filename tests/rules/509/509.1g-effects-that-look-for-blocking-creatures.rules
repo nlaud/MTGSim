@@ -1,0 +1,39 @@
+rule 509.1g
+title Effects that look for blocking creatures find them until they leave combat
+
+card "Test Forest" Land - Forest
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Wall" {0} Creature - Wall 0/5
+card "Test Ox" {0} Creature - Ox 0/4
+card "Test Dart" {0} Instant: Test Dart deals 4 damage to target blocking creature.
+card "Test Volley" {0} Instant: Test Volley deals 4 damage to target attacking or blocking creature.
+
+test "only a creature that blocks is a blocking creature"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Dart x2
+    and seat 2 battlefield: Test Wall x1, Test Ox x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 cannot cast Test Dart
+    when seat 2 blocks Test Bear with Test Ox
+    and seat 1 casts Test Dart targeting seat 2 "Test Ox"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 cannot cast Test Dart
+    and seat 2 graveyard has Test Ox x1
+
+test "an attacking or blocking creature is either one"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 hand: Test Volley x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 beginningofcombat, seat 1
+    when seat 1 passes priority
+    then seat 2 cannot cast Test Volley
+    when seat 2 passes priority
+    and seat 1 attacks with Test Bear
+    and seat 1 passes priority
+    and seat 2 casts Test Volley targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 graveyard has Test Bear x1

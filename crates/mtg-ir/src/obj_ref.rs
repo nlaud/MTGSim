@@ -19,6 +19,9 @@ pub enum ObjRef {
     AttachedTo,
     /// The object that granted the ability, when the granted ability names it (rule 201.5a).
     Granter,
+    /// The object that the last such action of the same ability acted on, as in "the discovered
+    /// card" (rule 701.57c) and "the blighted creature" (rule 701.68c).
+    ActedOn(crate::keyword_action::KeywordAction),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -40,6 +43,8 @@ pub enum PlayerRef {
     DefendingPlayer(ObjRef),
     /// The player the source chose as it entered, as in "choose an opponent" (rule 607.2d).
     Chosen,
+    /// The player the source Aura is attached to (rule 303.4b).
+    Enchanted,
 }
 
 /// It travels as a text, so it can be the key of a map: "p1P1", "stun" and so on, and
@@ -47,7 +52,7 @@ pub enum PlayerRef {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, ts_rs::TS)]
 #[ts(
     export,
-    type = r#""p1P1" | "m1M1" | "loyalty" | "defense" | "lore" | "shield" | "stun" | "level" | "charge" | "poison" | "energy" | "experience" | "ticket" | "finality" | "hone" | "rad" | `keyword:${string}`"#
+    type = r#""p1P1" | "m1M1" | "loyalty" | "defense" | "lore" | "shield" | "stun" | "level" | "charge" | "poison" | "energy" | "experience" | "ticket" | "finality" | "hone" | "rad" | "time" | "age" | "fade" | `keyword:${string}`"#
 )]
 pub enum CounterKind {
     P1P1,
@@ -78,6 +83,9 @@ pub enum CounterKind {
     Hone,
     /// Counters of a player that cause a trigger in their precombat main phase (rule 122.1i).
     Rad,
+    Time,
+    Age,
+    Fade,
     /// The object has the keyword (rule 122.1b).
     Keyword(crate::keyword::KeywordId),
 }
@@ -101,6 +109,9 @@ enum CounterKindWire {
     Finality,
     Hone,
     Rad,
+    Time,
+    Age,
+    Fade,
     Keyword(crate::keyword::KeywordId),
 }
 
@@ -123,6 +134,9 @@ impl CounterKind {
             Self::Finality => CounterKindWire::Finality,
             Self::Hone => CounterKindWire::Hone,
             Self::Rad => CounterKindWire::Rad,
+            Self::Time => CounterKindWire::Time,
+            Self::Age => CounterKindWire::Age,
+            Self::Fade => CounterKindWire::Fade,
             Self::Keyword(kw) => {
                 let name = serde_json::to_value(kw)
                     .ok()
@@ -161,6 +175,9 @@ impl CounterKind {
             CounterKindWire::Finality => Self::Finality,
             CounterKindWire::Hone => Self::Hone,
             CounterKindWire::Rad => Self::Rad,
+            CounterKindWire::Time => Self::Time,
+            CounterKindWire::Age => Self::Age,
+            CounterKindWire::Fade => Self::Fade,
             CounterKindWire::Keyword(kw) => Self::Keyword(kw),
         })
     }
@@ -200,6 +217,9 @@ impl CounterKind {
             "finality" => Self::Finality,
             "hone" => Self::Hone,
             "rad" => Self::Rad,
+            "time" => Self::Time,
+            "age" => Self::Age,
+            "fade" => Self::Fade,
             other => Self::Keyword(crate::keyword::KeywordId::from_name(other)?),
         })
     }
@@ -225,6 +245,8 @@ pub enum ObjProperty {
     /// The toughness after setting effects and before modifying ones and counters
     /// (rule 208.4b).
     BaseToughness,
+    TimesMutated,
+    ManaSpentToCast,
 }
 
 #[derive(
@@ -260,6 +282,14 @@ pub enum Value {
     X,
     /// An amount carried by the triggering event (e.g. "that much damage", "that many").
     EventAmount,
+    TimesKicked {
+        #[serde(default)]
+        with: Option<Vec<crate::cost::Cost>>,
+    },
+    ColorsSpentToCast,
+    Devoured(Filter),
+    SpellsCastBefore,
+    PermanentsBuriedThisTurn,
     /// A property of an object (summed if multiple objects).
     Property {
         of: ObjRef,
@@ -278,6 +308,7 @@ pub enum Value {
     CardsDrawnThisTurn(PlayerRef),
     /// The number of creatures the controller attacked with this turn (rule 608.2i).
     CreaturesAttackedThisTurn,
+    VotesFor(String),
     /// The amount the source paid as it entered, as in "the life paid as it entered"
     /// (rule 607.2g).
     ChosenAmount,
@@ -311,6 +342,12 @@ pub enum Value {
     CardsInHand,
     /// A number read from a sticker (rules 123.6d, 123.6e, 123.8a).
     StickerStat(crate::sticker::StickerStat),
+    CreaturesBlocking {
+        of: ObjRef,
+        beyond: u32,
+    },
+    LifeLostThisWay,
+    OpponentsAttackedThisCombat,
 }
 
 impl Value {

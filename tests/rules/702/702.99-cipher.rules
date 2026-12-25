@@ -1,0 +1,336 @@
+rule 702.99a
+rule 702.99b
+rule 702.99c
+title Cipher exiles the spell encoded on a creature, which may cast a copy of it with each combat damage to a player
+
+card "Test Lore" {0} Sorcery: You gain 3 life.\nCipher
+card "Test Sting" {0} Sorcery: ~ deals 1 damage to target creature.\nCipher
+card "Test Glory" {0} Sorcery: You gain 40 life.\nCipher
+card "Test Edict" {0} Sorcery: Destroy target artifact.\nCipher
+card "Test Bear" Creature - Bear 2/2
+card "Test Duelist" Creature - Human 1/1: Double strike
+card "Test Pinger" Creature - Human 1/1: {T}: ~ deals 1 damage to target player.
+card "Test Wall" Creature - Wall 0/9: Defender
+card "Test Engine" Artifact 3/3
+card "Test Rite" {0} Sorcery: Target artifact becomes an artifact creature until end of turn.
+card "Test Twin" {0} Instant: Copy target sorcery spell.
+card "Test Deny" {0} Instant: Counter target spell.
+card "Test Burst" {0} Instant: Destroy target creature.
+card "Test Theft" {0} Sorcery: Gain control of target creature. Untap that creature. It gains haste until end of turn.
+card "Test Flicker" {0} Instant: Exile target creature you control, then return it to the battlefield under your control.
+card "Test Blank" {0} Instant: Target creature loses all abilities until end of turn.
+card "Test Processor" {0} Creature - Eldrazi 3/3: When this creature enters, put a card an opponent owns from exile into that player's graveyard.
+card "Test Isle" Basic Land - Island
+
+test "the exiled card gives the creature a free copy with each combat damage to a player"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Lore x1
+    and seat 1 library: Test Isle x5
+    and seat 2 library: Test Isle x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lore
+    and all pass
+    then seat 1 life is 23
+    and seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test Bear"
+    then seat 1 exile has Test Lore x1
+    and seat 1 graveyard is empty
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Bear
+    and all pass
+    then seat 2 life is 18
+    when seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 26
+    and seat 1 exile has Test Lore x1
+    and seat 1 graveyard is empty
+    and the stack is empty
+    when the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Bear
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 29
+
+test "the player may leave the copy uncast"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Lore x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lore
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Bear"
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Bear
+    and all pass
+    and seat 1 declines the optional effect
+    and all pass
+    then seat 1 life is 23
+    and seat 1 exile has Test Lore x1
+    and the stack is empty
+
+test "the player may let the spell go to the graveyard"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Lore x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lore
+    and all pass
+    and seat 1 cancels the cast
+    then seat 1 graveyard has Test Lore x1
+    and seat 1 exile is empty
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Bear
+    and all pass
+    then seat 2 life is 18
+    and seat 1 is asked to pass priority
+
+test "without a creature of its controller the spell goes to the graveyard"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 battlefield: Test Engine x1
+    and seat 1 hand: Test Lore x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lore
+    and all pass
+    then seat 1 is asked to pass priority
+    and seat 1 graveyard has Test Lore x1
+
+test "a copy of the spell is no card and encodes nothing"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Lore x1, Test Twin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lore
+    and seat 1 casts Test Twin targeting seat 1 "Test Lore"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 23
+    and seat 1 is asked to pass priority
+    and the stack has Test Lore
+    when all pass
+    then seat 1 is asked to choose permanent
+
+test "a countered spell and a spell without a legal target encode nothing"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 1 hand: Test Lore x1, Test Sting x1
+    and seat 2 hand: Test Deny x1, Test Burst x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lore
+    and seat 1 passes priority
+    and seat 2 casts Test Deny targeting seat 1 "Test Lore"
+    and all pass
+    then seat 1 is asked to pass priority
+    and seat 1 graveyard has Test Lore x1
+    when seat 1 casts Test Sting targeting seat 2 "Test Wall"
+    and seat 1 passes priority
+    and seat 2 casts Test Burst targeting seat 2 "Test Wall"
+    and all pass
+    then seat 1 is asked to pass priority
+    and seat 1 graveyard has Test Lore x1, Test Sting x1
+
+test "only combat damage to a player counts"
+    given seat 1 battlefield: Test Pinger x1, Test Bear x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 1 hand: Test Lore x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lore
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Pinger"
+    and seat 1 casts Test Lore
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Bear"
+    then seat 1 exile has Test Lore x2
+    when seat 1 activates Test Pinger targeting seat 2
+    and all pass
+    then seat 2 life is 19
+    and seat 1 is asked to pass priority
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Bear
+    when the game reaches turn 1 declareblockers
+    and seat 2 blocks Test Bear with Test Wall
+    and all pass
+    then seat 1 life is 26
+    and seat 1 is asked to pass priority
+
+test "each encoded card gives its own ability"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Lore x1, Test Glory x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lore
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Bear"
+    and seat 1 casts Test Glory
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Bear"
+    then seat 1 life is 63
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Bear
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 106
+
+test "one creature of a pile holds the card"
+    given seat 1 battlefield: Test Bear x3
+    and seat 1 hand: Test Lore x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lore
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Bear"
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Bear x2
+    and all pass
+    then seat 2 life is 16
+    and seat 1 life is 23
+    and seat 1 is asked to pass priority
+
+test "double strike gives two copies"
+    given seat 1 battlefield: Test Duelist x1
+    and seat 1 hand: Test Lore x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lore
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Duelist"
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Duelist
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 26
+    when all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 29
+
+test "the copy has its own target"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Pinger x2
+    and seat 1 hand: Test Sting x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sting targeting seat 2 "Test Pinger"
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Bear"
+    then seat 2 graveyard has Test Pinger x1
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Bear
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 targets seat 2 "Test Pinger"
+    and all pass
+    then seat 2 graveyard has Test Pinger x2
+
+test "the player who controls the creature now casts the copy"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Lore x1
+    and seat 2 hand: Test Theft x1
+    and seat 1 library: Test Isle x5
+    and seat 2 library: Test Isle x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lore
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Bear"
+    when the game reaches turn 2 main1
+    and seat 2 casts Test Theft targeting seat 1 "Test Bear"
+    and all pass
+    when the game reaches turn 2 declareattackers
+    and seat 2 attacks with Test Bear
+    and all pass
+    then seat 1 life is 21
+    when seat 2 accepts the optional effect
+    and all pass
+    then seat 2 life is 23
+    and seat 1 exile has Test Lore x1
+
+test "a creature that left and came back holds nothing"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Lore x1, Test Flicker x1
+    and seat 1 library: Test Isle x5
+    and seat 2 library: Test Isle x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lore
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Bear"
+    and seat 1 casts Test Flicker targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 exile has Test Lore x1
+    when the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Bear
+    and all pass
+    then seat 2 life is 18
+    and seat 1 life is 23
+    and the stack is empty
+
+test "a permanent that is no creature for a while keeps the card"
+    given seat 1 battlefield: Test Engine x1
+    and seat 1 hand: Test Lore x1, Test Rite x2
+    and seat 1 library: Test Isle x5
+    and seat 2 library: Test Isle x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rite targeting seat 1 "Test Engine"
+    and all pass
+    and seat 1 casts Test Lore
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Engine"
+    when the game reaches turn 3 main1
+    and seat 1 casts Test Rite targeting seat 1 "Test Engine"
+    and all pass
+    when the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Engine
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 26
+
+test "a creature that loses its abilities loses this one"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Lore x1, Test Blank x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lore
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Bear"
+    and seat 1 casts Test Blank targeting seat 1 "Test Bear"
+    and all pass
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Bear
+    and all pass
+    then seat 2 life is 18
+    and seat 1 life is 23
+    and seat 1 is asked to pass priority
+
+test "a card that leaves exile takes its ability along"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Lore x1
+    and seat 2 hand: Test Processor x1
+    and seat 1 library: Test Isle x5
+    and seat 2 library: Test Isle x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lore
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Bear"
+    when the game reaches turn 2 main1
+    and seat 2 casts Test Processor
+    and all pass
+    then seat 1 graveyard has Test Lore x1
+    when the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Bear
+    and all pass
+    then seat 2 life is 18
+    and seat 1 life is 23
+    and the stack is empty
+
+test "a copy without a legal target is not offered"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Edict x1
+    and seat 2 battlefield: Test Engine x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Edict targeting seat 2 "Test Engine"
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Bear"
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Bear
+    and all pass
+    then seat 2 life is 18
+    and seat 1 is asked to pass priority
+    and seat 1 exile has Test Edict x1

@@ -114,7 +114,7 @@ pub(crate) fn check_format_deck(
             name: c.name.clone(),
             layout: "normal".to_string(),
             mana_cost: c.mana_cost.as_deref().unwrap_or("").to_string(),
-            cmc: 0.0,
+            cmc: mana_value(c.mana_cost.as_deref())?,
             type_line: c.type_line.clone(),
             oracle_text: oracle,
             colors: cols,
@@ -168,6 +168,7 @@ pub(crate) fn check_format_deck(
                     toughness: c.toughness.clone(),
                     loyalty: c.loyalty.clone(),
                     defense: c.defense.clone(),
+                    color_indicator: color_indicators.get(f_name).cloned().unwrap_or_default(),
                 });
             }
             let mf_id = format!("scen-mf-{idx}");
@@ -251,4 +252,10 @@ pub(crate) fn check_format_deck(
         ));
     }
     Ok(())
+}
+
+fn mana_value(cost: Option<&str>) -> Result<f64> {
+    let parsed = mtg_text::mana::parse_mana_cost(cost.unwrap_or_default())
+        .map_err(|e| anyhow!("Failed to read the mana cost: {e}"))?;
+    Ok(parsed.map_or(0.0, |cost| f64::from(cost.mana_value())))
 }

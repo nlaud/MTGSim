@@ -1,0 +1,136 @@
+rule 702.88a
+rule 702.88b
+rule 702.88c
+title Rebound exiles a spell cast from the hand and casts it again in the next upkeep
+
+card "Test Ball" {1} Sorcery: ~ deals 1 damage to target player.\nRebound
+card "Test Echo Chamber" {0} Enchantment: Each instant spell you cast has rebound.
+card "Test Chant" {0} Instant: You gain 1 life.
+card "Test Twice Chant" {0} Instant: You gain 1 life.\nRebound
+card "Test Refusal" {0} Instant: Counter target spell.
+card "Test Memory" {0} Enchantment: You may cast sorcery spells from your graveyard.
+card "Test Tax" {0} Enchantment: Spells you cast cost {1} more to cast.
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Filler" {9} Artifact
+
+test "it is exiled as it resolves and cast for free in the next upkeep of its controller"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Ball x1
+    and seat 1 library: Test Filler x3
+    and seat 2 library: Test Filler x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ball targeting seat 2
+    and all pass
+    then seat 1 exile has Test Ball x1
+    and seat 1 graveyard is empty
+    and seat 2 life is 19
+    when the game reaches turn 2 main1
+    then seat 1 exile has Test Ball x1
+    when the game reaches turn 3 upkeep
+    then the stack entry from "Test Ball" says: Rebound: you may cast this card from exile for free.
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 is asked to choose optional
+    when seat 1 accepts the optional effect
+    and seat 1 targets seat 2
+    and all pass
+    then seat 1 graveyard has Test Ball x1
+    and seat 1 exile is empty
+    and seat 2 life is 18
+
+test "a card that is not cast stays in exile for good"
+    given seat 1 hand: Test Twice Chant x1
+    and seat 1 library: Test Filler x4
+    and seat 2 library: Test Filler x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twice Chant
+    and all pass
+    and the game reaches turn 3 upkeep
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 declines the optional effect
+    then seat 1 exile has Test Twice Chant x1
+    when the game reaches turn 5 main1
+    then seat 1 exile has Test Twice Chant x1
+    and seat 1 life is 21
+
+test "two copies come back one at a time"
+    given seat 1 hand: Test Twice Chant x2
+    and seat 1 library: Test Filler x4
+    and seat 2 library: Test Filler x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twice Chant
+    and all pass
+    and seat 1 casts Test Twice Chant
+    and all pass
+    then seat 1 exile has Test Twice Chant x2
+    when the game reaches turn 3 upkeep
+    and seat 1 orders triggers 0, 1
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 declines the optional effect
+    then seat 1 exile has Test Twice Chant x1
+    and seat 1 graveyard has Test Twice Chant x1
+    and seat 1 life is 23
+
+test "a countered spell goes to the graveyard"
+    given seat 1 hand: Test Twice Chant x1
+    and seat 2 hand: Test Refusal x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twice Chant
+    and seat 1 passes priority
+    and seat 2 casts Test Refusal targeting seat 1 "Test Twice Chant"
+    and all pass
+    then seat 1 graveyard has Test Twice Chant x1
+    and seat 1 exile is empty
+
+test "a spell cast from the graveyard does not rebound"
+    given seat 1 battlefield: Test Wastes x1, Test Memory x1
+    and seat 1 graveyard: Test Ball
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ball targeting seat 2
+    and all pass
+    then seat 1 graveyard has Test Ball x1
+    and seat 1 exile is empty
+
+test "rebound twice on one spell exiles it once and casts it once"
+    given seat 1 battlefield: Test Echo Chamber x1
+    and seat 1 hand: Test Twice Chant x1, Test Chant x1
+    and seat 1 library: Test Filler x3
+    and seat 2 library: Test Filler x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twice Chant
+    and all pass
+    then seat 1 exile has Test Twice Chant x1
+    when the game reaches turn 3 upkeep
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and all pass
+    then the stack is empty
+    and seat 1 life is 22
+    and seat 1 graveyard has Test Twice Chant x1
+
+test "additional costs are still paid for the free cast"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Twice Chant x1, Test Tax x1
+    and seat 1 library: Test Filler x3
+    and seat 2 library: Test Filler x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twice Chant
+    and all pass
+    and seat 1 casts Test Tax
+    and all pass
+    and the game reaches turn 3 upkeep
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 22
+    and Test Wastes is tapped

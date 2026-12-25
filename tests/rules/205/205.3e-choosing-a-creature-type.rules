@@ -4,6 +4,8 @@ title A player choosing a creature type must pick a single valid creature subtyp
 card "Test Plains" Land - Plains
 card "Test Banner" {1} Artifact: As ~ enters, choose a creature type.\nCreatures you control of the chosen type get +3/+1.
 card "Test Goblin" {1} Creature - Goblin 2/2
+card "Test Myth" {1} Enchantment Creature - Saga Serpent 2/2
+card "Test Grove" Land Creature - Forest Dryad 1/1
 card "Test Soldier" {1} Creature - Human Soldier 2/2
 card "Test Doctor" {1} Creature - Time Lord 1/3
 card "Test Kind Lock" {1} Artifact: As ~ enters, choose a card type.\nActivated abilities of permanents of the chosen type can't be activated.
@@ -67,3 +69,14 @@ test "a creature spell of the chosen type sets off a cast trigger and another ty
     when seat 1 casts Test Cub
     and all pass
     then seat 1 life is 21
+
+test "a subtype of another card type is no choice, also when a creature has it"
+    given seat 1 hand: Test Banner x1
+    and seat 1 battlefield: Test Plains x1, Test Myth x1, Test Grove x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banner
+    and all pass
+    then seat 1 is refused choosing the creature type "Saga"
+    and seat 1 is refused choosing the creature type "Forest"
+    when seat 1 chooses the creature type "Serpent"
+    then Test Myth is 5/3

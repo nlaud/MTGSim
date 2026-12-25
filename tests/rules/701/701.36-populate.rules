@@ -1,0 +1,52 @@
+rule 701.36a
+rule 701.36b
+title Populating creates a copy of a creature token you control and does nothing without one
+
+card "Test MakeElf" {0} Instant: Create a 1/3 green Elf creature token.
+card "Test MakeOgre" {0} Instant: Create a 3/4 red Ogre creature token.
+card "Test Pop" {0} Instant: You gain 1 life. Populate.
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "populating with one creature token copies it"
+    given seat 1 hand: Test MakeElf x1, Test Pop x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test MakeElf
+    and all pass
+    and seat 1 casts Test Pop
+    and all pass
+    then seat 1 battlefield has Elf x2
+
+test "populating with two creature tokens lets you choose which one to copy"
+    given seat 1 hand: Test MakeElf x1, Test MakeOgre x1, Test Pop x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test MakeElf
+    and all pass
+    and seat 1 casts Test MakeOgre
+    and all pass
+    and seat 1 casts Test Pop
+    and all pass
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Ogre"
+    then seat 1 battlefield has Ogre x2
+    and seat 1 battlefield has Elf x1
+
+test "populating with no creature tokens creates no token"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Pop x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pop
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+
+test "a creature token of another player is not copied"
+    given seat 1 hand: Test Pop x1
+    and seat 2 hand: Test MakeElf x1
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 casts Test MakeElf
+    and all pass
+    then seat 2 battlefield has Elf x1
+    when seat 1 casts Test Pop
+    and all pass
+    then seat 1 battlefield has Elf x0
+    and seat 2 battlefield has Elf x1

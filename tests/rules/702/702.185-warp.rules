@@ -1,0 +1,201 @@
+rule 702.185a
+rule 702.185b
+rule 702.185c
+title A warped permanent is exiled at the next end step and can be cast from exile on a later turn
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Drifter" {4} Creature - Drone 4/4: When this creature enters, you gain 1 life.\nWarp {1}
+card "Test Shrine" {3} Enchantment: At the beginning of your upkeep, you gain 11 life.\nWarp—{1}, Pay 2 life.
+card "Test Gate" {0} Enchantment: Bear cards in your hand have warp {1}.
+card "Test Cub" {5} Creature - Bear 1/1
+card "Test Returner" {4} Creature - Drone 2/1: Warp {1}\nYou may cast ~ from your graveyard using its warp ability.
+card "Test Blink" {0} Instant: Exile target creature, then return it to the battlefield under its owner's control.
+card "Test Rift" {0} Instant: Return target creature to its owner's hand.
+card "Test Banish" {0} Sorcery: Exile target creature.
+card "Test Watcher" {0} Creature - Scout 1/1: When this creature enters, if a nonland permanent left the battlefield this turn or a spell was warped this turn, you gain 5 life.
+card "Test Quake" {0} Sorcery: Destroy target land.
+card "Test Fall" {0} Sorcery: Destroy target creature.
+card "Test Theft" {0} Creature - Rogue 1/1: When this creature enters, gain control of target creature an opponent controls for as long as you control this creature.
+card "Test Twin Spell" {0} Instant: Copy target creature spell you control.
+
+test "it leaves at the end step and its owner casts it on a later turn"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Drifter x1
+    and seat 1 library: Test Bear x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Drifter (Warp)"
+    and all pass
+    then seat 1 battlefield has Test Drifter x1
+    and seat 1 life is 21
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 battlefield has Test Drifter x0
+    and seat 1 exile has Test Drifter x1
+    and seat 1 cannot cast Test Drifter
+    when the game reaches turn 3 main1
+    and seat 1 casts Test Drifter
+    and all pass
+    then seat 1 battlefield has Test Drifter x1
+    given turn 3 end, seat 1
+    then the stack is empty
+
+test "in exile it costs its mana cost, not its warp cost"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Drifter x1
+    and seat 1 library: Test Bear x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Drifter (Warp)"
+    and all pass
+    and the game reaches turn 3 main1
+    then seat 1 exile has Test Drifter x1
+    and seat 1 cannot cast Test Drifter
+    given seat 1 battlefield: Test Wastes x1
+    then seat 1 can cast Test Drifter
+
+test "cast for its mana cost it stays"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Drifter x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Drifter
+    and all pass
+    given turn 1 end, seat 1
+    then the stack is empty
+    and seat 1 battlefield has Test Drifter x1
+
+test "the cost can hold life, and the permanent need not be a creature"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Shrine x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Shrine (Warp)"
+    and all pass
+    then seat 1 life is 18
+    given turn 1 end, seat 1
+    then the stack entry from "Test Shrine" says: Warp: exile this permanent. Its owner may cast it on a later turn.
+    when all pass
+    then seat 1 exile has Test Shrine x1
+
+test "a permanent that left and came back is a new object"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Drifter x1, Test Blink x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Drifter (Warp)"
+    and all pass
+    and seat 1 casts Test Blink targeting seat 1 "Test Drifter"
+    and all pass
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 battlefield has Test Drifter x1
+
+test "a creature another player controls goes to the exile of its owner, who may cast it"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Drifter x1
+    and seat 2 hand: Test Theft x1
+    and seat 1 library: Test Bear x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Drifter (Warp)"
+    and all pass
+    given turn 1 end, seat 1
+    when all pass
+    and the game reaches turn 2 main1
+    then seat 2 cannot cast Test Drifter
+    and seat 1 cannot cast Test Drifter
+
+test "two of them are exiled and each can be cast"
+    given seat 1 battlefield: Test Wastes x8
+    and seat 1 hand: Test Drifter x2
+    and seat 1 library: Test Bear x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Drifter (Warp)"
+    and all pass
+    and seat 1 casts "Test Drifter (Warp)"
+    and all pass
+    and the game reaches turn 3 main1
+    then seat 1 exile has Test Drifter x2
+    when seat 1 casts Test Drifter
+    and all pass
+    then seat 1 exile has Test Drifter x1
+    and seat 1 battlefield has Test Drifter x1
+
+test "a token copy of a warped spell is exiled and gone"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Drifter x1, Test Twin Spell x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Drifter (Warp)"
+    and seat 1 casts Test Twin Spell targeting seat 1 "Test Drifter"
+    and all pass
+    then seat 1 battlefield has Test Drifter x2
+    given turn 1 end, seat 1
+    when all pass
+    and all pass
+    then seat 1 battlefield has Test Drifter x0
+    and seat 1 exile has Test Drifter x1
+
+test "warp works only from the hand"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 graveyard: Test Drifter x1, Test Returner x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Drifter
+    when seat 1 casts "Test Returner (Warp)"
+    and all pass
+    then seat 1 battlefield has Test Returner x1
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 exile has Test Returner x1
+
+test "an effect can give warp to the cards in the hand"
+    given seat 1 battlefield: Test Wastes x1, Test Gate x1
+    and seat 2 battlefield: Test Wastes x1
+    and seat 1 hand: Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Cub (Warp)"
+    and all pass
+    then seat 1 battlefield has Test Cub x1
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 exile has Test Cub x1
+
+test "only a card that warp exiled is a warped card"
+    given seat 1 battlefield: Test Wastes x5, Test Drifter x1
+    and seat 1 hand: Test Banish x1
+    and seat 1 library: Test Wastes x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banish targeting seat 1 "Test Drifter"
+    and all pass
+    and the game reaches turn 3 main1
+    then seat 1 exile has Test Drifter x1
+    and seat 1 cannot cast Test Drifter
+
+test "a warped spell this turn is remembered, also when it was countered"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Drifter x1, Test Watcher x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Watcher
+    and all pass
+    then seat 1 life is 20
+    when seat 1 casts "Test Drifter (Warp)"
+    and all pass
+    and seat 1 casts Test Watcher
+    and all pass
+    then seat 1 life is 26
+
+test "a nonland permanent that left counts for every player, and a land does not"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Quake x1, Test Fall x1, Test Watcher x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Quake targeting seat 1 "Test Wastes"
+    and all pass
+    and seat 1 casts Test Watcher
+    and all pass
+    then seat 1 life is 20
+    when seat 1 casts Test Fall targeting seat 2 "Test Bear"
+    and all pass
+    and seat 1 casts Test Watcher
+    and all pass
+    then seat 1 life is 25

@@ -1,0 +1,34 @@
+rule 701.5a
+rule 701.5b
+title Casting a card moves it onto the stack as a spell, pays its costs, and resolves
+
+card "Test Mountain" Land - Mountain
+card "Test Spark" {R} Instant: ~ deals 2 damage to any target.
+card "Test Watcher" {0} Creature - Human 1/1: Whenever you cast a spell, draw a card.
+card "Test Draw" {0} Instant: Draw a card.
+
+test "casting moves a card to the stack and pays its cost"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Spark x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark targeting seat 2
+    and seat 1 pays automatically
+    then the stack has Test Spark
+    and seat 1 has 0 red mana
+    and seat 1 hand is empty
+    when all pass
+    then seat 2 life is 18
+    and seat 1 graveyard has Test Spark x1
+
+test "casting a card casts it as a spell and triggers spell-cast abilities"
+    given seat 1 battlefield: Test Mountain x1, Test Watcher x1
+    and seat 1 hand: Test Spark x1
+    and seat 1 library: Test Draw x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Draw x1
+    and seat 2 life is 18

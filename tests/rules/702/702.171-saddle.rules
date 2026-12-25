@@ -1,0 +1,139 @@
+rule 702.171a
+rule 702.171b
+rule 702.171c
+title Saddle taps other creatures to saddle a permanent until end of turn
+
+card "Test Pony" {0} Creature - Horse Mount 2/2: Whenever this creature attacks while saddled, you gain 3 life.\nSaddle 2
+card "Test Herder" {0} Creature - Human 2/2: Whenever this creature saddles a Mount, you gain 1 life.
+card "Test Kid" {0} Creature - Human 1/1
+card "Test Pilot" {0} Creature - Pilot 1/1: This creature saddles Mounts and crews Vehicles as though its power were 1 greater.
+card "Test Ox" {0} Creature - Ox 0/4: Each Ox you control saddles Mounts and crews Vehicles using its toughness rather than its power.
+card "Test Steed" {0} Creature - Horse Mount 2/2: Whenever this creature becomes saddled for the first time each turn, you gain 1 life.\nSaddle 1
+card "Test Elk" {0} Creature - Elk Mount 2/2: Whenever this creature attacks while saddled, put two +1/+1 counters on target creature that saddled it this turn.\nSaddle 1
+card "Test Whistle" {0} Sorcery: Target Mount you control becomes saddled until end of turn.
+card "Test Crown" {0} Artifact: Creatures you control have saddle 1.
+card "Test Rider" {0} Creature - Horse Mount 2/2: As long as this creature is saddled, it gets +2/+2.\nSaddle 1
+card "Test Rig" {0} Artifact - Vehicle 3/3: Crew 2
+card "Test Grounds" {0} Enchantment: Whenever a saddled creature you control attacks, you gain 2 life.
+card "Test Zap" {0} Instant: Destroy target creature.
+
+test "a saddled creature triggers as it attacks"
+    given seat 1 battlefield: Test Pony x1, Test Herder x1
+    and seat 1 life: 10
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Pony
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Herder tapped x1
+    and seat 1 life is 11
+    when the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Pony against seat 2
+    and all pass
+    then seat 1 life is 14
+
+test "an attack without a saddle does not trigger"
+    given seat 1 battlefield: Test Pony x1, Test Grounds x1
+    and seat 1 life: 10
+    given turn 3 declareattackers, seat 1
+    when seat 1 attacks with Test Pony against seat 2
+    and all pass
+    then seat 1 life is 10
+
+test "the power of the creatures must be enough, and the Mount cannot saddle itself"
+    given seat 1 battlefield: Test Pony x1, Test Kid x1
+    given turn 1 main1, seat 1
+    then seat 1 is refused activating Test Pony
+
+test "a second Mount of the pile can saddle the first"
+    given seat 1 battlefield: Test Pony x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Pony
+    and all pass
+    then seat 1 has 2 piles of Test Pony
+    and seat 1 battlefield has Test Pony tapped x1
+
+test "saddle is activated only as a sorcery"
+    given seat 1 battlefield: Test Pony x1, Test Herder x1
+    given turn 3 declareattackers, seat 1
+    when seat 1 declares no attackers
+    given turn 3 upkeep, seat 1
+    then seat 1 is refused activating Test Pony
+
+test "creatures that count for more"
+    given seat 1 battlefield: Test Pony x1, Test Pilot x1, Test Ox x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Pony
+    and all pass
+    then seat 1 battlefield has Test Pilot tapped x1
+    when seat 1 activates Test Pony
+    and all pass
+    then seat 1 battlefield has Test Ox tapped x1
+
+test "creatures that count for more crew a Vehicle too"
+    given seat 1 battlefield: Test Rig x1, Test Pilot x1, Test Ox x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rig
+    and all pass
+    then seat 1 battlefield has Test Pilot tapped x1
+    when seat 1 activates Test Rig
+    and all pass
+    then seat 1 battlefield has Test Ox tapped x1
+
+test "the first time each turn"
+    given seat 1 battlefield: Test Steed x1, Test Kid x3
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Steed
+    and all pass
+    then seat 1 life is 11
+    when seat 1 activates Test Steed
+    and all pass
+    then seat 1 life is 11
+    and seat 1 battlefield has Test Kid tapped x2
+
+test "a creature that saddled it this turn"
+    given seat 1 battlefield: Test Elk x1, Test Kid x1, Test Herder x1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Elk
+    and all pass
+    and the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Elk against seat 2
+    and all pass
+    then Test Kid is 3/3
+
+test "an effect can saddle a Mount, and it stays saddled until end of turn"
+    given seat 1 battlefield: Test Rider x1
+    and seat 1 hand: Test Whistle x1
+    and seat 1 library: Test Kid x5
+    and seat 2 library: Test Kid x5
+    given turn 1 main1, seat 1
+    then Test Rider is 2/2
+    when seat 1 casts Test Whistle targeting seat 1 "Test Rider"
+    and all pass
+    then Test Rider is 4/4
+    when the game reaches turn 1 endstep
+    then Test Rider is 4/4
+    when the game reaches turn 2 main1
+    then Test Rider is 2/2
+
+test "a creature can have saddle from an effect"
+    given seat 1 battlefield: Test Crown x1, Test Herder x1, Test Kid x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Kid
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Herder tapped x1
+    and seat 1 life is 11
+
+test "a saddled creature you control attacks"
+    given seat 1 battlefield: Test Pony x1, Test Herder x1, Test Grounds x1
+    and seat 1 life: 10
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Pony
+    and all pass
+    and all pass
+    and the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Pony against seat 2
+    and all pass
+    then seat 1 life is 16

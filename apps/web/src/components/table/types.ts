@@ -3,16 +3,17 @@ import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { Qty } from '../../generated/Qty';
-import type { KeywordId } from '../../generated/KeywordId';
 import type { TokenDef } from '../../generated/TokenDef';
 import type { LayerTraceStep } from '../../generated/LayerTraceStep';
+import type { Color } from '../../generated/Color';
 import type { ArtSource } from '../../generated/ArtSource';
 import type { CardType } from '../../generated/CardType';
 import type { DungeonView } from '../../generated/DungeonView';
 import type { DungeonArt } from './dungeonArt';
 import { cardImageUrl } from '../../api';
 import { formatQty } from '../cardStackUtils';
-import { formatManaCost } from './manaCost';
+import { costAction, describeCost } from './describeCost';
+import { keywordLabel } from './keywordLabels';
 import { hasTypeNow } from './typesInPlay';
 
 export type PointOfView = number | 'sandbox';
@@ -28,6 +29,7 @@ export interface CardInfo {
   faceIndex?: number;
   twoSided?: boolean;
   printedName?: string;
+  tokenChanges?: string[];
 }
 
 export const TWO_SIDED_LAYOUTS: ReadonlySet<string> = new Set([
@@ -45,10 +47,13 @@ export function zoomUrls(info: CardInfo): string[] {
 }
 
 function currentPowerToughness(
-  power: string,
-  toughness: string,
+  power: string | null | undefined,
+  toughness: string | null | undefined,
   state: GroupView['state'] | Group['state'],
-): string {
+  isCreature: boolean,
+): string | null {
+  const printed = Boolean(power) && Boolean(toughness);
+  if (!printed && !isCreature) return null;
   if (
     'effectivePower' in state &&
     state.effectivePower !== null &&
@@ -57,10 +62,11 @@ function currentPowerToughness(
   ) {
     return `${state.effectivePower.toString()}/${state.effectiveToughness.toString()}`;
   }
+  if (!printed) return null;
   const p = Number(power);
   const t = Number(toughness);
   if (!Number.isInteger(p) || !Number.isInteger(t)) {
-    return `${power}/${toughness}`;
+    return `${power ?? ''}/${toughness ?? ''}`;
   }
   const plus = Number(state.counters.p1P1 ?? '0');
   const minus = Number(state.counters.m1M1 ?? '0');
@@ -80,6 +86,14 @@ export interface PendingPart {
   key: string;
   qty: Qty;
   role: 'attack' | 'block' | 'blocked';
+  bandChip?: BandChip | undefined;
+}
+
+export interface BandChip {
+  text: string;
+  title: string;
+  isOpen: boolean;
+  onPress?: (() => void) | undefined;
 }
 
 export function tokenArtKey(token: TokenDef): string {
@@ -119,6 +133,51 @@ function copiedName(source: ArtSource, cardCache: Record<string, CardDetail>): s
   return face ? face.name : detail.name;
 }
 
+const COLOR_LETTERS: Record<Color, string> = {
+  white: 'W',
+  blue: 'U',
+  black: 'B',
+  red: 'R',
+  green: 'G',
+};
+
+function changesFromCard(
+  token: TokenDef,
+  source: ArtSource | null,
+  cardCache: Record<string, CardDetail>,
+): string[] {
+  if (source?.kind !== 'card') return [];
+  const detail = cardCache[source.value.oracleId];
+  if (!detail) return [];
+  const card = detail.faces.length > 1 ? (detail.faces[source.value.face] ?? detail) : detail;
+  const changes: string[] = [];
+  const printed =
+    'colors' in card
+      ? card.colors
+      : Object.values(COLOR_LETTERS).filter((letter) => card.manaCost.includes(letter));
+  const printedColors = [...printed].sort().join('');
+  const colors = token.colors
+    .map((color) => COLOR_LETTERS[color])
+    .sort()
+    .join('');
+  if (colors !== printedColors) {
+    changes.push(`Is now ${token.colors.length > 0 ? token.colors.join(' and ') : 'colorless'}`);
+  }
+  const printedTypes = card.typeLine.toLowerCase().split(' ');
+  if (token.subtypes.some((subtype) => !printedTypes.includes(subtype.toLowerCase()))) {
+    changes.push(`Is now: ${typeLine(token)}`);
+  }
+  if (
+    token.power !== null &&
+    token.toughness !== null &&
+    (token.power.toString() !== card.power || token.toughness.toString() !== card.toughness) &&
+    /^\d+$/.test(card.power ?? '')
+  ) {
+    changes.push(`Is now ${token.power.toString()}/${token.toughness.toString()}`);
+  }
+  return changes;
+}
+
 export function getGroupCardInfo(
   group: GroupView | Group,
   cardCache: Record<string, CardDetail>,
@@ -149,10 +208,12 @@ export function getGroupCardInfo(
     const token = kind.value;
     const isCreature = hasTypeNow(group, 'creature', token.cardTypes);
     const isLand = hasTypeNow(group, 'land', token.cardTypes);
-    const pt =
-      token.power !== null && token.toughness !== null
-        ? currentPowerToughness(token.power.toString(), token.toughness.toString(), group.state)
-        : null;
+    const pt = currentPowerToughness(
+      token.power?.toString(),
+      token.toughness?.toString(),
+      group.state,
+      isCreature,
+    );
     return {
       name: currentName ?? token.name,
       isCreature,
@@ -162,6 +223,7 @@ export function getGroupCardInfo(
       vigilance: token.keywords.includes('vigilance') || granted,
       damage: group.state.markedDamage,
       faceIndex: copiedArt ? copiedArt.faceIndex : 0,
+      tokenChanges: changesFromCard(token, copied, cardCache),
     };
   }
 
@@ -205,6 +267,7 @@ export function getGroupCardInfo(
   const face = detail.faces.length > 1 ? detail.faces[faceIndex] : undefined;
 
   const doors = 'doors' in group.state ? group.state.doors : [];
+  const fused = 'isFused' in group.state && group.state.isFused;
   const roomName = doors
     .filter((door) => door.unlocked)
     .map((door) => door.name)
@@ -212,7 +275,7 @@ export function getGroupCardInfo(
   const name =
     currentName ??
     (copied ? copiedName(copied, cardCache) : null) ??
-    (roomName || (face ? face.name : detail.name));
+    (roomName || (face && !fused ? face.name : detail.name));
   const typeLine = face ? face.typeLine : detail.typeLine;
   const printed: CardType[] = [
     ...(typeLine.includes('Creature') ? (['creature'] as const) : []),
@@ -222,7 +285,7 @@ export function getGroupCardInfo(
   const isLand = hasTypeNow(group, 'land', printed);
   const power = face ? face.power : detail.power;
   const toughness = face ? face.toughness : detail.toughness;
-  const pt = power && toughness ? currentPowerToughness(power, toughness, group.state) : null;
+  const pt = currentPowerToughness(power, toughness, group.state, isCreature);
 
   return {
     name,
@@ -270,29 +333,6 @@ export type CardPinHandler = (
   permanent?: GroupView | Group,
 ) => void;
 
-const KEYWORD_NAMES: Record<KeywordId, string> = {
-  deathtouch: 'Deathtouch',
-  defender: 'Defender',
-  doubleStrike: 'Double strike',
-  firstStrike: 'First strike',
-  flash: 'Flash',
-  fuse: 'Fuse',
-  flying: 'Flying',
-  haste: 'Haste',
-  hexproof: 'Hexproof',
-  indestructible: 'Indestructible',
-  lifelink: 'Lifelink',
-  menace: 'Menace',
-  reach: 'Reach',
-  shroud: 'Shroud',
-  trample: 'Trample',
-  vigilance: 'Vigilance',
-  startYourEngines: 'Start your engines!',
-  spaceSculptor: 'Space sculptor',
-  readAhead: 'Read ahead',
-  entersPrepared: 'Enters prepared',
-};
-
 const signed = (n: number) => (n >= 0 ? `+${n.toString()}` : n.toString());
 
 export function durationPhrase(step: LayerTraceStep): string {
@@ -311,14 +351,32 @@ export function durationPhrase(step: LayerTraceStep): string {
   }
 }
 
+function capitalized(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+function typeLine({
+  supertypes,
+  cardTypes,
+  subtypes,
+}: Pick<TokenDef, 'supertypes' | 'cardTypes' | 'subtypes'>): string {
+  const creatureLast = [...cardTypes].sort(
+    (a, b) => Number(a === 'creature') - Number(b === 'creature'),
+  );
+  const types = [...supertypes, ...creatureLast].map(capitalized).join(' ');
+  return subtypes.length > 0 ? `${types} - ${subtypes.join(' ')}` : types;
+}
+
 const POWER_TOUGHNESS = /^(-?\d+)\/(-?\d+)$/;
 
 export function activeEffects(group: GroupView | Group, info: CardInfo): string[] {
   const s = group.state;
   const notes: string[] = [];
-  if (s.faceDown && 'turnUpCost' in s) {
-    notes.push(`Turns face up for ${formatManaCost(s.turnUpCost)}`);
+  if (s.faceDown && 'turnUpCosts' in s && s.turnUpCosts.length > 0) {
+    const costs = s.turnUpCosts.map((cost) => describeCost(cost) || costAction(cost));
+    notes.push(`Turns face up for ${costs.join(' or ')}`);
   }
+  notes.push(...(info.tokenChanges ?? []));
   const trace: LayerTraceStep[] = 'trace' in s && Array.isArray(s.trace) ? s.trace : [];
   let before: [number, number] | null = null;
   for (const step of trace) {
@@ -336,9 +394,14 @@ export function activeEffects(group: GroupView | Group, info: CardInfo): string[
     }
     if (isCopy) continue;
     for (const keyword of step.grantedKeywords) {
-      const name = KEYWORD_NAMES[keyword];
-      if (name) notes.push(`${name} ${durationPhrase(step)}`.trim());
+      notes.push(`${keywordLabel(keyword)} ${durationPhrase(step)}`.trim());
     }
+  }
+  if ('cardTypes' in s && trace.some((step) => step.layer === 'type' && step.duration !== null)) {
+    notes.push(`Is now: ${typeLine(s)}`);
+  }
+  if ('suspected' in s && s.suspected) {
+    notes.push('Suspected: has menace and cannot block');
   }
   const plus = s.counters.p1P1;
   if (plus !== undefined && plus !== '0') {

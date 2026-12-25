@@ -1,0 +1,131 @@
+rule 702.34a
+title A card with flashback is cast once from the graveyard and then exiled
+
+card "Test Mountain" Basic Land - Mountain
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Spark" {R} Instant: You gain 1 life.\nFlashback {2}{R}
+card "Test Debt" {R} Sorcery: You gain 1 life.\nFlashback—{R}, Pay 3 life.
+card "Test Rite" {R} Sorcery: You gain 1 life.\nFlashback—Sacrifice a creature.
+card "Test Pebble" {R} Instant: You gain 1 life.
+card "Test Statue" {R} Artifact
+card "Test No" {0} Instant: Counter target spell.
+card "Test Gust" {0} Instant: Return target spell to its owner's hand.
+card "Test Mage" {0} Creature - Human Wizard 1/1: When Test Mage enters, target instant card in your graveyard gains flashback until end of turn. Its flashback cost is equal to that card's mana cost.
+card "Test Past" {0} Sorcery: Each nonland instant and sorcery card in your graveyard gains flashback until end of turn. Its flashback cost is equal to that card's mana cost.
+card "Test Scholar" {0} Creature - Human 1/1: During your turn, each instant card in your graveyard has flashback. Its flashback cost is equal to that card's mana cost.
+card "Test Discount" {0} Artifact: Flashback costs you pay cost {2} less.
+card "Test Kicked Spark" {R} Instant: Kicker {1}\nYou gain 1 life. If this spell was kicked, you gain 5 life.\nFlashback {R}
+
+test "the flashback cost is paid in place of the mana cost and the card is exiled"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 graveyard: Test Spark x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and all pass
+    then seat 1 life is 21
+    and seat 1 graveyard has Test Spark x1
+    and seat 1 exile has Test Spark x1
+    and seat 1 battlefield has Test Mountain x3 tapped
+
+test "a card with flashback cast from hand goes to the graveyard"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and all pass
+    then seat 1 graveyard has Test Spark x1
+
+test "a countered or returned flashback spell is exiled as well"
+    given seat 1 battlefield: Test Mountain x6
+    and seat 1 graveyard: Test Spark x2
+    and seat 2 hand: Test No x1, Test Gust x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and seat 1 passes
+    and seat 2 casts Test No targeting seat 1 "Test Spark"
+    and all pass
+    then seat 1 exile has Test Spark x1
+    when seat 1 casts Test Spark
+    and seat 1 passes
+    and seat 2 casts Test Gust targeting seat 1 "Test Spark"
+    and all pass
+    then seat 1 exile has Test Spark x2
+    and seat 1 hand is empty
+    and seat 1 life is 20
+
+test "a flashback cost can have parts that are not mana"
+    given seat 1 battlefield: Test Mountain x1, Test Bear x1
+    and seat 1 graveyard: Test Debt x1, Test Rite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Debt
+    and all pass
+    then seat 1 life is 18
+    when seat 1 casts Test Rite sacrificing "Test Bear"
+    and all pass
+    then seat 1 life is 19
+    and seat 1 graveyard has Test Bear x1
+    and seat 1 exile has Test Rite x1
+
+test "a flashback cost that cannot be paid stops the cast"
+    given seat 1 graveyard: Test Rite x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Rite
+
+test "a card that gains flashback until end of turn keeps it for the turn only"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 graveyard: Test Pebble x2
+    and seat 1 hand: Test Mage x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mage
+    and all pass
+    and seat 1 casts Test Pebble
+    and all pass
+    then seat 1 exile has Test Pebble x1
+    and seat 1 graveyard has Test Pebble x1
+
+test "every matching card gains flashback, and a card put there later does not"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 graveyard: Test Pebble x2, Test Statue x1
+    and seat 1 hand: Test Past x1, Test Pebble x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Past
+    and all pass
+    then seat 1 can cast Test Pebble
+    when seat 1 casts Test Pebble
+    and all pass
+    and seat 1 casts Test Pebble
+    and all pass
+    then seat 1 exile has Test Pebble x1
+    and seat 1 cannot cast Test Statue
+
+test "a permanent gives flashback only in its controller's turn"
+    given seat 1 battlefield: Test Mountain x2, Test Scholar x1
+    and seat 1 graveyard: Test Pebble x1
+    given turn 2 main1, seat 2
+    when seat 2 passes
+    then seat 1 cannot cast Test Pebble
+
+test "a permanent gives flashback to the cards of its controller"
+    given seat 1 battlefield: Test Mountain x2, Test Scholar x1
+    and seat 1 graveyard: Test Pebble x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pebble
+    and all pass
+    then seat 1 exile has Test Pebble x1
+
+test "an effect can lower the flashback cost"
+    given seat 1 battlefield: Test Mountain x1, Test Discount x1
+    and seat 1 graveyard: Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and all pass
+    then seat 1 exile has Test Spark x1
+
+test "a spell cast with flashback can still be kicked"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 graveyard: Test Kicked Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Kicked Spark (Kicked)
+    and all pass
+    then seat 1 life is 26
+    and seat 1 exile has Test Kicked Spark x1

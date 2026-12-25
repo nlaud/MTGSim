@@ -1,0 +1,23 @@
+rule 115.3
+rule 601.2c
+title "Another target" in a later sentence is a different object from the target before it
+
+card "Test River" {0} Instant: Return target artifact to its owner's hand. If you control a Bear, return another target artifact to its owner's hand.
+card "Test Kicked River" {0} Instant: Kicker {0}\nReturn target artifact to its owner's hand. If this spell was kicked, return another target artifact to its owner's hand.
+card "Test Gear" {0} Artifact
+card "Test Rod" {0} Artifact
+
+test "the same permanent cannot be both targets"
+    given seat 1 hand: Test Kicked River x1
+    and seat 2 battlefield: Test Gear x1, Test Rod x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Kicked River (Kicked)"
+    then seat 1 is refused targeting seat 2 "Test Gear" and seat 2 "Test Gear"
+
+test "two different permanents are returned"
+    given seat 1 hand: Test Kicked River x1
+    and seat 2 battlefield: Test Gear x1, Test Rod x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Kicked River (Kicked)" targeting seat 2 "Test Gear" and seat 2 "Test Rod"
+    and all pass
+    then seat 2 battlefield is empty

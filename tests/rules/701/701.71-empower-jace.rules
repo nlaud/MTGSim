@@ -1,0 +1,86 @@
+rule 701.71a
+title Empower Jace creates a blue Jace planeswalker token with loyalty abilities if needed and puts loyalty counters on one you control
+
+card "Test Empower" {0} Sorcery: Empower Jace 3.
+card "Test Empower Two" {0} Sorcery: Empower Jace 2.
+card "Test Planner" {0} Planeswalker - Jace loyalty 4: +1: You gain 1 life.
+card "Test Lure" {0} Sorcery: Gain control of target planeswalker.
+card "Test Plains" Basic Land - Plains: {T}: Add {W}.
+
+test "empower Jace creates a blue Jace planeswalker token and puts loyalty counters on it"
+    given seat 1 hand: Test Empower x1
+    and seat 1 library: Test Plains x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Empower
+    and all pass
+    then seat 1 battlefield has Jace x1
+    and Jace has 3 loyalty counters
+    when seat 1 activates Jace ability 1
+    and all pass
+    then seat 1 hand has Test Plains x1
+
+test "empower Jace adds loyalty counters to an existing Jace planeswalker token"
+    given seat 1 hand: Test Empower x1, Test Empower Two x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Empower
+    and all pass
+    when seat 1 casts Test Empower Two
+    and all pass
+    then seat 1 battlefield has Jace x1
+    and Jace has 5 loyalty counters
+
+test "a Jace planeswalker card or the Jace of another player does not stop the token from being created"
+    given seat 1 battlefield: Test Planner x1 counters loyalty: 4
+    and seat 2 hand: Test Empower x1
+    and seat 1 hand: Test Empower Two x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Empower Two
+    and all pass
+    then seat 1 battlefield has Jace x1
+    and seat 1 "Jace" has 2 loyalty counters
+    and Test Planner has 4 loyalty counters
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Empower
+    and all pass
+    then seat 2 "Jace" has 3 loyalty counters
+    and seat 1 "Jace" has 2 loyalty counters
+
+test "a player with two Jace planeswalker tokens chooses the one that gets the counters"
+    given seat 1 hand: Test Empower x1, Test Lure x1, Test Empower Two x1
+    and seat 2 hand: Test Empower x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Empower
+    and all pass
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Empower Two
+    and all pass
+    and seat 1 casts Test Lure targeting seat 2 "Jace"
+    and all pass
+    and seat 1 casts Test Empower
+    and all pass
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Jace"
+    then seat 1 has 2 piles of Jace
+    and seat 1 battlefield has Jace x2
+
+test "the surveil ability of the Jace token costs one loyalty and the draw ability costs three"
+    given seat 1 hand: Test Empower x2
+    and seat 1 library: Test Plains x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Empower
+    and all pass
+    and seat 1 activates Jace ability 0
+    and all pass
+    then seat 1 is asked to surveil
+    and Jace has 2 loyalty counters
+
+test "the draw ability of the Jace token uses up three loyalty"
+    given seat 1 hand: Test Empower x1
+    and seat 1 library: Test Plains x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Empower
+    and all pass
+    and seat 1 activates Jace ability 1
+    and all pass
+    then seat 1 battlefield has Jace x0
+    and seat 1 hand has Test Plains x1

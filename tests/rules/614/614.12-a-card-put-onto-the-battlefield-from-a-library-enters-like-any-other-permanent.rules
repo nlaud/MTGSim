@@ -1,0 +1,91 @@
+rule 614.12
+title Cards that a library search puts onto the battlefield enter like any other permanent
+
+card "Test Bear" {1}{G} Creature - Bear 3/3
+card "Test Chain" {W} Enchantment - Aura: Enchant creature\nEnchanted creature gets -1/-1.
+card "Test Mire" Land: This land enters tapped.\n{T}: Add {B}.
+card "Test Hydra" {G} Creature - Hydra 0/0: ~ enters with two +1/+1 counters on it.
+card "Test Fetch" {0} Sorcery: Search your library for an Aura card, put it onto the battlefield, then shuffle.
+card "Test Seek" {0} Sorcery: Search your library for a land card, put it onto the battlefield, then shuffle.
+card "Test Shifter" {U} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature with power 3 or less.
+card "Test Mage" {2}{U} Legendary Planeswalker - Mage loyalty 4: +1: You gain 1 life.
+card "Test Summon" {0} Sorcery: Search your library for a planeswalker card, put it onto the battlefield, then shuffle.
+card "Test Pair" {0} Sorcery: Search your library for up to two creature cards, put them onto the battlefield, then shuffle.
+card "Test Slow" {0} Sorcery: Look at the top three cards of your library. Put one of them onto the battlefield tapped and the rest on the bottom of your library in any order.
+card "Test Plains" Land - Plains
+card "Test Dig" {0} Sorcery: Reveal cards from the top of your library until you reveal two Hydra cards. Put those cards onto the battlefield and the rest on the bottom of your library in any order.
+card "Test Hunt" {0} Sorcery: Search your library for a creature card, put it onto the battlefield, then shuffle.
+
+test "an Aura enchants a creature"
+    given seat 1 hand: Test Fetch x1
+    and seat 1 library: Test Chain x1, Test Mire x2
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Fetch
+    and all pass
+    and seat 1 chooses library cards Test Chain
+    and all pass
+    then Test Chain is attached to Test Bear
+
+test "a land that enters tapped is tapped"
+    given seat 1 hand: Test Seek x1
+    and seat 1 library: Test Mire x1, Test Bear x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Seek
+    and all pass
+    and seat 1 chooses library cards Test Mire
+    and all pass
+    then Test Mire is tapped
+
+test "a creature that enters with counters has them"
+    given seat 1 hand: Test Hunt x1
+    and seat 1 library: Test Hydra x1, Test Mire x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hunt
+    and all pass
+    and seat 1 chooses library cards Test Hydra
+    and all pass
+    then Test Hydra is 2/2
+
+test "a creature that is revealed from the library enters with its counters"
+    given seat 1 hand: Test Dig x1
+    and seat 1 library: Test Mire x2, Test Hydra x1, Test Mire x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dig
+    and all pass
+    then Test Hydra is 2/2
+    and seat 1 has 3 cards in library
+
+test "a planeswalker enters with its loyalty"
+    given seat 1 hand: Test Summon x1
+    and seat 1 library: Test Mage x1, Test Mire x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Summon
+    and all pass
+    and seat 1 chooses library cards Test Mage
+    and all pass
+    then Test Mage has 4 loyalty counters
+
+test "a land that is put onto the battlefield tapped is tapped"
+    given seat 1 hand: Test Slow x1
+    and seat 1 library: Test Plains x1, Test Bear x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slow
+    and all pass
+    and seat 1 chooses library cards Test Plains
+    and all pass
+    then Test Plains is tapped
+    and seat 1 has 2 cards in library
+
+test "a creature found with another one can enter as a copy of a creature that was there"
+    given seat 1 hand: Test Pair x1
+    and seat 1 library: Test Shifter x1, Test Hydra x1, Test Mire x2
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pair
+    and all pass
+    and seat 1 chooses library cards Test Shifter, Test Hydra
+    and seat 1 copies seat 2 "Test Bear"
+    and all pass
+    then Test Hydra is 2/2
+    and seat 1 "Test Shifter" is 3/3

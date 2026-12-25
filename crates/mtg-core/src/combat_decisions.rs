@@ -1,4 +1,4 @@
-use crate::combat::{AttackDeclaration, BlockDeclaration, check_assignment, damage_choice};
+use crate::combat::{AttackDeclaration, AttackTarget, BlockDeclaration, check_assignment};
 use crate::decision::DecisionError;
 use crate::decision::{BlockAssignment, Decision, DecisionRequest};
 use crate::game::*;
@@ -32,6 +32,7 @@ impl Game {
             crate::qty::Qty,
             crate::combat::AttackTarget,
         )>,
+        bands: Vec<Vec<usize>>,
     ) -> Result<(), DecisionError> {
         let req = self
             .pending_request
@@ -41,6 +42,7 @@ impl Game {
             seat: _,
             legal_attackers,
             defenders,
+            band_rules,
             ..
         } = req
         else {
@@ -50,6 +52,7 @@ impl Game {
         };
         let legal_attackers = legal_attackers.clone();
         let defenders = defenders.clone();
+        self.check_bands(band_rules, &attacks, &bands)?;
 
         let mut total_attackers = Qty::ZERO;
         let mut declared_by_group: std::collections::HashMap<GroupId, Qty> =
@@ -101,30 +104,6 @@ impl Game {
             }
         }
 
-        for (gid, needed, _) in self.required_attacks(&legal_attackers, &defenders) {
-            let required = self
-                .battlefield
-                .find(gid)
-                .is_some_and(|g| self.compute_characteristics(g).attacks_each_combat_if_able);
-            let used = declared_by_group.get(&gid).cloned().unwrap_or(Qty::ZERO);
-            if required && used < needed {
-                return Err(DecisionError::InvalidDecision(
-                    "A creature that must attack each combat did not attack".to_string(),
-                ));
-            }
-        }
-
-        let had_to_attack: Vec<GroupId> = legal_attackers
-            .iter()
-            .filter(|gid| {
-                self.battlefield.find(**gid).is_some_and(|group| {
-                    self.compute_characteristics(group)
-                        .attacks_each_combat_if_able
-                })
-            })
-            .copied()
-            .collect();
-
         if !self.config.attack_multiple_players && !attacks.is_empty() {
             let mut chosen_defender: Option<usize> = None;
             for (_gid, _qty, target) in &attacks {
@@ -141,11 +120,34 @@ impl Game {
             }
         }
 
-        if self.pay_attack_costs(&attacks)? == Payment::ByHand {
+        self.check_attack_requirements(&attacks, &legal_attackers, &defenders)?;
+
+        let had_to_attack: Vec<GroupId> = legal_attackers
+            .iter()
+            .filter(|gid| {
+                self.battlefield.find(**gid).is_some_and(|group| {
+                    let chars = self.compute_characteristics(group);
+                    chars.attacks_each_combat_if_able || !chars.attacks_players_if_able.is_empty()
+                })
+            })
+            .copied()
+            .collect();
+
+        if self.pay_attack_costs(&attacks, &bands)? == Payment::ByHand {
             return Ok(());
         }
 
-        for (gid, qty, target) in &attacks {
+        let mut attacked: Vec<(AttackTarget, AttackTarget)> = Vec::new();
+        for (index, (gid, qty, named)) in attacks.iter().enumerate() {
+            let target = match attacked.iter().find(|(from, _)| from == named) {
+                Some((_, one)) => *one,
+                None => {
+                    let one = self.hold_attacked(*named);
+                    attacked.push((*named, one));
+                    one
+                }
+            };
+            let target = &target;
             let def_seat = self.attack_target_defender(*target);
             let new_split_id = self.gen_group_id();
             let (mut split, place) = self
@@ -158,19 +160,34 @@ impl Game {
                 split.state.tapped = true;
             }
             split.state.attacking = Some(*target);
+            split.state.attacked_this_turn = true;
+            split.state.band = bands
+                .iter()
+                .position(|band| band.contains(&index))
+                .and_then(|band| u32::try_from(band).ok());
             split.state.last_defender = Some(def_seat);
             split.state.had_to_attack = had_to_attack.contains(gid);
             let new_gid = self.battlefield.put_back(place, split);
             if attack_taps {
                 self.emit_becomes_tapped(new_gid, qty.clone());
             }
-            self.attacks.push(AttackDeclaration {
-                attacker_group: new_gid,
-                qty: qty.clone(),
-                target: *target,
-                defender_seat: def_seat,
-            });
+            match self
+                .attacks
+                .iter_mut()
+                .find(|a| a.attacker_group == new_gid)
+            {
+                Some(same) => same.qty += qty,
+                None => self.attacks.push(AttackDeclaration {
+                    attacker_group: new_gid,
+                    qty: qty.clone(),
+                    target: *target,
+                    defender_seat: def_seat,
+                }),
+            }
             self.combat_defenders_by_attacker.insert(new_gid, def_seat);
+            if let AttackTarget::Player(seat) = target {
+                self.players_attacked_this_combat.insert(*seat);
+            }
             let attacker_name = self.group_name(new_gid);
             self.log_events.push(LogEvent::Note(format!(
                 "Seat {} attacks Seat {} with {}",
@@ -221,12 +238,15 @@ impl Game {
             self.bump_characteristics_generation();
         }
         self.decision_log
-            .push(Decision::DeclareAttackers { attacks });
+            .push(Decision::DeclareAttackers { attacks, bands });
 
         if self.attacks.is_empty() {
             self.step = Step::EndOfCombat;
         }
         self.priority_player = Some(self.active_player);
+        if !self.ask_exert_attackers() {
+            self.ask_enlist_attackers();
+        }
         Ok(())
     }
 
@@ -276,6 +296,14 @@ impl Game {
             let blocked = self.place_block(&blocks, i, block_seat, &blocked_groups)?;
             blocked_groups.push(blocked);
         }
+
+        let new_blockers: Vec<GroupId> = self
+            .blocks
+            .iter()
+            .filter(|b| blocked_groups.contains(&b.attacker_group))
+            .map(|b| b.blocker_group)
+            .collect();
+        self.block_whole_bands(&new_blockers, true, false);
 
         self.blockers_declared_by.push(block_seat);
         if self.next_block_request().is_none() {
@@ -433,6 +461,7 @@ impl Game {
             attacker_group: target_att_gid,
         });
         let first_block = self.blocked_attackers.insert(target_att_gid);
+        self.set_unblocked(target_att_gid, false);
         let (blocker_name, attacker_name) =
             (self.group_name(new_gid), self.group_name(target_att_gid));
         self.log_events.push(LogEvent::Note(format!(
@@ -441,59 +470,93 @@ impl Game {
             attacker_name,
             self.pile_text(&blocker_name, &block.blockers)
         )));
+        if self.is_banded(target_att_gid) {
+            return Ok(target_att_gid);
+        }
         self.game_events.push(crate::events::GameEvent {
             kind: crate::events::GameEventKind::Blocks {
                 blocker: new_gid,
                 attacker: target_att_gid,
+                first: true,
             },
             qty: block.blockers.clone(),
         });
         let blocker_total = blockers_per_attacker(blocks, i, &attacker_pile);
+        self.push_becomes_blocked(
+            target_att_gid,
+            new_gid,
+            &block.blockers,
+            blocker_total,
+            first_block,
+        );
+        Ok(target_att_gid)
+    }
+
+    pub(crate) fn note_becomes_blocked(
+        &mut self,
+        attacker: GroupId,
+        blocker: GroupId,
+        qty: &Qty,
+        first: bool,
+    ) {
+        let blockers = self
+            .blocks
+            .iter()
+            .filter(|b| b.attacker_group == attacker)
+            .fold(Qty::ZERO, |sum, b| &sum + &b.qty)
+            .to_usize()
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(u32::MAX);
+        self.push_becomes_blocked(attacker, blocker, qty, blockers, first);
+    }
+
+    fn push_becomes_blocked(
+        &mut self,
+        attacker: GroupId,
+        blocker: GroupId,
+        qty: &Qty,
+        blockers: u32,
+        first: bool,
+    ) {
         self.game_events.push(crate::events::GameEvent {
             kind: crate::events::GameEventKind::BecomesBlocked {
-                attacker: target_att_gid,
-                blocker: new_gid,
-                first: false,
-                blockers: blocker_total,
+                attacker,
+                blocker: Some(blocker),
+                blockers,
             },
-            qty: block.blockers.clone(),
+            qty: qty.clone(),
         });
-        if first_block {
+        if first {
             let attackers = self
                 .battlefield
-                .find(target_att_gid)
+                .find(attacker)
                 .map_or(Qty::ONE, |g| g.qty.clone());
             self.game_events.push(crate::events::GameEvent {
                 kind: crate::events::GameEventKind::BecomesBlocked {
-                    attacker: target_att_gid,
-                    blocker: new_gid,
-                    first: true,
-                    blockers: blocker_total,
+                    attacker,
+                    blocker: None,
+                    blockers,
                 },
                 qty: attackers,
             });
         }
-        Ok(target_att_gid)
     }
+
     pub(crate) fn apply_assign_combat_damage(
         &mut self,
         assignments: Vec<crate::combat::DamageAssignment>,
     ) -> Result<(), DecisionError> {
         let Some(DecisionRequest::AssignCombatDamage {
+            seat,
             choices,
             first_strike,
-            ..
         }) = self.pending_request.clone()
         else {
             return Err(DecisionError::InvalidDecision(
                 "Not assigning combat damage".to_string(),
             ));
         };
-        let now: Vec<_> = self
-            .combat_attackers()
-            .iter()
-            .filter_map(|a| damage_choice(a, first_strike))
-            .collect();
+        let now = self.damage_choices(seat, first_strike);
         if now != choices || assignments.len() != choices.len() {
             return Err(DecisionError::InvalidDecision(
                 "Divide the damage of each attacker the request lists once".to_string(),
@@ -508,7 +571,10 @@ impl Game {
             };
             check_assignment(choice, assignment).map_err(DecisionError::InvalidDecision)?;
         }
-        self.damage_assignments = Some(assignments.clone());
+        self.damage_assignments
+            .get_or_insert_default()
+            .extend(assignments.iter().cloned());
+        self.damage_divided_by.push(seat);
         self.decision_log
             .push(Decision::AssignCombatDamage { assignments });
         Ok(())
@@ -516,6 +582,26 @@ impl Game {
 }
 
 impl Game {
+    pub(crate) fn set_unblocked(&mut self, attacker: GroupId, unblocked: bool) {
+        if let Some(group) = self
+            .battlefield
+            .groups
+            .iter_mut()
+            .find(|group| group.id == attacker)
+        {
+            group.state.unblocked = unblocked;
+            self.bump_characteristics_generation();
+        }
+    }
+
+    pub(crate) fn blocks_are_declared(&self) -> bool {
+        match self.step {
+            Step::DeclareBlockers => self.declared_blockers_this_step,
+            Step::FirstStrikeCombatDamage | Step::CombatDamage | Step::EndOfCombat => true,
+            _ => false,
+        }
+    }
+
     pub(crate) fn emit_unblocked_attackers(&mut self) {
         let unblocked: Vec<(GroupId, Qty)> = self
             .attacks
@@ -524,6 +610,7 @@ impl Game {
             .map(|a| (a.attacker_group, a.qty.clone()))
             .collect();
         for (attacker, qty) in unblocked {
+            self.set_unblocked(attacker, true);
             self.game_events.push(crate::events::GameEvent {
                 kind: crate::events::GameEventKind::Unblocked { attacker },
                 qty,

@@ -2,7 +2,7 @@ use super::{EffectCheck, PermanentEffectState, check_player_ref_resolved};
 use crate::day_night::DayNight;
 use crate::events::GameEventKind;
 use crate::game::{Game, LogEvent};
-use crate::object::{GroupId, ObjectKind, TargetChoice};
+use crate::object::{Group, GroupId, ObjectKind, TargetChoice};
 use crate::qty::Qty;
 use crate::resolution::ResolutionContext;
 use crate::turn::{Phase, Step};
@@ -10,6 +10,8 @@ use mtg_ir::ManaProduction;
 use mtg_ir::card_type::CardType;
 use mtg_ir::effect::{Affected, Effect, TurnChange};
 use mtg_ir::obj_ref::PlayerRef;
+use mtg_ir::replacement::{DamageModification, ReplacementEffect, ReplacementKind};
+use mtg_ir::trigger::DamageTargetFilter;
 
 #[derive(Clone, Debug)]
 pub struct StateSnapshot {
@@ -73,7 +75,8 @@ impl StateSnapshot {
                     let target_group = game.battlefield.find(target)?;
                     let source_chars = game
                         .compute_characteristics(game.battlefield.find(source)?)
-                        .subtypes;
+                        .subtypes
+                        .clone();
                     let fortification = source_chars
                         .iter()
                         .any(|s| s.eq_ignore_ascii_case("Fortification"));
@@ -81,7 +84,7 @@ impl StateSnapshot {
                         .compute_characteristics(game.battlefield.find(source)?)
                         .card_types
                         .contains(&CardType::Creature);
-                    if source_is_creature && !fortification {
+                    if source_is_creature {
                         return None;
                     }
                     let wanted = if fortification {
@@ -113,7 +116,7 @@ impl StateSnapshot {
                 TargetChoice::Object(gid) => game
                     .last_known_card_state(*gid)
                     .is_some_and(|state| matches!(state.kind, ObjectKind::Card(_))),
-                TargetChoice::Player(_) => false,
+                TargetChoice::Player(_) | TargetChoice::Skipped => false,
             });
         let stored_dice = game
             .battlefield
@@ -196,7 +199,9 @@ pub(super) fn verify(check: &EffectCheck, eff: &Effect) -> Result<(), String> {
             check.snap.state.granted_triggers + check.snap.state.affected.len(),
             check.game.granted_triggers.len(),
         ),
-        Effect::CreateReplacement { .. } => verify_create_replacement(check),
+        Effect::CreateReplacement { replacement, .. } => {
+            verify_create_replacement(check, replacement)
+        }
         Effect::BecomeAura { .. } => verify_become_aura(check),
         Effect::Attach { .. } | Effect::AttachCreatedToken { .. } => verify_attached(check, eff),
         Effect::Unattach => verify_unattach(check),
@@ -216,6 +221,11 @@ pub(super) fn verify(check: &EffectCheck, eff: &Effect) -> Result<(), String> {
         } => verify_growth(
             "ChangeText",
             check.snap.continuous_effects_len + 1,
+            check.game.continuous_effects.len(),
+        ),
+        Effect::NextSpellGains { gains, .. } => verify_growth(
+            "NextSpellGains",
+            check.snap.continuous_effects_len + usize::from(!gains.is_empty()),
             check.game.continuous_effects.len(),
         ),
         Effect::ExchangeText { .. } => verify_exchange_text(check),
@@ -350,7 +360,7 @@ fn verify_increase_speed(check: &EffectCheck, player: &PlayerRef) -> Result<(), 
     check_player_ref_resolved(player, &seats, "IncreaseSpeed")?;
     for seat in seats {
         let before = check.snap.state.speed[seat];
-        let expected = Some(before.map_or(1, |s| (s + 1).min(crate::speed::MAX_SPEED)));
+        let expected = Some(before.map_or(1, |s| (s + 1).min(mtg_ir::player_stat::MAX_SPEED)));
         let after = check.game.players[seat].speed;
         if after != expected {
             return Err(format!(
@@ -507,7 +517,29 @@ fn verify_venture(check: &EffectCheck, subtype: Option<&String>) -> Result<(), S
     Ok(())
 }
 
-fn verify_create_replacement(check: &EffectCheck) -> Result<(), String> {
+fn verify_create_replacement(
+    check: &EffectCheck,
+    effect: &ReplacementEffect,
+) -> Result<(), String> {
+    if let ReplacementKind::Damage {
+        target_filter: Some(DamageTargetFilter::Creature(Some(filter))),
+        modification: DamageModification::PreventNext(_),
+        ..
+    } = &effect.kind
+    {
+        let source = check
+            .context
+            .source_snapshot
+            .as_ref()
+            .map_or(check.context.source, |snapshot| snapshot.old_group_id);
+        if check
+            .game
+            .creatures_to_shield(filter, source, check.controller)
+            .is_empty()
+        {
+            return Ok(());
+        }
+    }
     if check.game.replacement_effects.len() <= check.snap.replacement_effects_len {
         return Err("CreateReplacement: no replacement effect was registered".into());
     }
@@ -608,8 +640,22 @@ fn whole_group<'a>(
     })
 }
 
-fn can_turn_over(game: &Game, before: &PermanentEffectState) -> bool {
+fn can_turn_over(game: &Game, gid: GroupId, before: &PermanentEffectState) -> bool {
     if before.face_down || before.merged {
+        return false;
+    }
+    if game.battlefield.find(gid).is_some_and(|g| {
+        game.with_characteristics(g, |c| {
+            c.cant_transform || crate::keywords::daybound::turns_with_the_day(&c.keywords)
+        })
+    }) {
+        return false;
+    }
+    if crate::multiface::destination_is_instant_or_sorcery(
+        game.catalog.as_ref(),
+        &before.kind,
+        before.current_face,
+    ) {
         return false;
     }
     match &before.kind {
@@ -632,13 +678,16 @@ fn verify_transform(check: &EffectCheck) -> Result<(), String> {
         ..
     } = *check;
     for (gid, before) in whole_group(check) {
-        if !can_turn_over(game, before) {
+        if !can_turn_over(game, gid, before) {
             continue;
         }
-        let transformed_since_stack = context
-            .source_snapshot
-            .as_ref()
-            .is_some_and(|s| s.old_group_id == gid && s.state.current_face != before.current_face);
+        let transformed_since_stack = context.source_snapshot.as_ref().is_some_and(|s| {
+            s.old_group_id == gid
+                && game
+                    .battlefield
+                    .find(gid)
+                    .is_some_and(|g| g.state.transform_count != s.state.transform_count)
+        });
         let after = game.battlefield.find(gid).map(|g| g.state.current_face);
         if after == Some(before.current_face)
             && !transformed_since_stack
@@ -673,12 +722,12 @@ fn verify_flip(check: &EffectCheck) -> Result<(), String> {
 fn verify_turn_face_down(check: &EffectCheck) -> Result<(), String> {
     let EffectCheck { game, .. } = *check;
     for (gid, before) in whole_group(check) {
-        let ObjectKind::Card(_) = &before.kind else {
-            continue;
+        let single_faced = match &before.kind {
+            ObjectKind::Token(token) => token.back.is_none(),
+            kind => game
+                .get_card_def(kind)
+                .is_some_and(|d| d.faces.len() <= 1 || d.layout == mtg_ir::CardLayout::Split),
         };
-        let single_faced = game
-            .get_card_def(&before.kind)
-            .is_some_and(|d| d.faces.len() <= 1 || d.layout == mtg_ir::CardLayout::Split);
         if before.face_down || before.melded || before.merged || !single_faced {
             continue;
         }
@@ -751,12 +800,21 @@ fn verify_set_class_level(check: &EffectCheck, level: u32) -> Result<(), String>
     }
 }
 
+fn another_of_its_pile_is_solved(game: &Game, case: &Group) -> bool {
+    game.battlefield
+        .groups
+        .iter()
+        .any(|other| other.state.solved && other.state.kind == case.state.kind)
+}
+
 fn verify_become_solved(check: &EffectCheck) -> Result<(), String> {
     let Some(source) = source_permanent(check) else {
         return Ok(());
     };
     match check.game.battlefield.find(source) {
-        Some(g) if !g.state.solved => Err(format!("BecomeSolved: case {source} is not solved")),
+        Some(g) if !g.state.solved && !another_of_its_pile_is_solved(check.game, g) => {
+            Err(format!("BecomeSolved: case {source} is not solved"))
+        }
         _ => Ok(()),
     }
 }

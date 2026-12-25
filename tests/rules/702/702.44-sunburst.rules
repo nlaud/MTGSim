@@ -1,0 +1,71 @@
+rule 702.44a
+rule 702.44b
+rule 702.44c
+rule 702.44d
+title Sunburst gives a counter for each color of mana spent
+
+card "Test Forest" Land - Forest
+card "Test Mountain" Land - Mountain
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Prism" {3} Artifact: Sunburst\nRemove a charge counter from ~: You gain 1 life.
+card "Test Glass Golem" {3} Artifact Creature - Golem 1/1: Sunburst
+card "Test Double Golem" {3} Artifact Creature - Golem 1/1: Sunburst\nSunburst
+card "Test Glass Crawler" {3} Artifact Creature - Construct 1/1: Modular - Sunburst
+card "Test Animator" {1} Enchantment: Artifacts you control are creatures in addition to their other types.\nCreatures you control get +2/+2.
+card "Test Call" {1} Sorcery: Return target artifact card with mana value 5 or less from your graveyard to the battlefield.
+
+test "a creature gets +1/+1 counters for the two colors, and colorless mana adds nothing"
+    given seat 1 battlefield: Test Forest x1, Test Mountain x1, Test Wastes x1
+    and seat 1 hand: Test Glass Golem x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Glass Golem
+    and seat 1 pays automatically
+    and all pass
+    then Test Glass Golem has 2 +1/+1 counters
+
+test "two mana of one color count once"
+    given seat 1 battlefield: Test Forest x3
+    and seat 1 hand: Test Prism x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Prism
+    and seat 1 pays automatically
+    and all pass
+    then Test Prism has 1 charge counters
+
+test "an artifact that an effect makes a creature still gets charge counters"
+    given seat 1 battlefield: Test Forest x2, Test Mountain x1, Test Animator x1
+    and seat 1 hand: Test Prism x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Prism
+    and seat 1 pays automatically
+    and all pass
+    then Test Prism has 2 charge counters
+    and Test Prism has 0 +1/+1 counters
+
+test "a permanent that was not cast gets no counters"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 graveyard: Test Prism x1
+    and seat 1 hand: Test Call x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Call targeting seat 1 "Test Prism"
+    and seat 1 pays automatically
+    and all pass
+    then Test Prism has 0 charge counters
+
+test "two instances each give their counters"
+    given seat 1 battlefield: Test Forest x1, Test Mountain x2
+    and seat 1 hand: Test Double Golem x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Double Golem
+    and seat 1 pays automatically
+    and all pass
+    then Test Double Golem has 4 +1/+1 counters
+
+test "sunburst sets the number of modular"
+    given seat 1 battlefield: Test Forest x1, Test Mountain x2
+    and seat 1 hand: Test Glass Crawler x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Glass Crawler
+    and seat 1 pays automatically
+    and all pass
+    then Test Glass Crawler has 2 +1/+1 counters

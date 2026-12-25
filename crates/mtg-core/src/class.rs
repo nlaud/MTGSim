@@ -35,10 +35,7 @@ impl Game {
                 .library
                 .push_bottom(Group::new(gid, qty, state));
         }
-        self.game_events.push(crate::events::GameEvent {
-            kind: crate::events::GameEventKind::Shuffles { player: seat },
-            qty: Qty::ONE,
-        });
+        self.note_shuffled(seat);
     }
 
     pub(crate) fn action_station_counters(
@@ -46,7 +43,7 @@ impl Game {
         controller: usize,
         context: &mut ResolutionContext,
     ) {
-        let count = context.x_value.clone().unwrap_or(Qty::ZERO);
+        let count = self.power_of_the_tapped(context.stationed_by);
         let put = Effect::PutCounters {
             target: mtg_ir::effect::Affected::Ref(mtg_ir::obj_ref::ObjRef::Source),
             counter: mtg_ir::obj_ref::CounterKind::Charge,

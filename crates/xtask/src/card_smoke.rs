@@ -1,3 +1,4 @@
+use crate::smoke_groups::SmokeGroups;
 use mtg_cards::{CardDatabase, SupportStatus, is_ignored_layout};
 use mtg_core::pile_check::{PileCheck, PileMismatch, check_step};
 use mtg_core::{
@@ -8,11 +9,12 @@ use mtg_core::{
 use mtg_ir::mana::ManaColor;
 use mtg_ir::obj_ref::CounterKind;
 use rusqlite::Connection;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone)]
 pub enum SmokeFailure {
@@ -324,8 +326,53 @@ fn settle_injected_board(game: &mut Game) -> Result<(), SmokeFailure> {
     Ok(())
 }
 
-pub fn run_smoke_test_for_card_def_with_activity(
-    card_def: &CardDef,
+fn is_placed_on_the_battlefield(card_def: &CardDef) -> bool {
+    !card_def.faces.iter().any(|face| {
+        face.card_types.contains(&CardType::Instant)
+            || face.card_types.contains(&CardType::Sorcery)
+            || face
+                .supertypes
+                .contains(&mtg_ir::card_type::SuperType::Legendary)
+    })
+}
+
+fn put_on_battlefield(game: &mut Game, card_def: &CardDef, seat: usize, qty: Qty) {
+    let id = game.gen_group_id();
+    let mut state = ObjectState::new_card(&card_def.card_id, PlayerId(seat));
+    for (kind, printed) in [
+        (CounterKind::Loyalty, card_def.face.loyalty),
+        (CounterKind::Defense, card_def.face.defense),
+    ] {
+        if let Some(count) = printed {
+            state.counters.insert(kind, Qty::from(i64::from(count)));
+        }
+    }
+    game.battlefield
+        .insert(state, qty, mtg_core::PilePin::Unpinned, id);
+}
+
+fn put_in_hand(game: &mut Game, card_def: &CardDef, seat: usize) {
+    let id = game.gen_group_id();
+    game.players[seat].hand.insert(
+        ObjectState::new_card(&card_def.card_id, PlayerId(seat)),
+        Qty::ONE,
+        mtg_core::PilePin::Unpinned,
+        id,
+    );
+}
+
+fn deal_partner(game: &mut Game, card_def: &CardDef, rng: &mut Rng) {
+    put_in_hand(game, card_def, 0);
+    put_in_hand(game, card_def, 1);
+    if is_placed_on_the_battlefield(card_def) {
+        let seat = rng.next_bounded(2) as usize;
+        let qty = Qty::from(1 + rng.next_bounded(2) as i64);
+        put_on_battlefield(game, card_def, seat, qty);
+    }
+}
+
+pub fn run_smoke_game(
+    cards: &[&CardDef],
     seed: u64,
     steps: usize,
     pile_check_every: usize,
@@ -335,7 +382,9 @@ pub fn run_smoke_test_for_card_def_with_activity(
     Option<mtg_core::ActivityRecorder>,
 ) {
     let mut catalog = make_base_catalog();
-    catalog.add(card_def.clone());
+    for card_def in cards {
+        catalog.add((*card_def).clone());
+    }
     let catalog = Arc::new(catalog);
 
     let deck0 = make_basic_deck();
@@ -501,50 +550,34 @@ pub fn run_smoke_test_for_card_def_with_activity(
         );
     }
 
-    let card_gid = game.gen_group_id();
-    game.players[0].hand.insert(
-        ObjectState::new_card(&card_def.card_id, PlayerId(0)),
-        Qty::ONE,
-        mtg_core::PilePin::Unpinned,
-        card_gid,
-    );
-
-    let is_instant_or_sorcery = card_def.faces.iter().any(|f| {
-        f.card_types.contains(&CardType::Instant) || f.card_types.contains(&CardType::Sorcery)
-    });
-    let is_legendary = card_def.faces.iter().any(|f| {
-        f.supertypes
-            .contains(&mtg_ir::card_type::SuperType::Legendary)
-    });
-
-    if !is_instant_or_sorcery && !is_legendary {
-        let bf_gid = game.gen_group_id();
-        let mut state = ObjectState::new_card(&card_def.card_id, PlayerId(0));
-        if let Some(l) = card_def.face.loyalty {
-            state
-                .counters
-                .insert(CounterKind::Loyalty, Qty::from(l as i64));
-        }
-        if let Some(d) = card_def.face.defense {
-            state
-                .counters
-                .insert(CounterKind::Defense, Qty::from(d as i64));
-        }
-        game.battlefield
-            .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, bf_gid);
+    let (first, partners) = cards.split_first().expect("a smoke game has a card");
+    put_in_hand(&mut game, first, 0);
+    if is_placed_on_the_battlefield(first) {
+        put_on_battlefield(&mut game, first, 0, Qty::ONE);
+    }
+    let mut placement = Rng::seed_from_u64(!seed);
+    for partner in partners {
+        deal_partner(&mut game, partner, &mut placement);
     }
 
-    let res = run_smoke_steps(&mut game, card_def, seed, steps, pile_check_every);
+    let label = names_of(cards).join(" + ");
+    let res = run_smoke_steps(&mut game, &label, seed, steps, pile_check_every);
     let rec = game.take_activity_recorder().map(|mut r| {
-        r.register_card_def(card_def);
+        for card_def in cards {
+            r.register_card_def(card_def);
+        }
         r
     });
     (res, rec)
 }
 
+fn names_of(cards: &[&CardDef]) -> Vec<String> {
+    cards.iter().map(|card| card.name.clone()).collect()
+}
+
 fn run_smoke_steps(
     game: &mut Game,
-    card_def: &CardDef,
+    label: &str,
     seed: u64,
     steps: usize,
     pile_check_every: usize,
@@ -558,7 +591,7 @@ fn run_smoke_steps(
         if let InvariantError::EffectMismatch(msg) = e {
             return Err(SmokeFailure::EffectMismatch {
                 step: 0,
-                card: card_def.name.clone(),
+                card: label.to_string(),
                 message: msg,
             });
         }
@@ -606,6 +639,17 @@ fn run_smoke_steps(
                 .iter_top_to_bottom()
                 .map(|r| format!("{}:{:?}", r.id.0, r.state.targets))
                 .collect();
+            let field: Vec<String> = game
+                .battlefield
+                .groups
+                .iter()
+                .map(|g| {
+                    let name = game.compute_characteristics(g).name.clone();
+                    let tapped = if g.state.tapped { " tapped" } else { "" };
+                    format!("{}:{}x{name}{tapped}", g.id.0, g.qty)
+                })
+                .collect();
+            eprintln!("  battlefield {field:?}");
             eprintln!(
                 "#{step_idx} {:?} active {} stack {stack:?}\n  {asked}\n    -> {decision:?}",
                 game.step, game.active_player
@@ -669,7 +713,7 @@ BF {:?}",
             if let InvariantError::EffectMismatch(msg) = e {
                 return Err(SmokeFailure::EffectMismatch {
                     step: step_idx,
-                    card: card_def.name.clone(),
+                    card: label.to_string(),
                     message: msg,
                 });
             }
@@ -719,15 +763,23 @@ struct CandidateCard {
     name: String,
 }
 
+struct GameResult {
+    card_names: Vec<String>,
+    outcome: Result<PileStats, SmokeFailure>,
+}
+
 struct CardFailure {
-    card_name: String,
+    card_names: Vec<String>,
     step: usize,
     detail: String,
 }
 
 pub struct SmokeOptions<'a> {
     pub limit: Option<usize>,
-    pub card_name: Option<&'a str>,
+    pub card_names: &'a [String],
+    pub together: Option<usize>,
+    pub time_limit: Option<Duration>,
+    pub threads: Option<usize>,
     pub seed: u64,
     pub steps: usize,
     pub activity_report_path: Option<&'a Path>,
@@ -741,7 +793,10 @@ pub fn run_card_smoke(
 ) -> anyhow::Result<()> {
     let SmokeOptions {
         limit,
-        card_name,
+        card_names,
+        together,
+        time_limit,
+        threads,
         seed,
         steps,
         activity_report_path,
@@ -775,11 +830,11 @@ pub fn run_card_smoke(
     {
         let conn =
             Connection::open_with_flags(&resolved_db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        if let Some(target) = card_name {
+        for target in card_names {
             let mut stmt = conn.prepare(
-                "SELECT oracle_id, name, layout FROM cards WHERE name = ?1 COLLATE NOCASE",
+                "SELECT oracle_id, name, layout FROM cards WHERE name = ?1 COLLATE NOCASE OR name LIKE ?1 || ' // %'",
             )?;
-            let rows = stmt.query_map([target], |r| {
+            let rows = stmt.query_map([target.as_str()], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
                     r.get::<_, String>(1)?,
@@ -792,7 +847,8 @@ pub fn run_card_smoke(
                     candidate_cards.push(CandidateCard { oracle_id, name });
                 }
             }
-        } else {
+        }
+        if card_names.is_empty() {
             let mut stmt = conn.prepare(
                 "SELECT oracle_id, name, layout FROM cards WHERE type_line NOT IN ('Card // Card', 'Card', 'Stickers')",
             )?;
@@ -826,7 +882,7 @@ pub fn run_card_smoke(
                 }
             }
             Err(e) => {
-                if card_name.is_some() {
+                if !card_names.is_empty() {
                     eprintln!("Card {} error: {e}", card.name);
                 }
             }
@@ -848,16 +904,43 @@ pub fn run_card_smoke(
         return Ok(());
     }
 
-    let total_cards = supported_cards.len();
-    let num_threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(4);
+    let plays_groups = together.is_some() || card_names.len() > 1;
+    if plays_groups {
+        let mut seen = HashSet::new();
+        supported_cards.retain(|card| seen.insert(card.name.to_lowercase()));
+    }
+    if card_names.len() > 1 && supported_cards.len() < card_names.len() {
+        return Err(anyhow::anyhow!("Not every named card is supported"));
+    }
+    let groups = together.map(|_| SmokeGroups::new(&supported_cards));
+    let game_count = match together {
+        Some(games) => games,
+        None if plays_groups => 1,
+        None => supported_cards.len(),
+    };
+    let cards_of_game = |index: usize| -> Vec<&CardDef> {
+        match &groups {
+            Some(groups) => groups
+                .group(card_seed(seed, &index.to_string()))
+                .into_iter()
+                .map(|card| &supported_cards[card])
+                .collect(),
+            None if plays_groups => supported_cards.iter().collect(),
+            None => vec![&supported_cards[index]],
+        }
+    };
+
+    let num_threads = threads.unwrap_or_else(|| {
+        std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4)
+    });
     println!("Running smoke tests across {num_threads} threads (seed: {seed}, steps: {steps})...");
 
     let record_activity = activity_report_path.is_some();
+    let started = Instant::now();
     let next_index = AtomicUsize::new(0);
-    let cards_ref = Arc::new(supported_cards);
-    let results: Mutex<Vec<(String, Result<PileStats, SmokeFailure>)>> = Mutex::new(Vec::new());
+    let results: Mutex<Vec<GameResult>> = Mutex::new(Vec::new());
     let merged_activity: Mutex<mtg_core::ActivityRecorder> =
         Mutex::new(mtg_core::ActivityRecorder::default());
 
@@ -865,16 +948,16 @@ pub fn run_card_smoke(
         for _ in 0..num_threads {
             s.spawn(|| {
                 let mut local_activity = record_activity.then(mtg_core::ActivityRecorder::default);
-                loop {
+                while time_limit.is_none_or(|limit| started.elapsed() < limit) {
                     let idx = next_index.fetch_add(1, Ordering::Relaxed);
-                    if idx >= cards_ref.len() {
+                    if idx >= game_count {
                         break;
                     }
-                    let card = &cards_ref[idx];
-                    let card_seed = card_seed(seed, &card.name);
-                    let (res, card_act) = run_smoke_test_for_card_def_with_activity(
-                        card,
-                        card_seed,
+                    let cards = cards_of_game(idx);
+                    let card_names = names_of(&cards);
+                    let (outcome, card_act) = run_smoke_game(
+                        &cards,
+                        card_seed(seed, &card_names.join("\n")),
                         steps,
                         pile_check_every,
                         record_activity,
@@ -882,8 +965,10 @@ pub fn run_card_smoke(
                     if let (Some(local), Some(act)) = (local_activity.as_mut(), card_act.as_ref()) {
                         local.merge(act);
                     }
-                    let mut lock = results.lock().unwrap();
-                    lock.push((card.name.clone(), res));
+                    results.lock().unwrap().push(GameResult {
+                        card_names,
+                        outcome,
+                    });
                 }
                 if let Some(local) = local_activity {
                     merged_activity.lock().unwrap().merge(&local);
@@ -893,12 +978,17 @@ pub fn run_card_smoke(
     });
 
     let final_results = results.into_inner().unwrap();
+    let total_games = final_results.len();
     let mut passed_count = 0;
     let mut pile_stats = PileStats::default();
     let mut failure_groups: BTreeMap<String, Vec<CardFailure>> = BTreeMap::new();
 
-    for (card_name, res) in final_results {
-        match res {
+    for GameResult {
+        card_names,
+        outcome,
+    } in final_results
+    {
+        match outcome {
             Ok(stats) => {
                 passed_count += 1;
                 pile_stats.absorb(stats);
@@ -908,7 +998,7 @@ pub fn run_card_smoke(
                 let step = fail.step();
                 let detail = fail.detail();
                 failure_groups.entry(kind).or_default().push(CardFailure {
-                    card_name,
+                    card_names,
                     step,
                     detail,
                 });
@@ -917,11 +1007,11 @@ pub fn run_card_smoke(
     }
 
     println!("\n=== Card Smoke Test Summary ===");
-    println!("Total evaluated: {total_cards}");
+    println!("Total evaluated: {total_games}");
     println!("Passed:          {passed_count}");
     println!(
         "Failed:          {}",
-        total_cards.saturating_sub(passed_count)
+        total_games.saturating_sub(passed_count)
     );
     println!(
         "Pile check:      {} steps compared against split piles",
@@ -951,14 +1041,23 @@ pub fn run_card_smoke(
     if !failure_groups.is_empty() {
         println!("\nFailures grouped by failure kind:");
         for (kind, cards) in &failure_groups {
-            println!("\n[{}] - {} cards", kind, cards.len());
-            let examples: Vec<&str> = cards.iter().take(5).map(|c| c.card_name.as_str()).collect();
+            println!("\n[{}] - {} games", kind, cards.len());
+            let examples: Vec<String> = cards
+                .iter()
+                .take(5)
+                .map(|c| c.card_names.join(" + "))
+                .collect();
             println!("  Examples: {}", examples.join(", "));
             if let Some(first) = cards.first() {
                 println!("  Sample failure detail: {}", first.detail);
                 println!(
-                    "  Repro: cargo xtask card-smoke --card \"{}\" --seed {} --steps {} --pile-check-every {}",
-                    first.card_name,
+                    "  Repro: cargo xtask card-smoke {} --seed {} --steps {} --pile-check-every {}",
+                    first
+                        .card_names
+                        .iter()
+                        .map(|name| format!("--card \"{name}\""))
+                        .collect::<Vec<_>>()
+                        .join(" "),
                     seed,
                     steps.max(first.step + 1),
                     pile_check_every
@@ -982,7 +1081,7 @@ mod tests {
         steps: usize,
         pile_check_every: usize,
     ) -> Result<PileStats, SmokeFailure> {
-        run_smoke_test_for_card_def_with_activity(card_def, seed, steps, pile_check_every, false).0
+        run_smoke_game(&[card_def], seed, steps, pile_check_every, false).0
     }
 
     #[test]
@@ -1082,7 +1181,7 @@ mod tests {
         .expect("parse bear");
         let bear_def = CardDef::from_face("test-activity-bear", bear_face);
 
-        let (res, rec) = run_smoke_test_for_card_def_with_activity(&bear_def, 42, 20, 0, true);
+        let (res, rec) = run_smoke_game(&[&bear_def], 42, 20, 0, true);
         assert!(res.is_ok(), "smoke failed: {res:?}");
         let rec = rec.expect("activity recorder");
         let report = rec.report();
@@ -1093,5 +1192,38 @@ mod tests {
                 .any(|e| e.card_name == "Test Activity Bear" && e.changes >= 1),
             "expected Test Activity Bear static in active: {report:?}"
         );
+    }
+    #[test]
+    fn test_smoke_game_with_cards_that_touch_each_other() {
+        mtg_text::registry::register_type_line("Creature - Griffin");
+        mtg_text::registry::register_type_line("Enchantment");
+        let griffin = mtg_text::parse_card(
+            "Test Meeting Griffin",
+            Some("{2}{W}"),
+            "Creature - Griffin",
+            Some("Flying"),
+            Some("2"),
+            Some("2"),
+            None,
+            None,
+        )
+        .expect("parse Test Meeting Griffin");
+        let banner = mtg_text::parse_card(
+            "Test Griffin Banner",
+            Some("{1}{W}"),
+            "Enchantment",
+            Some("Griffins you control get +1/+1."),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("parse Test Griffin Banner");
+        let griffin = CardDef::from_face("test-meeting-griffin", griffin);
+        let banner = CardDef::from_face("test-griffin-banner", banner);
+        for seed in 0..5 {
+            let (res, _) = run_smoke_game(&[&griffin, &banner], seed, 40, 1, false);
+            assert!(res.is_ok(), "seed {seed} failed: {res:?}");
+        }
     }
 }

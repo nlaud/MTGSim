@@ -1,0 +1,68 @@
+rule 702.143d
+title An effect can make an exiled card foretold and give it a foretell cost
+
+card "Test Ghost" {3}{U} Creature - Spirit 4/2: When ~ attacks, exile it face down. It becomes foretold.\nForetell {1}{U}
+card "Test Drake" {3}{U} Creature - Drake 4/2: When ~ attacks, exile it face down. It becomes foretold.
+card "Test Sage" {5}{U} Creature - Wizard 1/4: When ~ attacks, exile it face down. It becomes foretold. Its foretell cost is its mana cost reduced by {3}.
+card "Test Giant" {5}{U} Creature - Giant 6/6
+card "Test Tutor" {2}{U} Creature - Wizard 1/4: Each creature card in your hand without foretell has foretell. Its foretell cost is equal to its mana cost reduced by {3}.
+card "Test Shock" {R} Instant: ~ deals 9 damage to target creature.
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Scout" {1} Artifact Creature - Scout 1/1
+
+test "a card that becomes foretold is cast for its own foretell cost after the turn"
+    given seat 1 battlefield: Test Ghost x1, Test Island x2
+    and seat 1 library: Test Scout x5
+    and seat 2 library: Test Scout x5
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ghost against seat 2
+    and all pass
+    then seat 1 sees exile as Test Ghost
+    and seat 2 sees exile as a face-down card
+    and seat 1 cannot cast Test Ghost
+    when the game reaches turn 3 main1
+    and seat 1 casts Test Ghost
+    and all pass
+    then seat 1 battlefield has Test Ghost x1
+
+test "without a foretell cost it cannot be cast"
+    given seat 1 battlefield: Test Drake x1, Test Island x9
+    and seat 1 library: Test Scout x5
+    and seat 2 library: Test Scout x5
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Drake against seat 2
+    and all pass
+    and the game reaches turn 3 main1
+    then seat 1 cannot cast Test Drake
+
+test "the effect gives a foretell cost"
+    given seat 1 battlefield: Test Sage x1, Test Island x4
+    and seat 1 library: Test Scout x5
+    and seat 2 library: Test Scout x5
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Sage against seat 2
+    and all pass
+    and the game reaches turn 3 main1
+    and seat 1 casts Test Sage
+    and all pass
+    then seat 1 battlefield has Test Sage x1
+    and seat 1 battlefield has Test Island tapped x3
+
+test "a card keeps the foretell cost an effect gave it in the hand"
+    given seat 1 battlefield: Test Tutor x1, Test Island x4
+    and seat 2 battlefield: Test Mountain x1
+    and seat 1 hand: Test Giant x1
+    and seat 2 hand: Test Shock x1
+    and seat 1 library: Test Scout x5
+    and seat 2 library: Test Scout x5
+    given turn 1 main1, seat 1
+    when seat 1 foretells Test Giant
+    and the game reaches turn 2 main1
+    and seat 2 casts Test Shock targeting seat 1 "Test Tutor"
+    and all pass
+    then seat 1 graveyard has Test Tutor x1
+    when the game reaches turn 3 main1
+    and seat 1 casts Test Giant
+    and all pass
+    then seat 1 battlefield has Test Giant x1

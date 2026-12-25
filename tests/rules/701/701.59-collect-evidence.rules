@@ -1,0 +1,85 @@
+rule 701.59a
+rule 701.59b
+rule 701.59c
+title Collecting evidence exiles graveyard cards with total mana value at least N, cannot be chosen when that total is too low, and is remembered by the spell it was paid for
+
+card "Test Clue" {0} Sorcery: You may collect evidence 4. If you do, you gain 3 life.
+card "Test File" {0} Artifact: {0}, Collect evidence 4: You gain 2 life.
+card "Test Verdict" {0} Sorcery: As an additional cost to cast this spell, you may collect evidence 4.\nYou gain 1 life. If evidence was collected, you gain 5 life.
+card "Test Watch" {0} Enchantment: Whenever you collect evidence, you gain 10 life.
+card "Test Mid" {1}{W} Creature - Knight 2/2
+card "Test Small" {W} Creature - Elf 1/1
+
+test "collecting evidence exiles the chosen cards when their total mana value is at least N"
+    given seat 1 graveyard: Test Mid x2, Test Small x1
+    and seat 1 hand: Test Clue x1
+    and seat 1 battlefield: Test Watch x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clue
+    and all pass
+    and seat 1 pays the cost
+    then seat 1 is asked to collect evidence
+    and seat 1 is refused exiling graveyard Test Mid, Test Small
+    when seat 1 exiles graveyard Test Mid, Test Mid
+    and all pass
+    then seat 1 exile has Test Mid x2
+    and seat 1 graveyard has Test Small x1
+    and seat 1 life is 33
+
+test "more mana value than asked may be exiled"
+    given seat 1 graveyard: Test Mid x2, Test Small x1
+    and seat 1 hand: Test Clue x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clue
+    and all pass
+    and seat 1 pays the cost
+    and seat 1 exiles graveyard Test Mid, Test Mid, Test Small
+    then seat 1 exile has Test Mid x2
+    and seat 1 exile has Test Small x1
+
+test "a player whose graveyard has too little mana value cannot choose to collect evidence"
+    given seat 1 graveyard: Test Mid x1, Test Small x1
+    and seat 1 hand: Test Clue x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clue
+    and all pass
+    then the stack is empty
+    and seat 1 graveyard has Test Mid x1
+    and seat 1 exile is empty
+    and seat 1 life is 20
+
+test "an ability that costs evidence cannot be activated when the graveyard has too little mana value"
+    given seat 1 graveyard: Test Mid x1, Test Small x1
+    and seat 1 battlefield: Test File x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test File ability 0
+
+test "a spell knows that evidence was collected as it was cast"
+    given seat 1 graveyard: Test Mid x2
+    and seat 1 hand: Test Verdict x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Verdict
+    and seat 1 chooses option 0
+    and seat 1 exiles graveyard Test Mid, Test Mid
+    and all pass
+    then seat 1 exile has Test Mid x2
+    and seat 1 life is 26
+
+test "evidence collected for another object does not count for the spell"
+    given seat 1 graveyard: Test Mid x4
+    and seat 1 battlefield: Test File x1
+    and seat 1 hand: Test Verdict x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test File
+    and seat 1 exiles graveyard Test Mid, Test Mid
+    and all pass
+    then seat 1 life is 22
+    when seat 1 casts Test Verdict
+    and seat 1 chooses option 1
+    and all pass
+    then seat 1 graveyard has Test Mid x2
+    and seat 1 life is 23

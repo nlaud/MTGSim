@@ -1,0 +1,64 @@
+rule 702.157a
+rule 702.157b
+title Squad creates a token copy for each time it was paid
+
+card "Test Trooper" {0} Creature - Soldier 2/2: Squad {2}
+card "Test Twin Trooper" {0} Creature - Soldier 2/2: Squad {1}\nSquad {2}
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Zap" {0} Instant: Destroy target creature.
+card "Test Blink" {0} Instant: Exile target creature, then return it to the battlefield under its owner's control.
+card "Test Twin Spell" {0} Instant: Copy target creature spell you control.
+
+test "each payment creates a token copy"
+    given seat 1 battlefield: Test Wastes x6
+    and seat 1 hand: Test Trooper x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Trooper (Paying 3)"
+    and all pass
+    then seat 1 battlefield has Test Trooper x4
+    and the stack is empty
+
+test "without a payment nothing triggers"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Trooper x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Trooper (Paying 0)"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then the stack is empty
+    and seat 1 battlefield has Test Trooper x1
+
+test "each instance counts its own payments"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Twin Trooper x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Twin Trooper (Paying 2,1)"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 battlefield has Test Twin Trooper x1
+    when seat 1 passes priority
+    and seat 2 passes priority
+    and all pass
+    then seat 1 battlefield has Test Twin Trooper x4
+
+test "a creature that left is still copied"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Trooper x1, Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Trooper (Paying 1)"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 casts Test Zap targeting seat 1 "Test Trooper"
+    and all pass
+    then seat 1 battlefield has Test Trooper x1
+    and seat 1 graveyard has Test Trooper x1
+
+test "a creature that returns was not paid for"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Trooper x1, Test Blink x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Trooper (Paying 1)"
+    and all pass
+    and seat 1 casts Test Blink targeting seat 1 "Test Trooper"
+    and all pass
+    then seat 1 battlefield has Test Trooper x2

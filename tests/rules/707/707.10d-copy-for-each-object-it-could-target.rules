@@ -6,6 +6,7 @@ card "Test Bear" {1}{G} Creature - Bear 2/2
 card "Test Giant" {3}{G}{G} Creature - Giant 4/4
 card "Test Zap" {U} Instant: ~ deals 2 damage to target creature.
 card "Test Duo Zap" {U} Instant: ~ deals 1 damage to target creature. ~ deals 1 damage to target player.
+card "Test Boost" {U} Instant: Put a +1/+1 counter on target creature.
 card "Test Dancer" {1}{U} Creature - Human Wizard 3/3: Whenever you cast an instant or sorcery spell, copy that spell for each other creature you control that the spell could target. Each copy gets one creature of its own.
 
 test "each other creature you control gets a copy of the spell"
@@ -33,3 +34,18 @@ test "a copy is not made for an object that cannot be every target of the spell"
     and all pass
     then seat 1 battlefield has Test Bear x2
     and seat 2 life is 19
+
+test "each creature of a group is the target of a copy of its own"
+    given seat 1 battlefield: Test Island x1, Test Dancer x1, Test Bear x3
+    and seat 1 hand: Test Boost x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Boost targeting seat 1 "Test Dancer"
+    and seat 1 pays automatically
+    and seat 1 passes
+    and seat 2 passes
+    and seat 1 passes
+    and seat 2 passes
+    then seat 1 battlefield has Test Bear x1 counters +1/+1: 1
+    when all pass
+    then seat 1 battlefield has Test Bear x3 counters +1/+1: 1
+    and seat 1 battlefield has Test Dancer x1 counters +1/+1: 1

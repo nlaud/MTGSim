@@ -4,7 +4,7 @@ title The stickers of cards that become one permanent are all on that permanent,
 
 card "Test Plains" Land - Plains
 card "Test Forest" Land - Forest
-card "Test Hound" {2} Creature - Dog 2/2: {1}: Exile this creature and Test Hunter, then meld them into Test Chimera.
+card "Test Hound" {2} Creature - Dog 2/2: {1}: If you both own and control this creature and a creature named Test Hunter, exile them, then meld them into Test Chimera.
 card "Test Hunter" {3} Creature - Human 3/3
 card "Test Chimera" Creature - Dog Human 6/6: Trample
 card "Test Bear" {1}{G} Creature - Bear 2/2
@@ -16,14 +16,13 @@ card "Test Crypt" {0} Enchantment: You may cast creature spells from your gravey
 
 test "a melded permanent has the stickers of both cards in their order"
     given seat 1 battlefield: Test Plains x1, Test Hound x1, Test Hunter x1
-    and seat 1 hand: Test Name Rite x2
-    and seat 1 stickers: name Dark, name Old
+    and seat 1 hand: Test Name Rite x1, Test Power Rite x1
+    and seat 1 stickers: pt 7/7, name Old
     given turn 1 main1, seat 1
-    when seat 1 casts Test Name Rite
+    when seat 1 casts Test Power Rite
     and all pass
     and seat 1 chooses sticker 1
     and seat 1 puts the sticker on "Test Hunter"
-    and seat 1 puts the sticker after word 0
     and seat 1 casts Test Name Rite
     and all pass
     and seat 1 chooses sticker 2
@@ -32,8 +31,9 @@ test "a melded permanent has the stickers of both cards in their order"
     and seat 1 activates Test Hound ability 0
     and seat 1 pays automatically
     and all pass
-    then seat 1 has a permanent named "Old Dark Test Chimera"
-    and seat 1 "Old Dark Test Chimera" has 2 stickers
+    then seat 1 has a permanent named "Old Test Chimera"
+    and seat 1 "Old Test Chimera" has 2 stickers
+    and "Old Test Chimera" is 7/7
 
 test "a stickered creature that is mutated over keeps its sticker on the merged permanent"
     given seat 1 battlefield: Test Forest x3, Test Bear x1

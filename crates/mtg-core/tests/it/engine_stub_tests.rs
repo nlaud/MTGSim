@@ -267,6 +267,7 @@ fn cant_be_blocked_by_more_than_one_limits_blockers() {
                 assert!(legal_attackers.contains(&wolf));
                 game.submit(Decision::DeclareAttackers {
                     attacks: vec![(wolf, Qty::ONE, defenders[0])],
+                    bands: Vec::new(),
                 })
                 .unwrap();
             }
@@ -315,13 +316,16 @@ fn affected_ref_names_the_source_and_a_target() {
                             Filter::Controller(TargetController::Opponent),
                         ]),
                     ))),
+                    cant_be_regenerated: false,
                 },
                 Effect::Sacrifice {
                     target: Affected::Ref(ObjRef::Source),
+                    by_its_controller: false,
                 },
             ],
             is_mana_ability: false,
             restrictions: vec![],
+            keyword: None,
         }],
     ));
     cat.add(creature("test-victim", "Ox", 2, vec![]));
@@ -374,6 +378,7 @@ fn a_lone_vehicle_is_not_offered_crew() {
                 effects: vec![],
                 is_mana_ability: false,
                 restrictions: vec![],
+                keyword: None,
             }],
             ..CardFace::default()
         },
@@ -418,6 +423,7 @@ fn creating_zero_tokens_makes_nothing() {
             }],
             is_mana_ability: false,
             restrictions: vec![],
+            keyword: None,
         }],
     ));
     let mut game = new_game(cat);
@@ -454,9 +460,11 @@ fn an_aura_in_the_graveyard_is_attached_to_nothing() {
             costs: vec![],
             effects: vec![Effect::Sacrifice {
                 target: Affected::Filtered(Filter::SelfRef),
+                by_its_controller: false,
             }],
             is_mana_ability: false,
             restrictions: vec![],
+            keyword: None,
         }],
     ));
     cat.add(CardDef::from_face(
@@ -523,6 +531,7 @@ fn an_ability_that_taps_its_source_cannot_use_its_mana() {
                     }],
                     is_mana_ability: true,
                     restrictions: vec![],
+                    keyword: None,
                 },
                 Ability::Activated {
                     costs: vec![
@@ -539,6 +548,7 @@ fn an_ability_that_taps_its_source_cannot_use_its_mana() {
                     }],
                     is_mana_ability: false,
                     restrictions: vec![],
+                    keyword: None,
                 },
             ],
             ..CardFace::default()
@@ -582,6 +592,7 @@ fn forest_def() -> CardDef {
                 }],
                 is_mana_ability: true,
                 restrictions: vec![],
+                keyword: None,
             }],
             ..CardFace::default()
         },
@@ -613,6 +624,7 @@ fn a_land_can_pay_for_the_ability_that_sacrifices_it() {
             }],
             is_mana_ability: false,
             restrictions: vec![],
+            keyword: None,
         }],
     ));
     let mut game = new_game(cat);
@@ -658,6 +670,7 @@ fn activate_actions_flag_mana_abilities() {
             }],
             is_mana_ability: false,
             restrictions: vec![],
+            keyword: None,
         }],
     ));
     let mut game = new_game(cat);

@@ -1,0 +1,479 @@
+rule 502.1
+rule 603.10b
+rule 610.4
+rule 610.4a
+rule 610.4b
+rule 610.4c
+rule 610.4d
+rule 702.26a
+rule 702.26b
+rule 702.26c
+rule 702.26d
+rule 702.26e
+rule 702.26f
+rule 702.26g
+rule 702.26h
+rule 702.26i
+rule 702.26j
+rule 702.26k
+rule 702.26m
+rule 702.26n
+rule 702.26p
+rule 703.4a
+title A phased-out permanent is treated as though it does not exist
+
+card "Test Forest" Land - Forest
+card "Test Island" Land - Island
+card "Test Card" {5} Sorcery: Draw a card.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Drake" {0} Creature - Drake 3/3: Phasing
+card "Test Twice" {0} Creature - Drake 3/3: Phasing\nPhasing
+card "Test Hourglass" {0} Artifact: {0}: Target nonland permanent phases out.
+card "Test Census" {0} Sorcery: You gain 1 life for each Bear you control.
+card "Test Purge" {0} Sorcery: Destroy all nonartifact creatures.
+card "Test Growth" {0} Instant: Bears and Drakes you control get +1/+1 until end of turn.
+card "Test Steal" {0} Sorcery: Gain control of target nonland creature until end of turn.
+card "Test Helm" {0} Artifact - Equipment: Equipped creature gets +2/+0.\nEquip {0}
+card "Test Robe" {0} Enchantment - Aura: Enchant creature\nEnchanted creature gets +0/+3.
+card "Test Curse" {0} Enchantment - Aura: Enchant player\nAt the beginning of your upkeep, enchanted player loses 1 life.
+card "Test Herald" {0} Creature - Human 1/1: Whenever this creature phases in, you gain 2 life.\nWhenever this creature phases out, you gain 30 life.\nWhen this creature leaves the battlefield, you lose 5 life.\nWhen this creature enters, you lose 5 life.
+card "Test Watch" {0} Artifact: Whenever another permanent phases out, you gain 1 life.
+card "Test Prison" {0} Enchantment: When this enchantment enters, target nonland creature phases out until this enchantment leaves the battlefield.
+card "Test Twin" {0} Creature - Human 1/1: Whenever another creature phases in, you gain 1 life.
+card "Test Thaw" {0} Sorcery: Destroy all enchantments.
+card "Test Break" {0} Instant: Destroy target noncreature permanent.
+card "Test Shock" {0} Instant: Test Shock deals 1 damage to target creature.
+card "Test Lock" {0} Artifact: Permanents can't phase in.
+card "Test Veil" {0} Instant: All nonland permanents you control phase out.
+card "Test Warp" {0} Sorcery: Skip your next untap step.
+card "Test Cage" {0} Enchantment: When this enchantment enters, exile target creature until this enchantment leaves the battlefield.
+card "Test Leash" {0} Creature - Human 1/1: When this creature enters, gain control of target creature for as long as you control this creature.
+card "Test Ox" {0} Creature - Ox 0/4
+card "Test Snap" {0} Artifact: Whenever an Equipment you control becomes unattached, you gain 9 life.
+card "Test Storm" {0} Sorcery: All nonland permanents phase out.
+card "Test Snare" {0} Creature - Human 1/1: Flash\nWhen this creature enters, target Bear phases out until this creature leaves the battlefield.
+card "Test Den" {0} Sorcery: Create a 2/3 green Bear creature token. Put three +1/+1 counters on it.
+card "Test Bond" {0} Artifact: Whenever an Equipment you control becomes attached, you gain 7 life.
+
+test "phasing leaves in one untap step and returns in the next, before untapping"
+    given seat 1 battlefield: Test Drake x3 tapped, Test Forest x1
+    and seat 2 battlefield: Test Drake x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 2 main1, seat 2
+    then seat 1 battlefield has Test Drake x3
+    when the game reaches turn 3 upkeep
+    then seat 1 phased-out has Test Drake x3
+    and seat 1 battlefield has Test Drake x0
+    and seat 2 battlefield has Test Drake x1
+    when the game reaches turn 4 upkeep
+    then seat 1 phased-out has Test Drake x3
+    and seat 2 phased-out has Test Drake x1
+    when the game reaches turn 5 upkeep
+    then seat 1 battlefield has Test Drake x3
+    and seat 1 phased-out is empty
+    and Test Drake is untapped
+    when seat 1 passes priority
+
+test "two instances of phasing do the same as one"
+    given seat 1 battlefield: Test Twice x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 2 main1, seat 2
+    when the game reaches turn 3 upkeep
+    then seat 1 phased-out has Test Twice x1
+    when the game reaches turn 5 upkeep
+    then seat 1 battlefield has Test Twice x1
+
+test "a phased-out creature is not counted, destroyed, pumped or targeted"
+    given seat 1 battlefield: Test Bear x3, Test Hourglass x1
+    and seat 1 hand: Test Census x1, Test Growth x1, Test Purge x1, Test Shock x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hourglass targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 phased-out has Test Bear x1
+    and seat 1 battlefield has Test Bear x2
+    when seat 1 casts Test Census
+    and all pass
+    then seat 1 life is 22
+    when seat 1 casts Test Growth
+    and all pass
+    then seat 1 battlefield has Test Bear x2
+    when seat 1 casts Test Purge
+    and all pass
+    then seat 1 graveyard has Test Bear x2
+    and seat 1 cannot cast Test Shock
+    when the game reaches turn 3 upkeep
+    then seat 1 battlefield has Test Bear x1
+    and Test Bear is 2/2
+
+test "a spell whose target phased out does nothing"
+    given seat 1 battlefield: Test Bear x1, Test Hourglass x1
+    and seat 2 hand: Test Shock x1
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 casts Test Shock targeting seat 1 "Test Bear"
+    and seat 2 passes priority
+    and seat 1 activates Test Hourglass targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 phased-out has Test Bear x1
+    and seat 2 graveyard has Test Shock x1
+
+test "phasing causes no enters or leaves trigger, and its own triggers work"
+    given seat 1 battlefield: Test Herald x1, Test Hourglass x1, Test Watch x1
+    and seat 2 battlefield: Test Watch x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hourglass targeting seat 1 "Test Herald"
+    and all pass
+    then seat 1 life is 51
+    and seat 2 life is 21
+    when the game reaches turn 3 upkeep
+    and all pass
+    then seat 1 life is 53
+
+test "a permanent that phases out sees the others that phase out with it"
+    given seat 1 battlefield: Test Watch x1, Test Bear x2
+    and seat 1 hand: Test Veil x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Veil
+    and all pass
+    then seat 1 life is 22
+    and seat 1 battlefield is empty
+
+test "counters, damage and tokens stay, and damage wears off"
+    given seat 1 battlefield: Test Hourglass x1
+    and seat 1 hand: Test Den x1, Test Shock x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Den
+    and all pass
+    then Bear is 5/6
+    when seat 1 casts Test Shock targeting seat 1 "Bear"
+    and all pass
+    then Bear has 1 damage
+    when seat 1 activates Test Hourglass targeting seat 1 "Bear"
+    and all pass
+    then seat 1 phased-out has Bear x1
+    when the game reaches turn 3 upkeep
+    then seat 1 battlefield has Bear x1
+    and Bear is 5/6
+    and Bear has 0 damage
+
+test "an effect until end of turn does not wait for a phased-out creature"
+    given seat 1 battlefield: Test Hourglass x1, Test Bear x1
+    and seat 1 hand: Test Growth x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Growth
+    and all pass
+    then Test Bear is 3/3
+    when seat 1 activates Test Hourglass targeting seat 1 "Test Bear"
+    and all pass
+    and the game reaches turn 3 upkeep
+    then Test Bear is 2/2
+
+test "a stolen creature phases in for the player who had it, and goes home"
+    given seat 1 battlefield: Test Hourglass x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Steal x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Steal targeting seat 2 "Test Bear"
+    and all pass
+    and seat 1 activates Test Hourglass targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 phased-out has Test Bear x1
+    when the game reaches turn 2 upkeep
+    then seat 2 battlefield is empty
+    when the game reaches turn 3 upkeep
+    then seat 2 battlefield has Test Bear x1
+
+test "a control effect that watches a creature ends when that creature phases out"
+    given seat 1 battlefield: Test Hourglass x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Leash x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Leash
+    and all pass
+    and seat 1 targets seat 2 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    when seat 1 activates Test Hourglass targeting seat 1 "Test Leash"
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+    when the game reaches turn 3 upkeep
+    then seat 1 battlefield has Test Leash x1
+    and seat 2 battlefield has Test Bear x1
+
+test "attached permanents go and come back with their creature"
+    given seat 1 battlefield: Test Hourglass x1, Test Bear x1, Test Helm x1, Test Bond x1
+    and seat 2 hand: Test Robe x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Robe targeting seat 1 "Test Bear"
+    and all pass
+    and the game reaches turn 3 main1
+    and seat 1 activates Test Helm targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 4/5
+    and seat 1 life is 27
+    when seat 1 activates Test Hourglass targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 phased-out has Test Bear x1
+    and seat 1 phased-out has Test Helm x1
+    and seat 2 phased-out has Test Robe x1
+    when the game reaches turn 4 upkeep
+    then seat 2 phased-out has Test Robe x1
+    when the game reaches turn 5 upkeep
+    then Test Bear is 4/5
+    and seat 2 battlefield has Test Robe x1
+    and seat 1 life is 27
+
+test "attached permanents that would phase out twice phase out with their creature"
+    given seat 1 battlefield: Test Hourglass x1, Test Bear x1, Test Helm x1, Test Lock x1
+    and seat 1 hand: Test Veil x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Helm targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Veil
+    and all pass
+    then seat 1 battlefield is empty
+    when the game reaches turn 3 upkeep
+    then Test Bear is 4/2
+
+test "an Aura that phases out with its creature waits for that creature"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Storm x1
+    and seat 2 hand: Test Robe x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Robe targeting seat 1 "Test Bear"
+    and all pass
+    and the game reaches turn 3 main1
+    and seat 1 casts Test Storm
+    and all pass
+    and the game reaches turn 4 main1
+    then seat 2 phased-out has Test Robe x1
+    when the game reaches turn 5 main1
+    then Test Bear is 2/5
+
+test "an Equipment that phased out alone returns to its creature"
+    given seat 1 battlefield: Test Hourglass x1, Test Bear x1, Test Helm x1, Test Bond x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Helm targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 activates Test Hourglass targeting seat 1 "Test Helm"
+    and all pass
+    then Test Bear is 2/2
+    when the game reaches turn 3 upkeep
+    then Test Bear is 4/2
+    and seat 1 life is 27
+
+test "an Equipment and an Aura whose creature died phase in unattached"
+    given seat 1 battlefield: Test Hourglass x1, Test Bear x1, Test Helm x1, Test Snap x1
+    and seat 1 hand: Test Robe x1, Test Purge x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Robe targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 activates Test Helm targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 activates Test Hourglass targeting seat 1 "Test Helm"
+    and all pass
+    and seat 1 activates Test Hourglass targeting seat 1 "Test Robe"
+    and all pass
+    and seat 1 casts Test Purge
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+    when the game reaches turn 3 main1
+    then seat 1 battlefield has Test Helm x1
+    and seat 1 graveyard has Test Robe x1
+    and seat 1 life is 20
+
+test "a permanent phased out until another leaves waits for it"
+    given seat 1 hand: Test Prison x1, Test Break x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Prison
+    and all pass
+    then seat 2 phased-out has Test Bear x1
+    when the game reaches turn 5 main1
+    then seat 2 phased-out has Test Bear x1
+    when seat 1 casts Test Break targeting seat 1 "Test Prison"
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+
+test "nothing phases out until a permanent leaves when it already left"
+    given seat 1 hand: Test Prison x1, Test Break x1
+    and seat 1 battlefield: Test Watch x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Prison
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 casts Test Break targeting seat 1 "Test Prison"
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+    and seat 2 phased-out is empty
+    and seat 1 life is 20
+
+test "phasing out does not end an exile that lasts until the permanent leaves"
+    given seat 1 hand: Test Cage x1
+    and seat 1 battlefield: Test Hourglass x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cage
+    and all pass
+    then seat 2 exile has Test Bear x1
+    when seat 1 activates Test Hourglass targeting seat 1 "Test Cage"
+    and all pass
+    then seat 1 phased-out has Test Cage x1
+    and seat 2 exile has Test Bear x1
+
+test "nothing phases in while a permanent forbids it"
+    given seat 1 battlefield: Test Hourglass x1, Test Bear x1
+    and seat 2 battlefield: Test Lock x1
+    and seat 1 hand: Test Break x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hourglass targeting seat 1 "Test Bear"
+    and all pass
+    and the game reaches turn 3 main1
+    then seat 1 phased-out has Test Bear x1
+    when seat 1 casts Test Break targeting seat 2 "Test Lock"
+    and all pass
+    then seat 1 phased-out has Test Bear x1
+    when the game reaches turn 5 upkeep
+    then seat 1 battlefield has Test Bear x1
+
+test "a skipped untap step skips phasing"
+    given seat 1 battlefield: Test Drake x1
+    and seat 1 hand: Test Warp x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Warp
+    and all pass
+    and the game reaches turn 3 upkeep
+    then seat 1 battlefield has Test Drake x1
+    when the game reaches turn 5 upkeep
+    then seat 1 phased-out has Test Drake x1
+
+test "the phased-out permanents of a player who leaves leave too"
+    given seat 3 life: 20
+    and seat 1 battlefield: Test Hourglass x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hourglass targeting seat 2 "Test Bear"
+    and all pass
+    then seat 2 phased-out has Test Bear x1
+    when seat 2 concedes
+    then seat 2 phased-out is empty
+
+test "a creature phased out under a player who left comes back after the turn they miss"
+    given seat 3 life: 20
+    and seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Hourglass x1
+    and seat 2 hand: Test Steal x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    and seat 3 library: Test Card x9
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Steal targeting seat 1 "Test Bear"
+    and all pass
+    and seat 2 activates Test Hourglass targeting seat 2 "Test Bear"
+    and all pass
+    then seat 2 phased-out has Test Bear x1
+    when the game reaches turn 3 main1
+    and seat 2 concedes
+    and the game reaches turn 4 main1
+    then seat 1 battlefield is empty
+    when the game reaches turn 5 upkeep
+    then seat 1 battlefield has Test Bear x1
+
+test "an attacker and a blocker that phase out leave combat"
+    given seat 1 battlefield: Test Bear x1, Test Drake x1, Test Hourglass x1
+    and seat 2 battlefield: Test Ox x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2 and Test Drake against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Drake with Test Ox
+    and seat 1 activates Test Hourglass targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 activates Test Hourglass targeting seat 2 "Test Ox"
+    and all pass
+    and the game reaches turn 1 main2
+    then seat 2 life is 20
+    and seat 1 phased-out has Test Bear x1
+    and seat 2 phased-out has Test Ox x1
+
+test "a creature that waited phased out has been there since the turn began"
+    given seat 1 hand: Test Bear x1, Test Prison x1, Test Break x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and all pass
+    and seat 1 casts Test Prison
+    and all pass
+    then seat 1 phased-out has Test Bear x1
+    when the game reaches turn 3 main1
+    and seat 1 casts Test Break targeting seat 1 "Test Prison"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    when the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Bear against seat 2
+    and the game reaches turn 3 main2
+    then seat 2 life is 18
+
+test "an attacker that phases out and in again in one combat is no longer attacking"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Snare x1, Test Shock x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and seat 1 casts Test Snare
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 phased-out has Test Bear x1
+    when seat 1 casts Test Shock targeting seat 1 "Test Snare"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 battlefield has Test Bear x1
+    when the game reaches turn 1 main2
+    then seat 2 life is 20
+
+test "permanents held by two others that leave together phase in together"
+    given seat 1 hand: Test Prison x2, Test Thaw x1
+    and seat 2 battlefield: Test Twin x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Prison
+    and all pass
+    and seat 1 casts Test Prison
+    and all pass
+    then seat 2 phased-out has Test Twin x2
+    when seat 1 casts Test Thaw
+    and all pass
+    then seat 2 battlefield has Test Twin x2
+    and seat 2 life is 22

@@ -1,0 +1,105 @@
+rule 702.173a
+title A spell costs its freerunning cost after combat damage from an Assassin or a commander
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Blade" {0} Creature - Human Assassin 2/2
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Chief" {0} Legendary Creature - Human 2/2
+card "Test Shadow" {5} Creature - Assassin 3/3: Freerunning {1}\nWhen this creature enters, if its freerunning cost was paid, you gain 4 life.
+card "Test Ledger" {3} Sorcery: You gain 1 life.\nFreerunning—Pay 2 life.
+card "Test Guild" {0} Enchantment: Bear spells you cast have freerunning {1}.
+card "Test Cub" {4} Creature - Bear 1/1
+card "Test Fall" {0} Instant: Destroy target creature.
+card "Test Change" {0} Instant: Target creature becomes a Bear in addition to its other types until end of turn.
+card "Test Theft" {0} Creature - Rogue 1/1: When this creature enters, gain control of target creature an opponent controls for as long as you control this creature.
+
+test "after an Assassin hits a player the lower cost can be paid"
+    given seat 1 battlefield: Test Wastes x1, Test Blade x1
+    and seat 1 hand: Test Shadow x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Shadow
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Blade against seat 2
+    and the game reaches turn 1 main2
+    then seat 2 life is 18
+    when seat 1 casts "Test Shadow (Freerunning)"
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Shadow x1
+    and seat 1 life is 24
+
+test "a creature that is no Assassin and no commander does not count"
+    given seat 1 battlefield: Test Wastes x1, Test Bear x1
+    and seat 1 hand: Test Shadow x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and the game reaches turn 1 main2
+    then seat 2 life is 18
+    and seat 1 cannot cast Test Shadow
+
+test "your commander counts whatever its type"
+    given seat 1 commander: Test Chief
+    and seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Shadow x1
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Chief
+    and all pass
+    and the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Chief against seat 2
+    and the game reaches turn 3 main2
+    then seat 1 can cast Test Shadow
+
+test "an Assassin of an opponent does not count for you"
+    given seat 2 battlefield: Test Blade x1
+    and seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Ledger x1
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    given turn 2 declareattackers, seat 2
+    when seat 2 attacks with Test Blade against seat 1
+    and the game reaches turn 3 main1
+    then seat 1 cannot cast Test Ledger
+
+test "the Assassin may be gone when the spell is cast"
+    given seat 1 battlefield: Test Wastes x1, Test Blade x1
+    and seat 1 hand: Test Shadow x1, Test Fall x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Blade against seat 2
+    and the game reaches turn 1 main2
+    and seat 1 casts Test Fall targeting seat 1 "Test Blade"
+    and all pass
+    then seat 1 battlefield has Test Blade x0
+    and seat 1 can cast Test Shadow
+
+test "the damage counts only in the turn it was dealt"
+    given seat 1 battlefield: Test Wastes x1, Test Blade x1
+    and seat 1 hand: Test Shadow x1
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Blade against seat 2
+    and the game reaches turn 3 main1
+    then seat 1 cannot cast Test Shadow
+
+test "the cost can be more than mana"
+    given seat 1 battlefield: Test Blade x1
+    and seat 1 hand: Test Ledger x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Blade against seat 2
+    and the game reaches turn 1 main2
+    and seat 1 casts "Test Ledger (Freerunning)"
+    then seat 1 life is 18
+    when all pass
+    then seat 1 life is 19
+
+test "an effect can give freerunning to other spells"
+    given seat 1 battlefield: Test Wastes x1, Test Blade x1, Test Guild x1
+    and seat 1 hand: Test Cub x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Blade against seat 2
+    and the game reaches turn 1 main2
+    and seat 1 casts "Test Cub (Freerunning)"
+    and all pass
+    then seat 1 battlefield has Test Cub x1

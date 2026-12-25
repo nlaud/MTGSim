@@ -5,7 +5,7 @@ import type { GroupView } from "./GroupView";
 import type { ManaPool } from "./ManaPool";
 import type { Qty } from "./Qty";
 
-export type PlayerSeatView = { seat: number, life: Qty, manaPool: ManaPool, handCount: Qty, hand: Array<GroupView> | null, libraryCount: Qty, 
+export type PlayerSeatView = { seat: number, life: Qty, manaPool: ManaPool, handCount: Qty, hand: Array<GroupView> | null, libraryCount: Qty, libraryShuffles: number, 
 /**
  * The top card of the library when an effect has its player play with it revealed
  * (rule 401.5).
@@ -16,4 +16,4 @@ libraryTop: GroupView | null, graveyard: Array<GroupView>,
  * in the graveyard or an Adventure card on an adventure in exile (rule 601.2a), whether it
  * can cast them now or not. Each names a group of the graveyard or exile.
  */
-castableOutsideHand: Array<GroupId>, hasLeft: boolean, controlledBy: number | null, counters?: { [key in CounterKind]?: Qty }, revealedHandCards?: Array<GroupView>, };
+castableOutsideHand: Array<GroupId>, suspended: Array<GroupId>, hasLeft: boolean, castsNoMoreSpells: boolean, citysBlessing: boolean, enduringStory: boolean, speed: number | null, controlledBy: number | null, counters?: { [key in CounterKind]?: Qty }, revealedHandCards?: Array<GroupView>, };

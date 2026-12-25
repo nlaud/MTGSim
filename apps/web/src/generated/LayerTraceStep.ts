@@ -2,7 +2,7 @@
 import type { EffectDuration } from "./EffectDuration";
 import type { EffectId } from "./EffectId";
 import type { GroupId } from "./GroupId";
-import type { KeywordId } from "./KeywordId";
+import type { KeywordAbility } from "./KeywordAbility";
 import type { Layer } from "./Layer";
 
-export type LayerTraceStep = { layer: Layer, effectId: EffectId | null, sourceGroup: GroupId | null, sourceName: string | null, timestamp: bigint, characteristic: string, valueAfter: string, duration: EffectDuration | null, grantedKeywords: Array<KeywordId>, };
+export type LayerTraceStep = { layer: Layer, effectId: EffectId | null, sourceGroup: GroupId | null, sourceName: string | null, timestamp: bigint, characteristic: string, valueAfter: string, duration: EffectDuration | null, grantedKeywords: Array<KeywordAbility>, };

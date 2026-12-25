@@ -1,0 +1,55 @@
+rule 702.17c
+rule 702.18b
+rule 702.20c
+title Multiple instances of reach, shroud, and vigilance are redundant
+
+card "Test Green" Land - Forest
+card "Test Blue" Land - Island
+card "Test White" Land - Plains
+card "Test Twin Spider" {1}{G} Creature - Spider 1/3: Reach. Reach.
+card "Test Flyer" {1}{U} Creature - Bird 2/2: Flying.
+card "Test Strip Reach" {G} Instant: Target creature loses reach until end of turn.
+card "Test Twin Mist" {1}{U} Creature - Spirit 2/2: Shroud. Shroud.
+card "Test Strip Shroud" {U} Instant: Each creature loses shroud until end of turn.
+card "Test Bolt" {U} Instant: Return target creature to its owner's hand.
+card "Test Twin Knight" {1}{W} Creature - Human 2/2: Vigilance. Vigilance.
+card "Test Strip Vig" {W} Instant: Target creature loses vigilance until end of turn.
+
+test "multiple instances of reach are redundant"
+    given seat 1 battlefield: Test Flyer x1
+    and seat 2 battlefield: Test Twin Spider x1, Test Green x1
+    and seat 2 hand: Test Strip Reach x1
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 casts Test Strip Reach targeting seat 2 "Test Twin Spider"
+    and seat 2 pays automatically
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Flyer against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Flyer with Test Twin Spider
+
+test "multiple instances of shroud are redundant"
+    given seat 1 battlefield: Test Twin Mist x1
+    and seat 2 battlefield: Test Blue x2
+    and seat 2 hand: Test Strip Shroud x1, Test Bolt x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Strip Shroud
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 casts Test Bolt targeting seat 1 "Test Twin Mist"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 hand has Test Twin Mist x1
+
+test "multiple instances of vigilance are redundant"
+    given seat 1 battlefield: Test Twin Knight x1, Test White x1
+    and seat 1 hand: Test Strip Vig x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Strip Vig targeting seat 1 "Test Twin Knight"
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Twin Knight against seat 2
+    and all pass
+    then Test Twin Knight is tapped

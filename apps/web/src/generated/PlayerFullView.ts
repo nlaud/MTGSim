@@ -6,10 +6,10 @@ import type { GroupView } from "./GroupView";
 import type { ManaPool } from "./ManaPool";
 import type { Qty } from "./Qty";
 
-export type PlayerFullView = { seat: number, life: Qty, manaPool: ManaPool, hand: Array<Group>, library: Array<Group>, graveyard: Array<Group>, 
+export type PlayerFullView = { seat: number, life: Qty, manaPool: ManaPool, hand: Array<Group>, library: Array<Group>, libraryShuffles: number, graveyard: Array<Group>, 
 /**
  * The cards outside the hand this player has a way to cast, such as a card with flashback
  * in the graveyard or an Adventure card on an adventure in exile (rule 601.2a), whether it
  * can cast them now or not. Each names a group of the graveyard or exile.
  */
-castableOutsideHand: Array<GroupId>, hasLeft: boolean, controlledBy: number | null, counters?: { [key in CounterKind]?: Qty }, revealedHandCards?: Array<GroupView>, };
+castableOutsideHand: Array<GroupId>, suspended: Array<GroupId>, hasLeft: boolean, castsNoMoreSpells: boolean, citysBlessing: boolean, enduringStory: boolean, speed: number | null, controlledBy: number | null, counters?: { [key in CounterKind]?: Qty }, revealedHandCards?: Array<GroupView>, };

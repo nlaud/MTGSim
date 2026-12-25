@@ -1,0 +1,147 @@
+rule 702.138a
+rule 702.138b
+rule 702.138c
+rule 702.138d
+title Escape casts a card from the graveyard for its escape cost, and the permanent knows that it escaped
+
+card "Test Brute" {4}{R} Creature - Giant 4/4: Escape - {R}, Exile two other cards from your graveyard.\nThis creature escapes with five +1/+1 counters on it.
+card "Test Titan" {R} Creature - Giant 6/6: When this creature enters, sacrifice it unless it escaped.\nEscape - {R}{R}, Exile two other cards from your graveyard.
+card "Test Gorgon" {4}{R} Creature - Gorgon 2/2: Escape - {R}, Exile two other cards from your graveyard.\nThis creature escapes with four +1/+1 counters on it. When it enters this way, you gain 3 life.
+card "Test Ghost" {4}{R} Creature - Spirit 2/2: Escape - {R}, Exile two other cards from your graveyard.\nThis creature escapes with "At the beginning of your upkeep, you gain 9 life."
+card "Test Flame" {4}{R} Instant: You gain 3 life.\nEscape - {R}, Exile two other cards from your graveyard.
+card "Test Mountain" Land - Mountain
+card "Test Junk" {5} Artifact
+card "Test Scrap" {5} Artifact
+card "Test No" {0} Instant: Counter target spell.
+card "Test Underworld" {0} Enchantment: Each red card in your graveyard has escape. The escape cost is equal to the card's mana cost plus exile two other cards from your graveyard.
+card "Test Bear" {1}{R} Creature - Bear 2/2
+card "Test Seal" {0} Enchantment: Creatures lose all abilities.
+card "Test Blink" {0} Instant: Exile target creature, then return it to the battlefield under its owner's control.
+
+test "the chosen cards are exiled and the creature gets its counters"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 graveyard: Test Brute, Test Junk x2, Test Scrap x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brute
+    and seat 1 exiles graveyard Test Junk, Test Scrap
+    then seat 1 graveyard has Test Junk x1
+    and seat 1 graveyard has Test Scrap x1
+    when all pass
+    then Test Brute has 5 +1/+1 counters
+    and Test Brute is 9/9
+
+test "the card itself does not count as another card"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 graveyard: Test Brute, Test Junk
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Brute
+
+test "a second copy counts as another card"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 graveyard: Test Brute x2, Test Junk
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brute
+    and seat 1 exiles graveyard Test Brute, Test Junk
+    and all pass
+    then seat 1 battlefield has Test Brute x1
+    and seat 1 exile has Test Brute x1
+
+test "from the hand it costs its mana cost and has no counter"
+    given seat 1 battlefield: Test Mountain x5
+    and seat 1 hand: Test Brute x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brute
+    and all pass
+    then Test Brute has 0 +1/+1 counters
+
+test "a permanent that did not escape is sacrificed"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Titan x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Titan
+    and all pass
+    and all pass
+    then seat 1 graveyard has Test Titan x1
+
+test "a permanent that escaped stays"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 graveyard: Test Titan, Test Junk x2, Test Scrap
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Titan
+    and seat 1 exiles graveyard Test Junk, Test Junk
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Titan x1
+
+test "a permanent that leaves and returns did not escape"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 graveyard: Test Brute, Test Junk x2, Test Scrap
+    and seat 1 hand: Test Blink x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brute
+    and seat 1 exiles graveyard Test Junk, Test Junk
+    and all pass
+    and seat 1 casts Test Blink targeting seat 1 "Test Brute"
+    and all pass
+    then Test Brute has 0 +1/+1 counters
+
+test "the linked ability triggers only when it entered this way"
+    given seat 1 battlefield: Test Mountain x6
+    and seat 1 graveyard: Test Gorgon, Test Junk x2, Test Scrap
+    and seat 1 hand: Test Gorgon x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gorgon
+    and all pass
+    then seat 1 life is 20
+
+test "the linked ability triggers after the escape"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 graveyard: Test Gorgon, Test Junk x2, Test Scrap
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gorgon
+    and seat 1 exiles graveyard Test Junk, Test Junk
+    and all pass
+    and all pass
+    then seat 1 life is 23
+    and Test Gorgon is 6/6
+
+test "an ability can belong to the permanent only if it escaped"
+    given seat 1 battlefield: Test Mountain x1, Test Ghost x1
+    and seat 1 library: Test Junk x4
+    and seat 2 library: Test Junk x4
+    and seat 1 graveyard: Test Ghost, Test Junk x2, Test Scrap
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ghost
+    and seat 1 exiles graveyard Test Junk, Test Junk
+    and all pass
+    and the game reaches turn 3 main1
+    then seat 1 life is 29
+
+test "an instant that escaped goes back to the graveyard"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 graveyard: Test Flame, Test Junk x2, Test Scrap
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    and seat 1 casts Test Flame
+    and seat 1 exiles graveyard Test Junk, Test Junk
+    and all pass
+    then seat 1 life is 23
+    and seat 1 graveyard has Test Flame x1
+
+test "a creature keeps its timing"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 graveyard: Test Brute, Test Junk x2
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    then seat 1 cannot cast Test Brute
+
+test "a permanent gives escape for the mana cost and two cards"
+    given seat 1 battlefield: Test Mountain x2, Test Underworld x1
+    and seat 1 graveyard: Test Bear, Test Junk x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 exiles graveyard Test Junk, Test Junk
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 graveyard has Test Junk x1
+    and seat 1 battlefield has Test Mountain tapped x2

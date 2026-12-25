@@ -43,6 +43,7 @@ Each feature file has an H1 with the feature name and a short paragraph, then th
 - [Permanents](permanents.md): tiles and piles, Auras and Equipment, planeswalkers, battles, Sagas, Vehicles, Classes.
 - [Card faces](card-faces.md): face-down, transforming, modal double-faced, meld, mutate and copies.
 - [Casting and mana](casting-and-mana.md): targets, mana payment, modes, X, and costs that sacrifice.
+- [Picks on the table](picks.md): a target for each opponent, one permanent for an effect, a card name, creatures of a pile for a cost, the order of effects on combat damage, the color of a mana trigger, and Cancel during a payment.
 - [Priority and turns](priority-and-turns.md): the pass control, auto pass and full control, the turn bar, loop shortcuts.
 - [Commander](commander.md): the 4-seat Commander game, the command zone, the command zone choice, commander tax.
 - [Designations](designations.md): monarch, initiative, day and night, player counters, emblems.
@@ -54,3 +55,7 @@ Each feature file has an H1 with the feature name and a short paragraph, then th
 - [Rooms](rooms.md): the two doors of a Room on the battlefield, and unlocking them.
 - [Table dialogs](table-dialogs.md): the windows over the table for choices (coin, die, card targets, library order, trigger order, the Why inspector), and their focus.
 - [Stack and triggers](stack-and-triggers.md): the stack panel, triggers, their targets, and the log.
+- [Keyword actions](keyword-actions.md): beholding on the table and in the hand, the Goaded and Regen badges, Clue tokens, fight and exchange targets, doubling, the picks of proliferate, bolster, support, populate and amass, exerting an attacker, revealed cards, and the choices of vote, explore, clash, learn and manifest.
+- [Keyword abilities](keyword-abilities.md): the keyword icons of a tile, protection, ward costs, and the keywords and Auras of a player.
+- [Keywords that change how a card is cast](keyword-casting.md): cycling, kicker, multikicker, buyback and madness.
+- [Combinations of mechanics](combinations.md): a commander cast in other ways, damage that a creature takes instead, an attacker that changes sides, piles that sacrifice their own members, a second Role, a copy of a planeswalker.

@@ -87,6 +87,39 @@ describe('SeatBattlefield', () => {
     expect(header?.querySelector('.zones')).toBeNull();
   });
 
+  it('shows a phased-out permanent with what is attached to it, and takes no click on them', () => {
+    const onTileClick = vi.fn();
+    const permanent = (id: number, attachedTo: number | null = null) =>
+      makeGroupView(id, {
+        state: makeObjectViewState({
+          controller: 1,
+          kind: { kind: 'card', value: 'c1' },
+          attachedTo,
+        }),
+      });
+    const { container } = render(
+      <SeatBattlefield
+        {...defaultProps}
+        cardCache={{ c1: makeCardDetail('Invented Drifter', { oracleId: 'c1' }) }}
+        battlefield={[permanent(20)]}
+        phasedOut={[permanent(21), permanent(22, 21)]}
+        legalTargetIds={[20]}
+        onTileClick={onTileClick}
+      />,
+    );
+    const phasedOut = container.querySelector('.bf-tile.phased-out');
+    expect(phasedOut).toHaveAttribute('data-group-id', '21');
+    expect(phasedOut).not.toHaveAttribute('role', 'button');
+    const attached = phasedOut?.querySelector('.bf-attach.phased-out');
+    expect(attached).toHaveAttribute('data-group-id', '22');
+    if (phasedOut) fireEvent.click(phasedOut);
+    if (attached) fireEvent.click(attached);
+    expect(onTileClick).not.toHaveBeenCalled();
+    const present = container.querySelector('[data-group-id="20"]');
+    if (present) fireEvent.click(present);
+    expect(onTileClick).toHaveBeenCalledTimes(1);
+  });
+
   it('displays active turn indicator when isActivePlayer is true in multiplayer', () => {
     const { container } = render(
       <SeatBattlefield {...defaultProps} playerCount={4} isActivePlayer={true} />,

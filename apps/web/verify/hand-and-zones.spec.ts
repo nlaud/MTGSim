@@ -159,6 +159,7 @@ test('the second hand: a spell cast again from the graveyard', async ({ page }) 
   await moveCard(page, CARD.mountain, 'hand', 'battlefield', me);
   await takeSeat(page, me);
   await expect(flare).toHaveClass(/castable/);
+  await expect(page.locator('.table-notice')).toBeEmpty();
   await openHand(page, 'second');
   await shot(
     page,

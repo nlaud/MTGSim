@@ -1,0 +1,150 @@
+rule 702.51a
+rule 702.51b
+rule 702.51c
+rule 702.51d
+title Convoke taps creatures to pay for generic mana or mana of their color
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Goat" {1} Creature - Goat 1/1
+card "Test New Goat" {0} Creature - Goat 1/1
+card "Test Green Goat" {G} Creature - Goat 1/1
+card "Test Dual Goat" {G}{W} Creature - Goat 1/1
+card "Test Elf" {G} Creature - Elf 1/1: {T}: Add {G}.
+card "Test March" {2} Instant: You gain 4 life.\nConvoke
+card "Test Green March" {G}{G} Instant: You gain 4 life.\nConvoke
+card "Test Tithe" {C}{C} Instant: You gain 4 life.\nConvoke
+card "Test Big March" {2} Instant: You gain 4 life.\nConvoke\nConvoke
+card "Test Tax" {1} Enchantment: Spells cost {1} more to cast.
+card "Test Choir" {2} Enchantment: Creature spells you cast have convoke.
+card "Test Giant" {2} Creature - Giant 5/5
+card "Test Reward" {2} Creature - Giant 2/2: Convoke\nWhen ~ enters, put a +1/+1 counter on each creature that convoked it.
+card "Test Alarm" {1} Enchantment: Whenever a creature you control becomes tapped, you gain 1 life.
+card "Test Loud Goat" {1} Creature - Goat 1/1: Whenever ~ becomes tapped, you gain 1 life.
+
+test "creatures pay the generic mana, also a creature that just came"
+    given seat 1 battlefield: Test Goat x1
+    and seat 1 hand: Test March x1, Test New Goat x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test New Goat
+    and all pass
+    then seat 1 can cast Test March
+    when seat 1 casts unpaid Test March
+    and seat 1 convokes with Test Goat, Test New Goat
+    and all pass
+    then seat 1 life is 24
+    and Test Goat is tapped
+
+test "automatic payment uses creatures when lands do not suffice"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x1
+    and seat 1 hand: Test March x1
+    given turn 1 main1, seat 1
+    when seat 1 casts unpaid Test March
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 24
+    and Test Goat is tapped
+
+test "only a creature of the color pays for colored mana"
+    given seat 1 battlefield: Test Goat x5, Test Green Goat x1
+    and seat 1 hand: Test Green March x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Green March
+
+test "a creature of two colors pays for one mana"
+    given seat 1 battlefield: Test Dual Goat x1, Test Green Goat x1
+    and seat 1 hand: Test Green March x1
+    given turn 1 main1, seat 1
+    when seat 1 casts unpaid Test Green March
+    and seat 1 convokes with Test Green Goat, Test Dual Goat
+    and all pass
+    then seat 1 life is 24
+
+test "a creature does not pay for mana that must be colorless"
+    given seat 1 battlefield: Test Goat x3
+    and seat 1 hand: Test Tithe x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Tithe
+
+test "a tapped creature or a creature of another player does not help"
+    given seat 1 battlefield: Test Goat tapped x1, Test Green Goat x1
+    and seat 2 battlefield: Test Goat x2
+    and seat 1 hand: Test March x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test March
+
+test "convoke pays for the total cost, after increases"
+    given seat 1 battlefield: Test Tax x1, Test Goat x3
+    and seat 1 hand: Test March x2
+    given turn 1 main1, seat 1
+    when seat 1 casts unpaid Test March
+    and seat 1 convokes with Test Goat x3
+    and all pass
+    then seat 1 life is 24
+
+test "a second convoke ability changes nothing"
+    given seat 1 battlefield: Test Goat x1
+    and seat 1 hand: Test Big March x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Big March
+
+test "a creature with a mana ability pays once"
+    given seat 1 battlefield: Test Elf x1
+    and seat 1 hand: Test March x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test March
+
+test "tapping a creature for convoke is no mana ability, and it triggers abilities"
+    given seat 1 battlefield: Test Loud Goat x2
+    and seat 1 hand: Test March x1
+    given turn 1 main1, seat 1
+    when seat 1 casts unpaid Test March
+    and seat 1 convokes with Test Loud Goat x2
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 26
+
+test "the permanent knows the creatures that convoked it, and only those"
+    given seat 1 battlefield: Test Goat x2, Test Green Goat x1, Test Dual Goat x1
+    and seat 1 hand: Test Reward x1
+    given turn 1 main1, seat 1
+    when seat 1 casts unpaid Test Reward
+    and seat 1 convokes with Test Green Goat, Test Dual Goat
+    and all pass
+    and all pass
+    then Test Green Goat is 2/2
+    and Test Dual Goat is 2/2
+    and Test Goat is 1/1
+    and Test Reward is 2/2
+
+test "a permanent can give convoke to the spells its controller casts"
+    given seat 1 battlefield: Test Choir x1, Test Goat x2
+    and seat 2 battlefield: Test Goat x2
+    and seat 1 hand: Test Giant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts unpaid Test Giant
+    and seat 1 convokes with Test Goat x2
+    and all pass
+    then seat 1 battlefield has Test Giant x1
+
+test "a cancelled cast untaps the creatures"
+    given seat 1 battlefield: Test Goat x2
+    and seat 1 hand: Test March x1
+    given turn 1 main1, seat 1
+    when seat 1 casts unpaid Test March
+    and seat 1 convokes with Test Goat
+    and seat 1 cancels the cast
+    then Test Goat is untapped
+    and seat 1 hand has Test March x1
+
+test "creatures that convoked a spell are one pile again on the next turn"
+    given seat 1 battlefield: Test Goat x3
+    and seat 1 hand: Test March x1
+    and seat 1 library: Test Goat x4
+    and seat 2 library: Test Goat x4
+    given turn 1 main1, seat 1
+    when seat 1 casts unpaid Test March
+    and seat 1 convokes with Test Goat x2
+    and all pass
+    and the game reaches turn 3 upkeep
+    then seat 1 has 1 pile of Test Goat

@@ -15,6 +15,8 @@ pub enum Color {
 }
 
 impl Color {
+    pub const ALL: [Self; 5] = [Self::White, Self::Blue, Self::Black, Self::Red, Self::Green];
+
     pub fn from_name(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
             "white" => Some(Self::White),
@@ -27,12 +29,18 @@ impl Color {
     }
 
     pub fn to_mana_color(self) -> Option<ManaColor> {
-        match self {
-            Self::White => Some(ManaColor::White),
-            Self::Blue => Some(ManaColor::Blue),
-            Self::Black => Some(ManaColor::Black),
-            Self::Red => Some(ManaColor::Red),
-            Self::Green => Some(ManaColor::Green),
+        Some(self.into())
+    }
+}
+
+impl From<Color> for ManaColor {
+    fn from(color: Color) -> Self {
+        match color {
+            Color::White => Self::White,
+            Color::Blue => Self::Blue,
+            Color::Black => Self::Black,
+            Color::Red => Self::Red,
+            Color::Green => Self::Green,
         }
     }
 }

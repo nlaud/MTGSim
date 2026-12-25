@@ -53,6 +53,7 @@ static NEEDS_GRANTER: LazyLock<Vec<Variant>> = LazyLock::new(|| {
         Variant::of(&Effect::ReturnExiledWith {
             to: ZoneKind::Battlefield,
         }),
+        Variant::of(&Effect::PlayExiled { suspended: false }),
         Variant::of(&Effect::MayCastExiled {
             object: ObjRef::Source,
         }),
@@ -96,6 +97,8 @@ impl Game {
     pub(crate) fn granter_of_source(&self, source: GroupId) -> Granter {
         let zone = if self.stack.find(source).is_some() {
             ZoneId::Stack
+        } else if self.exile.find(source).is_some() {
+            ZoneId::Exile
         } else if self.command.find(source).is_some() {
             ZoneId::Command
         } else {
@@ -135,6 +138,33 @@ impl Game {
 
     /// The object the source of the context is attached to: none when it is not attached, or
     /// when it is no longer on the battlefield and was not attached when it left.
+    pub(crate) fn object_named(
+        &self,
+        named: &mtg_ir::obj_ref::ObjRef,
+        context: &crate::resolution::ResolutionContext,
+    ) -> Option<GroupId> {
+        use mtg_ir::obj_ref::ObjRef;
+        match named {
+            ObjRef::Target(slot) => match context.target_at(*slot)? {
+                crate::object::TargetChoice::Object(chosen) => Some(*chosen),
+                _ => None,
+            },
+            ObjRef::Source => Some(context.source_permanent()),
+            ObjRef::Result(_) | ObjRef::ActedOn(_) => context
+                .result_objects(named)
+                .first()
+                .map(|item| item.group_id),
+            ObjRef::Triggering => context
+                .trigger_context
+                .as_ref()?
+                .triggering_object
+                .as_ref()
+                .map(|snapshot| snapshot.old_group_id),
+            ObjRef::AttachedTo => self.attached_object(context),
+            ObjRef::Granter => self.granter_permanent(context.granter),
+        }
+    }
+
     pub(crate) fn attached_object(
         &self,
         context: &crate::resolution::ResolutionContext,
@@ -192,6 +222,9 @@ impl Game {
         use mtg_ir::ContinuousModification as Mod;
         let mut ids = HashSet::new();
         for rec in &self.continuous_effects {
+            if rec.lasts_while_controlled() {
+                ids.insert(rec.source);
+            }
             match &rec.modification {
                 Mod::AddAbility(ability) if needs_granter(ability) => {
                     ids.insert(rec.source);
@@ -232,9 +265,8 @@ impl Game {
         let chars = self.compute_characteristics(group);
         chars
             .abilities
-            .into_iter()
-            .nth(index)
-            .map(|entry| (entry.ability, entry.granter, entry.copy_link))
+            .get(index)
+            .map(|entry| (entry.ability.clone(), entry.granter, entry.copy_link))
     }
 }
 

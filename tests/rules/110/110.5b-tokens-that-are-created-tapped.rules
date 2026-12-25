@@ -1,0 +1,23 @@
+rule 110.5b
+rule 111.10
+title A token that is created tapped is tapped
+
+card "Test Cache" {0} Sorcery: You gain 3 life. Create two tapped Treasure tokens.
+card "Test Cairn" {0} Artifact: When ~ enters, create three tapped tokens that are copies of ~.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Mirror" {0} Sorcery: You gain 3 life. Create a tapped token that's a copy of target creature you control.
+
+test "a known token is tapped"
+    given seat 1 hand: Test Cache x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cache
+    and all pass
+    then seat 1 battlefield has Treasure x2 tapped
+
+test "a copy of a creature is tapped"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mirror targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1 tapped

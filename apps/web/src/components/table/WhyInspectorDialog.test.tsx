@@ -47,7 +47,7 @@ function sampleGroup(): GroupView {
           characteristic: 'Abilities',
           valueAfter: '["trample"]',
           duration: 'whileSourceOnBattlefield',
-          grantedKeywords: ['trample'],
+          grantedKeywords: [{ kind: 'trample', quality: null, value: null, cost: [] }],
         },
       ],
     }),

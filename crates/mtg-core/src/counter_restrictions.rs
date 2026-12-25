@@ -1,9 +1,14 @@
+use crate::DecisionError;
+use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::object::{Group, GroupId, ObjectState};
+use mtg_ir::Value;
 use mtg_ir::ability::{Ability, StaticAbility};
 use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::filter::Filter;
 use mtg_ir::obj_ref::CounterKind;
+use mtg_ir::qty::Qty;
+use mtg_ir::replacement::{CounterModification, ReplacementKind};
 
 impl Game {
     pub(crate) fn counters_blocked(&self, state: &ObjectState, counter: CounterKind) -> bool {
@@ -41,9 +46,22 @@ impl Game {
         {
             return true;
         }
+        let token = Self::token_about_to_enter(definition, seat);
+        self.aura_would_enchant_nothing(&token) || self.cant_enter_battlefield(&token, seat)
+    }
+
+    fn token_about_to_enter(definition: &crate::catalog::TokenDef, seat: usize) -> Group {
         let state = ObjectState::new_token(definition.clone(), crate::object::PlayerId(seat));
-        let token = Group::new(GroupId(0), crate::qty::Qty::ONE, state);
-        self.cant_enter_battlefield(&token, seat)
+        Group::new(GroupId(0), crate::qty::Qty::ONE, state)
+    }
+
+    pub(crate) fn token_copy_would_enchant_nothing(
+        &self,
+        copied: mtg_ir::CopiableValues,
+        seat: usize,
+    ) -> bool {
+        let definition = crate::catalog::TokenDef::copying(copied);
+        self.aura_would_enchant_nothing(&Self::token_about_to_enter(&definition, seat))
     }
 
     pub(crate) fn cant_enter_battlefield(&self, entering: &Group, seat: usize) -> bool {
@@ -95,7 +113,64 @@ impl Game {
     }
 }
 
+impl ObjectState {
+    pub(crate) fn has_counters_to_remove(&self, counter: CounterKind, count: &Value) -> bool {
+        matches!(count, Value::Fixed(count)
+            if self.counters.get(&counter).is_some_and(|have| have >= count))
+    }
+
+    pub(crate) fn take_counters(
+        &mut self,
+        counter: CounterKind,
+        count: &Value,
+    ) -> Result<(CounterKind, Qty), DecisionError> {
+        let Value::Fixed(taken) = count else {
+            return Err(DecisionError::InvalidDecision(
+                "The number of counters to remove is not known".to_string(),
+            ));
+        };
+        if !self.has_counters_to_remove(counter, count) {
+            return Err(DecisionError::InvalidDecision(
+                "Not enough counters to remove".to_string(),
+            ));
+        }
+        let left = &self.counters[&counter] - taken;
+        if left.is_positive() {
+            self.counters.insert(counter, left);
+        } else {
+            self.counters.remove(&counter);
+        }
+        Ok((counter, taken.clone()))
+    }
+}
+
 impl Game {
+    pub(crate) fn counters_on(&self, object: GroupId, counter: CounterKind) -> Qty {
+        self.battlefield
+            .find(object)
+            .or_else(|| self.exile.find(object))
+            .and_then(|group| group.state.counters.get(&counter).cloned())
+            .unwrap_or(Qty::ZERO)
+    }
+
+    pub(crate) fn emit_counters_removed(
+        &mut self,
+        object: GroupId,
+        qty: &Qty,
+        removed: Vec<(CounterKind, Qty)>,
+    ) {
+        for (counter, count) in removed {
+            self.game_events.push(GameEvent {
+                kind: GameEventKind::CountersRemoved {
+                    object,
+                    counter,
+                    count,
+                },
+                qty: qty.clone(),
+            });
+        }
+    }
+
     pub(crate) fn remove_counters_from(
         &mut self,
         gid: crate::object::GroupId,
@@ -103,37 +178,30 @@ impl Game {
         counter: CounterKind,
         count: &crate::qty::Qty,
     ) -> crate::qty::Qty {
-        use crate::events::{GameEvent, GameEventKind};
-        use crate::qty::Qty;
-        let Some(group) = self.battlefield.find(gid) else {
-            return Qty::ZERO;
-        };
-        let have = group
-            .state
-            .counters
-            .get(&counter)
-            .cloned()
-            .unwrap_or(Qty::ZERO);
+        let have = self.counters_on(gid, counter);
         let taken = have.clone().min(count.clone());
         if !taken.is_positive() {
             return Qty::ZERO;
         }
         let left = &have - &taken;
         let mut removed = Qty::ZERO;
-        if self
-            .modify_battlefield_state(gid, qty, |state| {
-                if left.is_positive() {
-                    state.counters.insert(counter, left.clone());
-                } else {
-                    state.counters.remove(&counter);
-                }
-            })
-            .is_some()
-        {
+        let change = |state: &mut crate::object::ObjectState| {
+            if left.is_positive() {
+                state.counters.insert(counter, left.clone());
+            } else {
+                state.counters.remove(&counter);
+            }
+        };
+        let changed = if self.battlefield.find(gid).is_some() {
+            self.modify_battlefield_state(gid, qty, change).map(|_| gid)
+        } else {
+            self.modify_exiled_state(gid, qty, change)
+        };
+        if let Some(object) = changed {
             removed = taken.clone();
             self.game_events.push(GameEvent {
                 kind: GameEventKind::CountersRemoved {
-                    object: gid,
+                    object,
                     counter,
                     count: taken,
                 },
@@ -237,6 +305,54 @@ impl Game {
 }
 
 impl Game {
+    pub(crate) fn put_counters_by(
+        &mut self,
+        putter: usize,
+        object: GroupId,
+        counter: CounterKind,
+        count: &Qty,
+    ) {
+        let holder = self
+            .battlefield
+            .find(object)
+            .map_or(putter, |group| self.effective_controller(group));
+        let count = count * &Qty::from(self.counters_put_factor(putter, counter));
+        self.apply_and_execute_event(crate::replacement::PendingEvent::PutCounters {
+            object,
+            controller: holder,
+            counter,
+            count,
+            qty: Qty::ONE,
+        });
+    }
+
+    /// How many counters a player puts on a permanent they control to pay a cost of `count`
+    /// counters. That player orders the effects that change the number (rule 616.1), and more
+    /// counters come from the additions before the doublings.
+    pub(crate) fn counters_put_to_pay(&self, seat: usize, counter: CounterKind, count: i64) -> Qty {
+        let mut added = 0i64;
+        let mut factor = self.counters_put_factor(seat, counter);
+        for effect in crate::replacement::collect_active_replacement_effects(self, None) {
+            let ReplacementKind::Counters {
+                player,
+                modification,
+            } = &effect.effect.kind
+            else {
+                continue;
+            };
+            if !crate::replacement::player_matches_seat(effect.controller, player, seat) {
+                continue;
+            }
+            for _ in 0..crate::replacement::replacement_copies(self, &effect) {
+                match modification {
+                    CounterModification::Add { amount } => added += i64::from(*amount),
+                    CounterModification::Double => factor = factor.saturating_mul(2),
+                }
+            }
+        }
+        Qty::from((count + added).saturating_mul(factor))
+    }
+
     pub(crate) fn counters_put_factor(&self, putter: usize, counter: CounterKind) -> i64 {
         let mut factor = 1i64;
         for g in &self.battlefield.groups {

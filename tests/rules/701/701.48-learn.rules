@@ -1,0 +1,67 @@
+rule 701.48a
+title Learning offers discard-then-draw or reveals a Lesson card from outside the game
+
+card "Test Tutor" {0} Instant: You gain 1 life. Learn.
+card "Test Junk" {0} Creature - Rat 1/1
+card "Test Prize" {0} Instant: You gain 4 life.
+card "Test Lesson" {0} Sorcery - Lesson: You gain 2 life.
+card "Test OtherLesson" {0} Sorcery - Lesson: You gain 3 life.
+
+test "learning can discard a card to draw a card"
+    given seat 1 hand: Test Tutor x1, Test Junk x1
+    and seat 1 library: Test Prize x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tutor
+    and all pass
+    then seat 1 is asked to optional
+    when seat 1 accepts the optional effect
+    then seat 1 graveyard has Test Junk x1
+    and seat 1 hand has Test Prize x1
+
+test "declining the discard lets you put a Lesson card from outside the game into hand"
+    given seat 1 hand: Test Tutor x1, Test Junk x1
+    and seat 1 sideboard: Test Lesson x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tutor
+    and all pass
+    when seat 1 declines the optional effect
+    then seat 1 is asked to optional
+    when seat 1 accepts the optional effect
+    then seat 1 hand has Test Lesson x1
+    and seat 2 log says: Seat 1 reveals Test Lesson
+    and seat 1 hand has Test Junk x1
+
+test "a player can decline both and nothing happens"
+    given seat 1 hand: Test Tutor x1, Test Junk x1
+    and seat 1 sideboard: Test Lesson x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tutor
+    and all pass
+    and seat 1 declines the optional effect
+    and seat 1 declines the optional effect
+    then seat 1 hand has Test Junk x1
+    and seat 1 hand has Test Lesson x0
+    and seat 1 life is 21
+
+test "without a Lesson outside the game only the discard is offered"
+    given seat 1 hand: Test Tutor x1, Test Junk x1
+    and seat 1 sideboard: Test Prize x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tutor
+    and all pass
+    and seat 1 declines the optional effect
+    then the stack is empty
+    and seat 1 hand has Test Junk x1
+    and seat 1 hand has Test Prize x0
+
+test "with several cards in hand the player chooses the discard and then draws"
+    given seat 1 hand: Test Tutor x1, Test Junk x1, Test Lesson x1
+    and seat 1 library: Test Prize x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tutor
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 discards Test Junk
+    then seat 1 graveyard has Test Junk x1
+    and seat 1 hand has Test Lesson x1
+    and seat 1 hand has Test Prize x1

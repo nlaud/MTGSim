@@ -1,0 +1,24 @@
+rule 608.3f
+rule 608.3a
+title The copies of a creature spell are one pile on the stack, and they enter one at a time
+
+card "Test Storm Cat" {0} Creature - Cat 1/1: Storm\nWhen ~ enters, return a creature you control to its owner's hand.
+card "Test Sip" {0} Instant: You gain 1 life.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "the second copy is still on the stack while the ability of the first one waits"
+    given seat 1 hand: Test Storm Cat x1, Test Sip x2
+    and seat 1 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sip
+    and all pass
+    and seat 1 casts Test Sip
+    and all pass
+    and seat 1 casts Test Storm Cat
+    and seat 1 passes
+    and seat 2 passes
+    then the stack has Test Storm Cat
+    when seat 1 passes
+    and seat 2 passes
+    then seat 1 battlefield has Test Storm Cat x1
+    and the stack has Test Storm Cat

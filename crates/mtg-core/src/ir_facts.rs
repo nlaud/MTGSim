@@ -1,3 +1,4 @@
+use mtg_ir::keyword_action::KeywordAction;
 use mtg_ir::obj_ref::{ObjProperty, ObjRef, PlayerRef, Value};
 use mtg_ir::trigger::{Condition, EventPattern, Trigger};
 
@@ -43,7 +44,8 @@ const fn supplies(object: bool, player: bool, amount: bool) -> Supplies {
 pub fn trigger_supplies(trigger: &Trigger) -> Supplies {
     match trigger {
         Trigger::Event { event, .. } => event_supplies(event),
-        Trigger::Phase { .. } | Trigger::State(_) | Trigger::VenturedIntoRoom => Supplies::NONE,
+        Trigger::Phase { .. } => supplies(false, true, false),
+        Trigger::State(_) | Trigger::VenturedIntoRoom => Supplies::NONE,
     }
 }
 
@@ -55,6 +57,7 @@ fn event_supplies(event: &EventPattern) -> Supplies {
         | EventPattern::SpellCast { .. }
         | EventPattern::TappedForMana { .. }
         | EventPattern::Attacks { .. }
+        | EventPattern::AttacksWith { .. }
         | EventPattern::AttacksTarget { .. }
         | EventPattern::DealsDamage { .. }
         | EventPattern::Discards { .. }
@@ -66,11 +69,14 @@ fn event_supplies(event: &EventPattern) -> Supplies {
         | EventPattern::CardRevealed { .. } => supplies(true, true, true),
         EventPattern::SpellCopied { .. }
         | EventPattern::AbilityActivated { .. }
+        | EventPattern::KeywordActivated { .. }
         | EventPattern::Blocks { .. }
         | EventPattern::BecomesBlocked { .. }
         | EventPattern::DealtDamage { .. }
         | EventPattern::BecomesTapped { .. }
         | EventPattern::BecomesUntapped { .. }
+        | EventPattern::PhasesOut { .. }
+        | EventPattern::PhasesIn { .. }
         | EventPattern::CounterAdded { .. }
         | EventPattern::CounterRemoved { .. }
         | EventPattern::BecomesTarget { .. }
@@ -85,9 +91,20 @@ fn event_supplies(event: &EventPattern) -> Supplies {
         | EventPattern::SagaChapter { .. }
         | EventPattern::BattleDefeated { .. }
         | EventPattern::Explore { .. }
+        | EventPattern::Mentors { .. }
+        | EventPattern::Connive { .. }
+        | EventPattern::Championed { .. }
+        | EventPattern::BecomesMonstrous { .. }
+        | EventPattern::KeywordDone { .. }
+        | EventPattern::Exert { .. }
         | EventPattern::Crew { .. }
+        | EventPattern::Crews { .. }
         | EventPattern::Equip { .. }
-        | EventPattern::Fight { .. } => supplies(true, false, true),
+        | EventPattern::Fight { .. }
+        | EventPattern::KeywordAction {
+            action: KeywordAction::OpenAttraction,
+            ..
+        } => supplies(true, false, true),
         EventPattern::DamagePrevented { .. }
         | EventPattern::LifeGained { .. }
         | EventPattern::LifeLost { .. }
@@ -96,9 +113,12 @@ fn event_supplies(event: &EventPattern) -> Supplies {
         | EventPattern::SearchesLibrary { .. }
         | EventPattern::Shuffles { .. }
         | EventPattern::LosesGame { .. }
+        | EventPattern::DayNightChanges
+        | EventPattern::Foretells { .. }
         | EventPattern::Scry { .. }
         | EventPattern::Surveil { .. }
         | EventPattern::Proliferate { .. }
+        | EventPattern::KeywordAction { .. }
         | EventPattern::SpellResolved
         | EventPattern::CommitsCrime { .. }
         | EventPattern::Expends { .. }
@@ -127,7 +147,9 @@ pub fn event_pattern_emitted(event: &EventPattern) -> bool {
         | EventPattern::Dies { .. }
         | EventPattern::SpellCast { .. }
         | EventPattern::AbilityActivated { .. }
+        | EventPattern::KeywordActivated { .. }
         | EventPattern::Attacks { .. }
+        | EventPattern::AttacksWith { .. }
         | EventPattern::AttacksTarget { .. }
         | EventPattern::Blocks { .. }
         | EventPattern::BecomesBlocked { .. }
@@ -141,6 +163,8 @@ pub fn event_pattern_emitted(event: &EventPattern) -> bool {
         | EventPattern::BecomesTapped { .. }
         | EventPattern::BecomesTarget { .. }
         | EventPattern::BecomesUntapped { .. }
+        | EventPattern::PhasesOut { .. }
+        | EventPattern::PhasesIn { .. }
         | EventPattern::CounterAdded { .. }
         | EventPattern::CounterRemoved { .. }
         | EventPattern::TokenCreated { .. }
@@ -157,14 +181,24 @@ pub fn event_pattern_emitted(event: &EventPattern) -> bool {
         | EventPattern::SagaChapter { .. }
         | EventPattern::ClassLevelUp { .. }
         | EventPattern::BattleDefeated { .. }
+        | EventPattern::DayNightChanges
+        | EventPattern::Foretells { .. }
         | EventPattern::Scry { .. }
         | EventPattern::Surveil { .. }
         | EventPattern::Explore { .. }
+        | EventPattern::Mentors { .. }
+        | EventPattern::Connive { .. }
+        | EventPattern::Championed { .. }
+        | EventPattern::BecomesMonstrous { .. }
+        | EventPattern::KeywordDone { .. }
+        | EventPattern::Exert { .. }
         | EventPattern::Cycle { .. }
         | EventPattern::Crew { .. }
+        | EventPattern::Crews { .. }
         | EventPattern::Equip { .. }
         | EventPattern::Fight { .. }
         | EventPattern::Proliferate { .. }
+        | EventPattern::KeywordAction { .. }
         | EventPattern::AttackDeclared { .. }
         | EventPattern::ControlLost { .. }
         | EventPattern::SpellResolved
@@ -191,7 +225,8 @@ pub fn stat_player_is_read(player: &PlayerRef) -> bool {
         | PlayerRef::Target(_)
         | PlayerRef::TriggeringPlayer
         | PlayerRef::DefendingPlayer(_)
-        | PlayerRef::Chosen => false,
+        | PlayerRef::Chosen
+        | PlayerRef::Enchanted => false,
     }
 }
 
@@ -205,12 +240,18 @@ pub fn layers_value_unread(value: &Value) -> bool {
         | Value::GreatestPower(_)
         | Value::Count(_)
         | Value::ChosenAmount
+        | Value::TimesKicked { .. }
+        | Value::Devoured(_)
         | Value::StoredDieSum => false,
         Value::X
         | Value::EventAmount
         | Value::Property { .. }
         | Value::OtherSpellsCastThisTurn
+        | Value::ColorsSpentToCast
+        | Value::SpellsCastBefore
+        | Value::PermanentsBuriedThisTurn
         | Value::CreaturesAttackedThisTurn
+        | Value::VotesFor(_)
         | Value::CommanderProperty { .. }
         | Value::CommanderColorIdentityCount(_)
         | Value::PlayerStat { .. }
@@ -218,7 +259,10 @@ pub fn layers_value_unread(value: &Value) -> bool {
         | Value::DieResult
         | Value::CardsInHand
         | Value::StickerStat(_)
+        | Value::CreaturesBlocking { .. }
         | Value::ExcessDamage
+        | Value::LifeLostThisWay
+        | Value::OpponentsAttackedThisCombat
         | Value::ColorPairs(_)
         | Value::LinkedExiled(_) => true,
     }
@@ -248,7 +292,9 @@ pub fn property_is_read(prop: &ObjProperty) -> bool {
         | ObjProperty::BaseToughness
         | ObjProperty::ManaValue
         | ObjProperty::CounterCount(_)
-        | ObjProperty::XValue => true,
+        | ObjProperty::XValue
+        | ObjProperty::TimesMutated
+        | ObjProperty::ManaSpentToCast => true,
         ObjProperty::Controller
         | ObjProperty::Owner
         | ObjProperty::Colors
@@ -268,6 +314,8 @@ pub fn trigger_condition_value_unread(value: &Value) -> bool {
         | Value::Product(..)
         | Value::Difference(..)
         | Value::EventAmount
+        | Value::TimesKicked { .. }
+        | Value::Devoured(_)
         | Value::CountMatching(_)
         | Value::CardsInHand
         | Value::CommanderProperty { .. }
@@ -276,14 +324,21 @@ pub fn trigger_condition_value_unread(value: &Value) -> bool {
         Value::X
         | Value::Count(_)
         | Value::OtherSpellsCastThisTurn
+        | Value::ColorsSpentToCast
+        | Value::SpellsCastBefore
+        | Value::PermanentsBuriedThisTurn
         | Value::CreaturesAttackedThisTurn
+        | Value::VotesFor(_)
         | Value::GreatestPower(_)
         | Value::ChosenAmount
         | Value::CardsDrawnThisTurn(_)
         | Value::DieResult
         | Value::StoredDieSum
         | Value::ExcessDamage
+        | Value::LifeLostThisWay
+        | Value::OpponentsAttackedThisCombat
         | Value::StickerStat(_)
+        | Value::CreaturesBlocking { .. }
         | Value::ColorPairs(_)
         | Value::LinkedExiled(_) => true,
     }
@@ -291,12 +346,13 @@ pub fn trigger_condition_value_unread(value: &Value) -> bool {
 
 pub fn layers_condition_unevaluated(condition: &Condition) -> Option<&'static str> {
     match condition {
-        Condition::YourTurn => Some("always true"),
         Condition::AllTriggerConditionsThisTurn
         | Condition::AbilityResolvedThisTurn(_)
         | Condition::PaidAsEntered
         | Condition::CanMeldWith { .. }
-        | Condition::ChoseWord(_) => Some("always false"),
+        | Condition::ObjectMatches { .. }
+        | Condition::WonClash
+        | Condition::WonVote { .. } => Some("always false"),
         Condition::LifeTotal { player, .. } if !matches!(player, PlayerRef::You) => {
             Some("always false")
         }
@@ -310,17 +366,27 @@ pub fn layers_condition_unevaluated(condition: &Condition) -> Option<&'static st
         | Condition::HasCounter { .. }
         | Condition::ControlCount { .. }
         | Condition::Compare { .. }
+        | Condition::ChoseWord(_)
         | Condition::YouControl(_)
         | Condition::TargetsMatch(_)
         | Condition::Not(_)
-        | Condition::WasKicked
+        | Condition::AsItTriggers(_)
+        | Condition::WasKicked { .. }
+        | Condition::WasCastFor(_)
+        | Condition::AdditionalCostPaid { .. }
         | Condition::AttackedThisTurn
         | Condition::HadToAttack
         | Condition::CounterRange { .. }
         | Condition::ClassLevel { .. }
         | Condition::Solved
+        | Condition::Monstrous
+        | Condition::Paired
+        | Condition::Attached
+        | Condition::CanPair(_)
+        | Condition::EchoDue
         | Condition::All(_)
         | Condition::SourceInZone(_)
+        | Condition::YourTurn
         | Condition::SourceNotInZones(_) => None,
     }
 }
@@ -341,16 +407,32 @@ pub fn static_zone_condition_works(condition: &Condition, top_level: bool) -> bo
 pub fn graveyard_activation_pays(cost: &mtg_ir::Cost) -> bool {
     use mtg_ir::Cost;
     match cost {
-        Cost::Mana(_) | Cost::ExileSelfFromGraveyard => true,
+        Cost::Mana(_) | Cost::ExileSelfFromGraveyard | Cost::DiscardCard(_) => true,
         Cost::PayLife(value) => matches!(value, Value::Fixed(_)),
-        Cost::Tap
+        Cost::DiscardSelf
+        | Cost::RevealSelfFromHand
+        | Cost::Mill(_)
+        | Cost::Tap
         | Cost::SacrificeSelf
         | Cost::Sacrifice { .. }
         | Cost::Loyalty(_)
         | Cost::Crew(_)
-        | Cost::DiscardCard(_)
-        | Cost::Kicker(_)
-        | Cost::Flashback(_)
+        | Cost::Saddle(_)
+        | Cost::Waterbend(_)
+        | Cost::PerCounter { .. }
+        | Cost::RemoveCounters { .. }
+        | Cost::CollectEvidence(_)
+        | Cost::Forage
+        | Cost::ExileOthersFromGraveyard(_)
+        | Cost::Blight(_)
+        | Cost::Optional { .. }
+        | Cost::Champion { .. }
+        | Cost::Teamwork(_)
+        | Cost::PromiseGift(_)
+        | Cost::Craft { .. }
+        | Cost::ReturnToHand { .. }
+        | Cost::HandCard { .. }
+        | Cost::TapUntapped { .. }
         | Cost::Morph(_)
         | Cost::Megamorph(_)
         | Cost::Disguise(_)
@@ -358,23 +440,29 @@ pub fn graveyard_activation_pays(cost: &mtg_ir::Cost) -> bool {
         | Cost::Mutate(_)
         | Cost::PayPlayerCounters { .. }
         | Cost::Untap
+        | Cost::ExertSelf
+        | Cost::GenericMana(_)
         | Cost::ManaCostOf(_)
         | Cost::SacrificeGranter
-        | Cost::MayExileFromGraveyard { .. } => false,
+        | Cost::MayExileFromGraveyard { .. }
+        | Cost::Behold { .. } => false,
     }
 }
 
 pub fn graveyard_activation_honors(restriction: &mtg_ir::ActivationRestriction) -> bool {
     use mtg_ir::ActivationRestriction;
     match restriction {
-        ActivationRestriction::SorcerySpeed => true,
+        ActivationRestriction::SorcerySpeed | ActivationRestriction::OnlyIf(_) => true,
         ActivationRestriction::OncePerTurn
+        | ActivationRestriction::OnlyOnce
+        | ActivationRestriction::YourUpkeep
         | ActivationRestriction::CombatTiming(_)
         | ActivationRestriction::AsInstant
         | ActivationRestriction::ClassLevelIs(_)
         | ActivationRestriction::ClassLevelAtLeast(_)
         | ActivationRestriction::Solved
-        | ActivationRestriction::ChargeAtLeast(_) => false,
+        | ActivationRestriction::ChargeAtLeast(_)
+        | ActivationRestriction::AttackedThisTurn => false,
     }
 }
 
@@ -386,12 +474,12 @@ mod tests {
     use mtg_ir::zone::ZoneKind;
 
     #[test]
-    fn a_phase_trigger_supplies_nothing_and_a_death_supplies_everything() {
+    fn a_phase_trigger_supplies_the_player_whose_phase_it_is_and_a_death_supplies_everything() {
         let phase = Trigger::Phase {
             step: mtg_ir::trigger::StepPattern::BeginningOfUpkeep,
             whose: PlayerFilter::You,
         };
-        assert_eq!(trigger_supplies(&phase), Supplies::NONE);
+        assert_eq!(trigger_supplies(&phase), supplies(false, true, false));
         let dies = Trigger::Event {
             event: EventPattern::Dies {
                 filter: Filter::SelfRef,

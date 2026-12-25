@@ -1,0 +1,38 @@
+rule 118.12b
+title "If you do" after an optional search asks if the player searched, not what the search found
+
+card "Test Filler" {0} Artifact
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Guide" {0} Creature - Scout 1/1: When this creature enters, you may search your library for a Bear card, reveal it, put it into your hand, then shuffle. If you do, you gain 5 life.
+
+test "a search that finds nothing is still a search"
+    given seat 1 hand: Test Guide x1
+    and seat 1 library: Test Filler x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Guide
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 fails to find
+    then seat 1 life is 25
+    and seat 1 hand is empty
+
+test "a player who does not search gets nothing"
+    given seat 1 hand: Test Guide x1
+    and seat 1 library: Test Bear x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Guide
+    and all pass
+    and seat 1 declines the optional effect
+    then seat 1 life is 20
+    and seat 1 library has Test Bear x4
+
+test "a search that finds a card gives both"
+    given seat 1 hand: Test Guide x1
+    and seat 1 library: Test Bear x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Guide
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 chooses library cards Test Bear
+    then seat 1 life is 25
+    and seat 1 hand has Test Bear x1

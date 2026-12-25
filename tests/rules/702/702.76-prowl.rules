@@ -1,0 +1,75 @@
+rule 702.76a
+title Prowl is another cost after creatures of the same type damaged a player
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Rogue" {0} Creature - Rogue 1/1
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Mimic" {0} Creature - Shapeshifter 1/1: Changeling
+card "Test Pinger" {0} Creature - Rogue 1/1: {0}: This creature deals 1 damage to any target.
+card "Test Cutpurse" {5} Creature - Goblin Rogue 2/2: Prowl {1}\nWhen this creature enters, if its prowl cost was paid, you gain 4 life.
+card "Test Mugging" {5} Kindred Sorcery - Rogue: Prowl {1}\nYou gain 1 life. If this spell's prowl cost was paid, you gain 4 life.
+card "Test Hideout" {0} Enchantment: Bear spells you cast have prowl {1}.
+card "Test Big Bear" {5} Creature - Bear 4/4
+
+test "a creature of a shared type opens the cost, and the card knows it"
+    given seat 1 battlefield: Test Rogue x1, Test Wastes x2
+    and seat 1 hand: Test Cutpurse x1, Test Mugging x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Rogue against seat 2
+    and the game reaches turn 1 main2
+    then seat 2 life is 19
+    when seat 1 casts "Test Cutpurse (Prowl)"
+    and all pass
+    then seat 1 life is 24
+    when seat 1 casts "Test Mugging (Prowl)"
+    and all pass
+    then seat 1 life is 29
+
+test "a creature of another type does not open it, and one with every type does"
+    given seat 1 battlefield: Test Bear x1, Test Wastes x2
+    and seat 2 battlefield: Test Rogue x1
+    and seat 1 hand: Test Mugging x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and the game reaches turn 1 main2
+    then seat 1 cannot cast Test Mugging
+
+test "a creature with every type opens it"
+    given seat 1 battlefield: Test Mimic x1, Test Wastes x2
+    and seat 1 hand: Test Mugging x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Mimic against seat 2
+    and the game reaches turn 1 main2
+    then seat 1 can cast Test Mugging
+
+test "other damage does not open it"
+    given seat 1 battlefield: Test Pinger x1, Test Wastes x2
+    and seat 1 hand: Test Mugging x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Pinger targeting seat 2
+    and all pass
+    then seat 1 cannot cast Test Mugging
+
+test "the turn before does not count, and neither does the creature of another player"
+    given seat 1 battlefield: Test Rogue x1, Test Wastes x2
+    and seat 1 library: Test Bear x3
+    and seat 2 library: Test Bear x3
+    and seat 1 hand: Test Mugging x1
+    and seat 2 hand: Test Mugging x1
+    and seat 2 battlefield: Test Wastes x2
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Rogue against seat 2
+    and the game reaches turn 2 main1
+    then seat 2 cannot cast Test Mugging
+    when the game reaches turn 3 main1
+    then seat 1 cannot cast Test Mugging
+
+test "a creature that left the battlefield still opened it, and a permanent can give prowl"
+    given seat 1 battlefield: Test Bear x1, Test Wastes x1, Test Hideout x1
+    and seat 1 hand: Test Big Bear x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and the game reaches turn 1 main2
+    and seat 1 casts "Test Big Bear (Prowl)"
+    and all pass
+    then seat 1 battlefield has Test Big Bear x1

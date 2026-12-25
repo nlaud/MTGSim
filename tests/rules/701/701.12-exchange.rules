@@ -1,0 +1,118 @@
+rule 701.12a
+rule 701.12b
+rule 701.12c
+rule 701.12f
+rule 701.12g
+rule 701.12h
+title Exchanging control, life totals, zones, a life total with a toughness, and text boxes
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ogre" {0} Creature - Ogre 3/4
+card "Test SwapCtrl" {0} Instant: Exchange control of two target creatures.
+card "Test SwapLife" {0} Artifact: {T}: Exchange life totals with target opponent.
+card "Test NoGain" {0} Enchantment: Your opponents can't gain life.
+card "Test NoLoss" {0} Enchantment: You can't lose life.
+card "Test SwapZones" {0} Sorcery: Exchange your hand and graveyard.
+card "Test Tree" {0} Creature - Plant 0/6: Defender\n{0}: Exchange your life total with this creature's toughness.
+card "Test Growth" {0} Instant: Target creature gets +2/+3 until end of turn.
+card "Test Smash" {0} Instant: Destroy target creature.
+card "Test TextA" {0} Creature - Elf 1/1: {T}: You gain 2 life.
+card "Test TextB" {0} Creature - Human 1/1: {T}: Draw a card.
+card "Test SwapText" {0} Instant: Exchange the text boxes of two target creatures.
+card "Test Draw" {0} Instant: Draw a card.
+
+test "exchanging control swaps two permanents controlled by different players"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Ogre x1
+    and seat 1 hand: Test SwapCtrl x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test SwapCtrl targeting seat 1 "Test Bear" and seat 2 "Test Ogre"
+    and all pass
+    then seat 1 battlefield has Test Ogre x1
+    and seat 2 battlefield has Test Bear x1
+
+test "exchanging control does nothing if one target is gone as the spell resolves"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Ogre x1
+    and seat 1 hand: Test SwapCtrl x1
+    and seat 2 hand: Test Smash x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test SwapCtrl targeting seat 1 "Test Bear" and seat 2 "Test Ogre"
+    and seat 1 passes priority
+    and seat 2 casts Test Smash targeting seat 2 "Test Ogre"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 2 graveyard has Test Ogre x1
+
+test "exchanging control of two permanents of the same controller does nothing"
+    given seat 2 battlefield: Test Bear x1, Test Ogre x1
+    and seat 1 hand: Test SwapCtrl x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test SwapCtrl targeting seat 2 "Test Bear" and seat 2 "Test Ogre"
+    and all pass
+    then seat 2 battlefield has Test Bear x1, Test Ogre x1
+    and seat 1 battlefield is empty
+
+test "exchanging life totals gives each player the other's total"
+    given seat 1 battlefield: Test SwapLife x1
+    and seat 1 life: 10
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test SwapLife targeting seat 2
+    and all pass
+    then seat 1 life is 20
+    and seat 2 life is 10
+
+test "no part of a life exchange happens when a player cannot gain life"
+    given seat 1 battlefield: Test SwapLife x1, Test NoGain x1
+    and seat 1 life: 20
+    and seat 2 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test SwapLife targeting seat 2
+    and all pass
+    then seat 1 life is 20
+    and seat 2 life is 10
+
+test "no part of a life exchange happens when a player cannot lose life"
+    given seat 1 battlefield: Test SwapLife x1, Test NoLoss x1
+    and seat 1 life: 20
+    and seat 2 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test SwapLife targeting seat 2
+    and all pass
+    then seat 1 life is 20
+    and seat 2 life is 10
+
+test "exchanging a hand and a graveyard moves the cards even when the hand is empty"
+    given seat 1 hand: Test SwapZones x1
+    and seat 1 graveyard: Test Bear x1, Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test SwapZones
+    and all pass
+    then seat 1 hand has Test Bear x1, Test Ogre x1
+    and seat 1 graveyard has Test SwapZones x1
+
+test "exchanging a life total with a toughness sets the toughness under later pumps"
+    given seat 1 battlefield: Test Tree x1
+    and seat 1 hand: Test Growth x1
+    and seat 1 life: 15
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Growth targeting seat 1 "Test Tree"
+    and all pass
+    and seat 1 activates Test Tree
+    and all pass
+    then seat 1 life is 9
+    and Test Tree is 2/18
+
+test "exchanging text boxes swaps the abilities of two creatures"
+    given seat 1 battlefield: Test TextA x1, Test TextB x1
+    and seat 1 hand: Test SwapText x1
+    and seat 1 library: Test Draw x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test SwapText targeting seat 1 "Test TextA" and seat 1 "Test TextB"
+    and all pass
+    and seat 1 activates Test TextA ability 0
+    and all pass
+    then seat 1 hand has Test Draw x1
+    and seat 1 life is 20

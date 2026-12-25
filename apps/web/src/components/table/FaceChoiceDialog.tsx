@@ -1,10 +1,32 @@
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
+import type { Cost } from '../../generated/Cost';
 import type { FaceOption } from '../../generated/FaceOption';
+import type { KeywordCast } from '../../generated/KeywordCast';
+import type { KeywordId } from '../../generated/KeywordId';
 import { formatCardText } from './abilitySummary';
+import { costAction, isMoreThanMana } from './describeCost';
 import { isChapterChoice } from './faceChoice';
+import { KEYWORD_NAMES } from './keywordNames';
 import { formatManaCost } from './manaCost';
 import { TableDialog } from './TableDialog';
+
+const WHAT_IT_DOES: Partial<Record<KeywordId, string>> = {
+  awaken: 'A land you control becomes a creature as well.',
+  bestow: 'It becomes an Aura on a creature. When that creature is gone, it is a creature.',
+  blitz: 'It has haste, draws you a card when it dies, and is sacrificed at the next end step.',
+  dash: 'It has haste and returns to your hand at the next end step.',
+  impending: 'It is not a creature until its last time counter is gone.',
+  sneak: 'A creature enters tapped and attacking.',
+  warp: 'It is exiled at the next end step, and you may cast it again on a later turn.',
+  emerge: 'The mana value of that permanent lowers this cost.',
+};
+
+function wholeCost(cast: KeywordCast): Cost[] {
+  return cast.sacrifice === null
+    ? cast.cost
+    : [...cast.cost, { sacrifice: { filter: cast.sacrifice, count: { fixed: '1' } } }];
+}
 
 export interface FaceChoiceDialogProps {
   options: FaceOption[];
@@ -34,6 +56,10 @@ export function FaceChoiceDialog({
   const arrangement = options.length > 1 && options.every((opt) => opt.isArrangement);
   const timestamps = arrangement && options.every((opt) => opt.isTimestampOrder);
   const keeper = options.length > 0 && options.every((opt) => opt.isStickerKeeper);
+  const ways =
+    options.length > 1 &&
+    options.some((opt) => opt.keywordCast) &&
+    options.every((opt) => opt.name === options[0]?.name);
   const noun = chapters ? 'chapter' : 'face';
   const plainTitle = mergeSide
     ? sourceName
@@ -43,9 +69,11 @@ export function FaceChoiceDialog({
       ? timestamps
         ? 'Order the exiled cards'
         : 'Arrange the cards'
-      : sourceName
-        ? `Choose ${noun}: ${sourceName}`
-        : `Choose ${noun}`;
+      : ways && sourceName
+        ? `Cast ${sourceName}`
+        : sourceName
+          ? `Choose ${noun}: ${sourceName}`
+          : `Choose ${noun}`;
   const title = keeper ? 'Keep the stickers' : plainTitle;
   const plainSubtitle = mergeSide
     ? 'Put the spell over or under the creature. The top card gives the permanent its characteristics.'
@@ -55,7 +83,9 @@ export function FaceChoiceDialog({
         : 'Choose the card that goes next, from the top down.'
       : chapters
         ? 'This Saga starts on the chapter you choose.'
-        : 'Choose which face or characteristics to cast or play.';
+        : ways
+          ? 'Choose the cost to pay for it.'
+          : 'Choose which face or characteristics to cast or play.';
   const subtitle = keeper
     ? 'The permanent became several cards. Choose the one that keeps its stickers.'
     : plainSubtitle;
@@ -63,9 +93,11 @@ export function FaceChoiceDialog({
     ? 'Chapters'
     : mergeSide
       ? 'Sides'
-      : arrangement || keeper
-        ? 'Cards'
-        : 'Faces';
+      : ways
+        ? 'Costs'
+        : arrangement || keeper
+          ? 'Cards'
+          : 'Faces';
   const label = (name: string) =>
     mergeSide ? (name === 'Over' ? 'Put it over the creature' : 'Put it under the creature') : name;
   return (
@@ -81,6 +113,11 @@ export function FaceChoiceDialog({
             const isSelected = selected === index;
             const cost = opt.costNow ?? opt.manaCost;
             const costStr = cost ? formatManaCost(cost) : opt.isLand ? 'Land' : null;
+            const deeds =
+              opt.keywordCast && isMoreThanMana(wholeCost(opt.keywordCast))
+                ? costAction(wholeCost(opt.keywordCast))
+                : null;
+            const note = opt.keywordCast && WHAT_IT_DOES[opt.keywordCast.keyword];
             const printed = opt.manaCost ? formatManaCost(opt.manaCost) : null;
             const printedStr = printed !== null && printed !== costStr ? printed : null;
             return (
@@ -90,6 +127,7 @@ export function FaceChoiceDialog({
                 className={isSelected ? 'choice-card selected' : 'choice-card'}
                 role="radio"
                 aria-checked={isSelected}
+                disabled={opt.unaffordable}
                 onClick={() => {
                   setSelected(index);
                 }}
@@ -103,16 +141,25 @@ export function FaceChoiceDialog({
                 <span className="choice-text">
                   <span className="face-option-name">
                     {formatCardText(label(opt.name), sourceName)}
+                    {opt.keywordCast ? ` - ${KEYWORD_NAMES[opt.keywordCast.keyword]}` : ''}
                   </span>
-                  {costStr && (
-                    <span className="face-option-cost">
-                      {printedStr && (
-                        <s className="face-option-printed" aria-label={`printed ${printedStr}`}>
-                          {printedStr}
-                        </s>
-                      )}
-                      {costStr}
-                    </span>
+                  {deeds ? (
+                    <span className="face-option-cost">{deeds}</span>
+                  ) : (
+                    costStr && (
+                      <span className="face-option-cost">
+                        {printedStr && (
+                          <s className="face-option-printed" aria-label={`printed ${printedStr}`}>
+                            {printedStr}
+                          </s>
+                        )}
+                        {costStr}
+                      </span>
+                    )
+                  )}
+                  {note && <span className="optional-cost-note">{note}</span>}
+                  {opt.unaffordable && (
+                    <span className="face-option-cost">You cannot pay this now.</span>
                   )}
                 </span>
               </button>

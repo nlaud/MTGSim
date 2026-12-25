@@ -1,0 +1,35 @@
+rule 602.5
+title A mana ability with "activate only once each turn" or a number of charge counters obeys that restriction
+
+card "Test Swamp" Land - Swamp
+card "Test Idol" {2} Artifact: {1}: Add one mana of any color. Activate only once each turn.
+card "Test Spark" {R} Instant: You gain 1 life.
+card "Test Blaze" {R}{R} Instant: You gain 2 life.
+card "Test Orbiter" {2} Artifact - Spacecraft: Station\n4+ | {T}: Add {R}{R}.
+
+test "one idol makes one red mana in a turn"
+    given seat 1 battlefield: Test Idol x1, Test Swamp x2
+    and seat 1 hand: Test Spark x1, Test Blaze x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Spark
+    and seat 1 cannot cast Test Blaze
+
+test "two idols make two red mana in a turn"
+    given seat 1 battlefield: Test Idol x2, Test Swamp x2
+    and seat 1 hand: Test Blaze x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Blaze
+
+test "the idol cannot be used again in the same turn"
+    given seat 1 battlefield: Test Idol x1, Test Swamp x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Swamp
+    and seat 1 activates Test Swamp
+    and seat 1 activates Test Idol ability 0 choosing red
+    then seat 1 cannot activate Test Idol
+
+test "a spacecraft without charge counters makes no mana"
+    given seat 1 battlefield: Test Orbiter x1
+    and seat 1 hand: Test Blaze x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Blaze

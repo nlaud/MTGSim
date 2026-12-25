@@ -1,0 +1,35 @@
+rule 605.4a
+title A triggered mana ability asks for its color at once
+
+card "Test Forest" Land - Forest
+card "Test Regal" {0} Enchantment: Whenever you tap a land for mana, add one mana of any color.
+card "Test Duo" {1}{G} Creature - Bear 2/2
+card "Test Sprout" {G} Creature - Bear 1/1
+
+test "each permanent of a pile asks for the color of the mana that it adds"
+    given seat 1 battlefield: Test Regal x2, Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Forest
+    and seat 1 chooses the colors red:1
+    and seat 1 chooses the colors blue:1
+    then seat 1 has 1 red mana
+    and seat 1 has 1 blue mana
+    and seat 1 has 1 green mana
+
+test "a land that is tapped while a spell is paid for asks for the color too"
+    given seat 1 battlefield: Test Regal x1, Test Forest x2
+    and seat 1 hand: Test Duo x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Duo without paying
+    and seat 1 activates Test Forest
+    and seat 1 chooses the colors red:1
+    and all pass
+    then seat 1 battlefield has Test Duo x1
+
+test "a payment that is made at once asks for the color after it"
+    given seat 1 battlefield: Test Regal x1, Test Forest x1
+    and seat 1 hand: Test Sprout x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sprout
+    and seat 1 chooses the colors blue:1
+    then seat 1 has 1 blue mana

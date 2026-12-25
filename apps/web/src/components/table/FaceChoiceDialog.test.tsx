@@ -25,7 +25,7 @@ const sampleOptions: FaceOption[] = [
     isLand: false,
     isFused: false,
     isPrototyped: false,
-    isKicked: false,
+    keywordCast: null,
     isAlternative: false,
     isFaceDown: false,
     isMutate: false,
@@ -33,6 +33,7 @@ const sampleOptions: FaceOption[] = [
     isTimestampOrder: false,
     isStickerKeeper: false,
     costNow: null,
+    unaffordable: false,
   },
   {
     faceIndex: 1,
@@ -41,7 +42,7 @@ const sampleOptions: FaceOption[] = [
     isLand: false,
     isFused: false,
     isPrototyped: false,
-    isKicked: false,
+    keywordCast: null,
     isAlternative: false,
     isFaceDown: false,
     isMutate: false,
@@ -49,6 +50,7 @@ const sampleOptions: FaceOption[] = [
     isTimestampOrder: false,
     isStickerKeeper: false,
     costNow: null,
+    unaffordable: false,
   },
 ];
 
@@ -131,7 +133,7 @@ describe('FaceChoiceDialog for read ahead', () => {
       isLand: false,
       isFused: false,
       isPrototyped: false,
-      isKicked: false,
+      keywordCast: null,
       isAlternative: false,
       isFaceDown: false,
       isMutate: false,
@@ -139,6 +141,7 @@ describe('FaceChoiceDialog for read ahead', () => {
       isTimestampOrder: false,
       isStickerKeeper: false,
       costNow: null,
+      unaffordable: false,
     }));
     render(<FaceChoiceDialog options={options} sourceName="Invented Epic" onConfirm={onConfirm} />);
     expect(screen.getByText('Choose chapter: Invented Epic')).toBeInTheDocument();
@@ -156,7 +159,7 @@ function sideOption(faceIndex: number, name: string, isArrangement = false): Fac
     isLand: false,
     isFused: false,
     isPrototyped: false,
-    isKicked: false,
+    keywordCast: null,
     isAlternative: false,
     isFaceDown: false,
     isMutate: false,
@@ -164,6 +167,7 @@ function sideOption(faceIndex: number, name: string, isArrangement = false): Fac
     isTimestampOrder: false,
     isStickerKeeper: false,
     costNow: null,
+    unaffordable: false,
   };
 }
 

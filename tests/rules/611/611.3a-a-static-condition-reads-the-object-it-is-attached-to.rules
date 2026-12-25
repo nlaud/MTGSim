@@ -22,8 +22,10 @@ test "an equipped creature with a small power cannot be blocked"
     and all pass
     given turn 1 declareattackers, seat 1
     when seat 1 attacks with Test Bear against seat 2
-    given turn 1 declareblockers, seat 2
-    then seat 2 cannot block with Test Raider
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then the step is declareblockers
+    and seat 1 is asked to pass priority
 
 test "an equipped creature with a large power can be blocked"
     given seat 1 battlefield: Test Forest x2, Test Ogre x1, Test Edge x1

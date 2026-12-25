@@ -74,6 +74,12 @@ pub struct SnapshotTypes {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(skip)]
     pub attachments: Vec<GroupId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(skip)]
+    pub keywords: Vec<mtg_ir::keyword::KeywordId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(skip)]
+    pub triggers: Vec<(usize, crate::continuous::ComputedAbility)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,6 +87,8 @@ pub struct LkiStore {
     snapshots: BTreeMap<GroupId, ObjectSnapshot>,
     #[serde(default)]
     moves: BTreeMap<GroupId, (ZoneId, GroupId)>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    other_parts: BTreeMap<GroupId, Vec<(ZoneId, GroupId)>>,
 }
 
 impl LkiStore {
@@ -114,6 +122,10 @@ impl LkiStore {
         self.snapshots.get(&id)
     }
 
+    pub fn snapshots(&self) -> impl Iterator<Item = &ObjectSnapshot> {
+        self.snapshots.values()
+    }
+
     pub fn copy_snapshot_to_split(&mut self, pile: GroupId, split: GroupId) {
         if pile != split
             && let Some(mut snapshot) = self.snapshots.get(&pile).cloned()
@@ -129,6 +141,28 @@ impl LkiStore {
 
     pub fn moved_to(&self, old_id: GroupId) -> Option<(ZoneId, GroupId)> {
         self.moves.get(&old_id).copied()
+    }
+
+    /// The cards that a melded or merged permanent became next to the one `moved_to` names
+    /// (rules 713.8c and 731.3c).
+    pub fn other_parts_of(&self, old_id: GroupId) -> Vec<(ZoneId, GroupId)> {
+        self.other_parts.get(&old_id).cloned().unwrap_or_default()
+    }
+
+    pub fn record_other_parts(&mut self, old_id: GroupId, parts: Vec<(ZoneId, GroupId)>) {
+        self.other_parts.insert(old_id, parts);
+    }
+
+    pub fn rename_moved(&mut self, zone: ZoneId, from: GroupId, to: GroupId) {
+        if from == to {
+            return;
+        }
+        let parts = self.other_parts.values_mut().flatten();
+        for place in self.moves.values_mut().chain(parts) {
+            if *place == (zone, from) {
+                place.1 = to;
+            }
+        }
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&GroupId, &ObjectSnapshot)> {
@@ -569,6 +603,18 @@ impl OrderedZone {
         self.runs.insert(at, group);
     }
 
+    pub fn split_first_and_modify(
+        &mut self,
+        id: GroupId,
+        new_id: GroupId,
+        mutate: impl FnOnce(&mut ObjectState),
+    ) {
+        let Some(at) = self.iter_top_to_bottom().position(|run| run.id == id) else {
+            return;
+        };
+        self.split_and_modify_at(at, new_id, mutate);
+    }
+
     pub fn split_and_modify_first(
         &mut self,
         pred: impl Fn(&ObjectState) -> bool,
@@ -578,6 +624,15 @@ impl OrderedZone {
         let Some(at) = self.iter_top_to_bottom().position(|run| pred(&run.state)) else {
             return;
         };
+        self.split_and_modify_at(at, new_id, mutate);
+    }
+
+    fn split_and_modify_at(
+        &mut self,
+        at: usize,
+        new_id: GroupId,
+        mutate: impl FnOnce(&mut ObjectState),
+    ) {
         if self.runs[at].qty > Qty::ONE {
             self.runs[at].qty -= &Qty::ONE;
             let one = self.runs[at].split(new_id, Qty::ONE, self.runs[at].state.clone());

@@ -7,10 +7,8 @@ import type { CreateGameResponse } from './generated/CreateGameResponse';
 import type { CreateReplayResponse } from './generated/CreateReplayResponse';
 import type { GamePage } from './generated/GamePage';
 import type { PackInfo } from './generated/PackInfo';
-import type { ReplayFile } from './generated/ReplayFile';
 import type { RenameRunRequest } from './generated/RenameRunRequest';
 import type { ReplayFrameResponse } from './generated/ReplayFrameResponse';
-import type { ReplayGameRequest } from './generated/ReplayGameRequest';
 import type { RunStatus } from './generated/RunStatus';
 import type { RunSummary } from './generated/RunSummary';
 import type { StartRunRequest } from './generated/StartRunRequest';
@@ -225,23 +223,20 @@ export async function createGame(req: CreateGameRequest): Promise<string> {
   return ((await response.json()) as CreateGameResponse).gameId;
 }
 
-export async function fetchGameReplay(gameId: string): Promise<ReplayFile> {
+/** The text of the file. Its seed can be larger than the integers that JavaScript holds exactly. */
+export async function fetchGameReplay(gameId: string): Promise<string> {
   const response = await fetch(`/api/games/${encodeURIComponent(gameId)}/replay`);
-  if (!response.ok) {
-    throw new Error(`Failed to fetch replay: HTTP ${response.status.toString()}`);
-  }
-  return (await response.json()) as ReplayFile;
+  if (!response.ok) throw await failure('Failed to fetch the replay', response);
+  return response.text();
 }
 
-export async function startReplayGame(req: ReplayGameRequest): Promise<string> {
+export async function startReplayGame(replayText: string, upto: number): Promise<string> {
   const response = await fetch('/api/games/replay', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(req),
+    body: `{"replay":${replayText},"upto":${upto.toString()}}`,
   });
-  if (!response.ok) {
-    throw new Error(`Failed to start replay: HTTP ${response.status.toString()}`);
-  }
+  if (!response.ok) throw await failure('Failed to start the game', response);
   return ((await response.json()) as CreateGameResponse).gameId;
 }
 
@@ -277,16 +272,6 @@ async function failure(what: string, response: Response): Promise<ApiError> {
     { error?: string } | null | undefined;
   const detail = body?.error ? ` - ${body.error}` : '';
   return new ApiError(`${what}: HTTP ${response.status.toString()}${detail}`, response.status);
-}
-
-export async function createReplaySession(file: ReplayFile): Promise<CreateReplayResponse> {
-  const response = await fetch('/api/replays', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(file),
-  });
-  if (!response.ok) throw await failure('Failed to create replay session', response);
-  return (await response.json()) as CreateReplayResponse;
 }
 
 export async function uploadReplayFile(
@@ -407,10 +392,10 @@ export async function openGame(source: GameSource, game: number): Promise<Create
   return (await response.json()) as CreateReplayResponse;
 }
 
-export async function fetchReplayFile(replayId: string): Promise<ReplayFile> {
+export async function fetchReplayFile(replayId: string): Promise<string> {
   const response = await fetch(`/api/replays/${encodeURIComponent(replayId)}/file`);
   if (!response.ok) throw await failure('Failed to fetch the replay', response);
-  return (await response.json()) as ReplayFile;
+  return response.text();
 }
 
 export async function fetchReplayTimeline(replayId: string): Promise<TimelineEntry[]> {

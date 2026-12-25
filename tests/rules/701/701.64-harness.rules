@@ -1,0 +1,48 @@
+rule 701.64a
+rule 701.64b
+title Harnessing marks a permanent with the harnessed designation until it leaves the battlefield
+
+card "Test Stone" {0} Artifact: {0}: Harness this permanent.
+card "Test Clone" {0} Sorcery: Create a token that's a copy of target harnessed artifact.
+card "Test Blink" {0} Instant: Exile target artifact, then return it to the battlefield under its owner's control.
+card "Test Check" {0} Instant: Destroy target harnessed permanent.
+
+test "harnessing marks a permanent so harnessed filters match it"
+    given seat 1 battlefield: Test Stone x1
+    and seat 1 hand: Test Check x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Check
+    when seat 1 activates Test Stone
+    and all pass
+    then seat 1 can cast Test Check
+    when seat 1 casts Test Check targeting seat 1 "Test Stone"
+    and all pass
+    then seat 1 graveyard has Test Stone x1
+
+test "a permanent stays harnessed until it leaves the battlefield, also when harnessed again"
+    given seat 1 battlefield: Test Stone x1
+    and seat 1 hand: Test Check x1, Test Blink x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Stone
+    and all pass
+    and seat 1 activates Test Stone
+    and all pass
+    given turn 3 main1, seat 1
+    then seat 1 can cast Test Check
+    when seat 1 casts Test Blink targeting seat 1 "Test Stone"
+    and all pass
+    then seat 1 battlefield has Test Stone x1
+    and seat 1 cannot cast Test Check
+
+test "a copy of a harnessed permanent is not harnessed"
+    given seat 1 battlefield: Test Stone x1
+    and seat 1 hand: Test Check x2, Test Clone x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Stone
+    and all pass
+    and seat 1 casts Test Clone targeting seat 1 "Test Stone"
+    and all pass
+    and seat 1 casts Test Check targeting seat 1 "Test Stone"
+    and all pass
+    then seat 1 battlefield has Test Stone x1
+    and seat 1 cannot cast Test Check

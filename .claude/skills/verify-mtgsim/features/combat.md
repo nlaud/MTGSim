@@ -8,11 +8,18 @@ The declare attackers and declare blockers steps, the arrows from attackers to w
 - A picked attacker moves forward and glows, with an arrow to the player it attacks.
 - The hover state of a creature that can attack, and of the attack button.
 - Declare blockers, as the defender: the creatures that can block are outlined, and the No blockers button.
+- An attacker whose blocker died keeps no arrow to the player, because it stays blocked (`verify/table-wording.spec.ts`).
 - The combat damage charge: the attacker moves over the boards toward what it damages, in front of every card, and its arrow stays on it the whole way.
 - The charge as the attacker sees it (up the table) and as the defender sees it (down the table).
 - The life total after damage, and the red number of each hit that rises from it (`verify/table-seats.spec.ts`: one hit, and three hits on two players).
   A life gain shows a green number (the Sandbox life edit).
 - Attacking a planeswalker or a battle: a click on the attacker lists the player, the planeswalkers and the battles it may attack (see [permanents.md](permanents.md)).
+- Bands: a picked attacker that can attack in a band has a Band button on its tile (`.band-chip`).
+  A click on it opens the band: only the creatures that can join are outlined (`.attack-target`), a click on one adds it or takes it out, and a pile asks how many.
+  Space (the Done button), Escape or a click beside the tiles closes the band, and a band that is not legal goes away.
+  A creature taken out of the band still attacks.
+  Declared bands show a badge with their number (`.badge-band`) to every seat, and no arrow goes to the player from a band that is blocked.
+- The damage dialog names the side that divides: an attacker among its blockers, or a blocker among the band it blocks.
 - Combat at 3 and 4 seats: an attacker picks which opponent it attacks, and each defender declares its own blockers.
 - Damage assignment among blockers, trample, first strike and double strike.
 - A combat damage trigger with a target "that player controls" at 3 seats: only the permanents of the damaged player glow, and the prompt names that seat.
@@ -27,7 +34,7 @@ The declare attackers and declare blockers steps, the arrows from attackers to w
 
 ## Driving it with Playwright
 
-- Journey: `apps/web/verify/combat.spec.ts`. Attacks on a planeswalker or a battle at 3 seats are in `apps/web/verify/permanents.spec.ts`.
+- Journey: `apps/web/verify/combat.spec.ts`. Attacks on a planeswalker or a battle at 3 seats are in `apps/web/verify/permanents.spec.ts`. Bands are in `apps/web/verify/banding.spec.ts`.
 - Set up with `sendDecision(page, { action: 'createTokens', seat, definition, qty }, true)`: creature tokens with haste for both seats, so the defender has a board for the charge to pass over.
 - Reach declare attackers with `takeSeat(page, me)` and `passUntil(page, (v) => v.step === 'declareAttackers')`.
 - Attackers: `page.locator('.viewer-seat-area .bf-tile', { hasText: name })` has the class `legal-attacker`. The button is `getByRole('button', { name: /^Attack \(/ })`.

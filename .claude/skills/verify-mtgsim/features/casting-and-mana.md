@@ -5,13 +5,17 @@ Casting a spell or activating an ability, from the click to the stack: targets, 
 ## Sub-features
 
 - Choosing a target: legal targets glow on the board or on the seat headers, the prompt says what to pick and shows the rules text.
+  A spell cast for its cleave cost shows the text without the words in brackets (`verify/table-wording.spec.ts`).
+  The prompt names a spell on the stack ("a spell") and a card in the graveyard in the order a player reads it.
 - Paying mana: the lands that can pay glow, the cost left shows in the pass control, with Auto pay and Cancel.
 - Paying by hand: a click on a land taps it for the cost, and a click on a pile of lands taps one of them. Space pays with Auto pay.
+- A cost with a Phyrexian symbol: one button for each symbol that can be paid with life, such as `Pay 2 life for {G/P}`, next to Auto pay (`verify/table-wording.spec.ts`).
+  A click takes the symbol off the cost, and Cancel gives the life back.
 - Cancel puts the spell back with nothing tapped. The Cancel button shows `Esc`, and Escape cancels too while no dialog is open.
 - The stack entry of the spell, and its hover: arrows to its source and targets.
 - Modes: the dialog says how many to choose, Confirm waits for a valid pick, and the stack entry names the modes.
 - X: the dialog takes any number and reads it back. A value that is not a number cannot be confirmed.
-- A cost that sacrifices or exiles: what can pay it glows on the table, a pile asks how many of it, and the picked count shows on the tile.
+- A cost that sacrifices or exiles: what can pay it glows on the table, a pile asks how many of it when the cost takes more than one, and the picked count shows on the tile.
 - A cost to pay for another player's ability (ward, a tax), asked by a click on that permanent.
 - A target for each opponent, and two targets from one pile.
 - Dividing damage among targets, with plus and minus on the table.

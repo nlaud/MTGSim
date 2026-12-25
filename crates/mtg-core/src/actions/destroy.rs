@@ -1,5 +1,4 @@
 use crate::game::Game;
-use crate::keywords::*;
 use crate::resolution::{ResolutionContext, StepResult, StepResultItem};
 use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::effect::Effect;
@@ -12,23 +11,25 @@ impl Game {
         context: &mut ResolutionContext,
         step_res: &mut StepResult,
     ) {
-        let Effect::Destroy { target } = eff else {
+        let Effect::Destroy {
+            target,
+            cant_be_regenerated,
+        } = eff
+        else {
             return;
         };
-        let affected = self.get_affected_groups(target, controller, context);
+        let mut affected = self.get_affected_groups(target, controller, context);
+        self.umbra_wearers_first(&mut affected, |(gid, ..)| *gid);
+        self.record_leaving_together(&affected);
         for (gid, qty, state) in affected {
-            if is_indestructible(&self.keywords_of(&state)) {
+            if self.survives_destruction(gid, &qty, !cant_be_regenerated) {
                 continue;
             }
-            if self.consume_shield_counter(gid, &qty) {
-                continue;
-            }
-            self.record_battlefield_lki(gid, state.clone());
             let snapshot = ObjectSnapshot {
                 old_group_id: gid,
                 state: state.clone(),
                 zone: ZoneId::Battlefield,
-                types: self.types_in_play(gid),
+                types: self.lki.get(gid).and_then(|known| known.types.clone()),
             };
             step_res.objects.push(StepResultItem {
                 group_id: gid,
@@ -45,5 +46,6 @@ impl Game {
                 qty,
             });
         }
+        self.release_held_replacements();
     }
 }

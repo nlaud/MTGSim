@@ -1,6 +1,7 @@
 import type { ChosenValue } from '../../generated/ChosenValue';
 import type { EnterCharacteristicOption } from '../../generated/EnterCharacteristicOption';
 import type { NamedChoiceKind } from '../../generated/NamedChoiceKind';
+import { sectorName } from './sectorName';
 
 function titleWord(text: string): string {
   if (!text) return text;
@@ -51,6 +52,8 @@ export function namedOptionLabel(
       return String(option.amount);
     case 'object':
       return 'Permanent';
+    case 'sector':
+      return `${sectorName(option.sector)} sector`;
   }
 }
 
@@ -100,6 +103,8 @@ export function namedChoiceTitle(
       return 'Choose a permanent';
     case 'word':
       return 'Choose a word';
+    case 'sector':
+      return 'Choose a sector';
     case 'paid':
       return 'Pay the cost?';
     case 'amount':

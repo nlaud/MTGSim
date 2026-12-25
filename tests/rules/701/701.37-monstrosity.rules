@@ -1,0 +1,54 @@
+rule 701.37a
+rule 701.37b
+title Monstrosity adds +1/+1 counters once and marks the permanent monstrous until it leaves
+
+card "Test Giant" {0} Creature - Giant 2/3: {0}: Monstrosity 3.\nWhen ~ becomes monstrous, you gain 4 life.
+card "Test Blink" {0} Instant: Exile target creature you control, then return it to the battlefield under your control.
+
+test "monstrosity puts counters on the permanent and fires monstrous triggers once"
+    given seat 1 battlefield: Test Giant x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Giant ability 0
+    and all pass
+    then Test Giant has 3 +1/+1 counters
+    and Test Giant is 5/6
+    and seat 1 life is 24
+    when seat 1 activates Test Giant ability 0
+    and all pass
+    then Test Giant has 3 +1/+1 counters
+    and seat 1 life is 24
+
+test "leaving the battlefield clears monstrous so the new object can become monstrous again"
+    given seat 1 battlefield: Test Giant x1
+    and seat 1 hand: Test Blink x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Giant ability 0
+    and all pass
+    then Test Giant has 3 +1/+1 counters
+    and seat 1 life is 24
+    when seat 1 casts Test Blink targeting seat 1 "Test Giant"
+    and all pass
+    then Test Giant has 0 +1/+1 counters
+    when seat 1 activates Test Giant ability 0
+    and all pass
+    then Test Giant has 3 +1/+1 counters
+    and seat 1 life is 28
+
+test "one creature of a pile becomes monstrous alone"
+    given seat 1 battlefield: Test Giant x2
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Giant ability 0
+    and all pass
+    and all pass
+    then seat 1 has 2 piles of Test Giant
+    and seat 1 life is 24
+    when seat 1 activates Test Giant #1 ability 0
+    and seat 1 activates Test Giant #2 ability 0
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 28
+    and Test Giant #1 has 3 +1/+1 counters

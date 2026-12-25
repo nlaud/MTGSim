@@ -1,3 +1,4 @@
+use crate::keyword::KeywordId;
 use serde::Serialize;
 use serde::ser::{self, Serializer};
 use std::fmt;
@@ -30,6 +31,20 @@ pub fn mentions<T: Serialize + ?Sized>(tree: &T, wanted: &[Variant]) -> bool {
         found
     });
     found
+}
+
+pub fn keywords_in<T: Serialize + ?Sized>(tree: &T, mut found: impl FnMut(KeywordId)) {
+    let of_keywords = Variant::of(&KeywordId::Flying).enum_name;
+    walk(tree, &mut |variant| {
+        if variant.enum_name == of_keywords
+            && let Some(kind) = KeywordId::ALL
+                .iter()
+                .find(|kind| Variant::of(*kind) == variant)
+        {
+            found(*kind);
+        }
+        false
+    });
 }
 
 fn walk<T: Serialize + ?Sized>(tree: &T, stop_at: &mut dyn FnMut(Variant) -> bool) {

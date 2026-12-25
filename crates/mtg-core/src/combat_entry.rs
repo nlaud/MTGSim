@@ -10,9 +10,12 @@ use mtg_ir::card_type::CardType;
 use mtg_ir::effect::{Affected, CombatEntry, DefenderSpec};
 use mtg_ir::obj_ref::{ObjRef, PlayerRef};
 
+const MOST_ASKED_ONE_BY_ONE: u32 = 10;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PendingCombat {
     Attack { fixed: Option<AttackTarget> },
+    AttackSeat(usize),
     Reselect,
 }
 
@@ -31,7 +34,7 @@ pub(crate) enum CombatEntrySettling {
 }
 
 impl Game {
-    fn combat_in_progress(&self) -> bool {
+    pub(crate) fn combat_in_progress(&self) -> bool {
         matches!(
             self.step,
             Step::DeclareAttackers
@@ -42,7 +45,7 @@ impl Game {
         )
     }
 
-    fn can_join_combat(&self, gid: GroupId) -> bool {
+    pub(crate) fn can_join_combat(&self, gid: GroupId) -> bool {
         let Some(group) = self.battlefield.find(gid) else {
             return false;
         };
@@ -104,16 +107,31 @@ impl Game {
                     .or_else(|| self.lki.get(*gid).and_then(|s| of_state(&s.state))),
                 _ => None,
             },
-            ObjRef::Result(i) => context
-                .steps
-                .get(*i)
-                .and_then(|r| r.objects.first())
-                .and_then(|o| {
+            ObjRef::Result(_) | ObjRef::ActedOn(_) => {
+                context.result_objects(obj).first().and_then(|o| {
                     self.battlefield
                         .find(o.group_id)
                         .and_then(|g| of_state(&g.state))
-                }),
+                })
+            }
         }
+    }
+
+    pub(crate) fn can_be_attacked(&self, target: AttackTarget) -> bool {
+        let is = |gid, card_type| {
+            self.battlefield.find(gid).is_some_and(|group| {
+                self.with_characteristics(group, |c| c.card_types.contains(&card_type))
+            })
+        };
+        let still_there = match target {
+            AttackTarget::Player(_) => true,
+            AttackTarget::Planeswalker(gid) => is(gid, CardType::Planeswalker),
+            AttackTarget::Battle(gid) => is(gid, CardType::Battle),
+        };
+        still_there
+            && self
+                .defender_seat_of(target)
+                .is_some_and(|seat| seat != self.active_player && !self.players[seat].lost)
     }
 
     fn combat_entry_groups(
@@ -163,14 +181,8 @@ impl Game {
             match entry {
                 CombatEntry::Attacking { tapped, defender } => {
                     let gid = if *tapped {
-                        let taps = !group.state.tapped;
-                        let now = self
-                            .modify_battlefield_state(gid, &qty, |s| s.tapped = true)
-                            .unwrap_or(gid);
-                        if taps {
-                            self.emit_becomes_tapped(now, qty.clone());
-                        }
-                        now
+                        self.modify_battlefield_state(gid, &qty, |s| s.tapped = true)
+                            .unwrap_or(gid)
                     } else {
                         gid
                     };
@@ -185,6 +197,10 @@ impl Game {
                     }
                     let fixed = match defender {
                         DefenderSpec::Choose => None,
+                        DefenderSpec::AsReturned => match context.joins_attack {
+                            Some(target) if self.can_be_attacked(target) => Some(target),
+                            _ => continue,
+                        },
                         DefenderSpec::Player(player) => {
                             let seats = self.eval_context_player(player, controller, context);
                             match seats.first() {
@@ -202,6 +218,9 @@ impl Game {
                         qty,
                         kind: PendingCombat::Attack { fixed },
                     });
+                }
+                CombatEntry::Tapped => {
+                    self.modify_battlefield_state(gid, &qty, |s| s.tapped = true);
                 }
                 CombatEntry::Blocking { attacker } => {
                     let _ = attacker;
@@ -226,7 +245,13 @@ impl Game {
                     }) else {
                         continue;
                     };
-                    self.add_block(new_gid, qty, attacker_gid);
+                    let was_blocked = self.blocked_attackers.contains(&attacker_gid);
+                    self.add_block(new_gid, qty.clone(), attacker_gid);
+                    if self.is_banded(attacker_gid) {
+                        self.block_whole_bands(&[new_gid], false, was_blocked);
+                    } else {
+                        self.note_becomes_blocked(attacker_gid, new_gid, &qty, !was_blocked);
+                    }
                 }
             }
         }
@@ -311,6 +336,11 @@ impl Game {
                     fixed: Some(target),
                 } => vec![target],
                 PendingCombat::Attack { fixed: None } => self.attack_options(seat, None),
+                PendingCombat::AttackSeat(defender) => self
+                    .attack_options(seat, Some(defender))
+                    .into_iter()
+                    .filter(|&target| self.defender_seat_of(target) == Some(defender))
+                    .collect(),
                 PendingCombat::Reselect => self.attack_options(seat, locked_to),
             };
             let only_current = matches!(entry.kind, PendingCombat::Reselect)
@@ -336,18 +366,31 @@ impl Game {
         settling
     }
 
+    /// An attacked planeswalker or battle is one permanent of its pile.
+    pub(crate) fn hold_attacked(&mut self, target: AttackTarget) -> AttackTarget {
+        match target {
+            AttackTarget::Player(_) => target,
+            AttackTarget::Planeswalker(id) => AttackTarget::Planeswalker(self.hold_one(id)),
+            AttackTarget::Battle(id) => AttackTarget::Battle(self.hold_one(id)),
+        }
+    }
+
     fn apply_attack_target(&mut self, entry: PendingCombatEntry, target: AttackTarget) {
         let Some(defender_seat) = self.defender_seat_of(target) else {
             return;
         };
+        let target = self.hold_attacked(target);
+        let enters = !matches!(entry.kind, PendingCombat::Reselect);
+        let enters_unblocked = enters && self.blocks_are_declared();
         let Some(new_gid) = self.modify_battlefield_state(entry.group, &entry.qty, |s| {
             s.attacking = Some(target);
+            s.unblocked |= enters_unblocked;
             s.last_defender = Some(defender_seat);
         }) else {
             return;
         };
         match entry.kind {
-            PendingCombat::Attack { .. } => {
+            PendingCombat::Attack { .. } | PendingCombat::AttackSeat(_) => {
                 if let Some(existing) = self
                     .attacks
                     .iter_mut()
@@ -364,8 +407,13 @@ impl Game {
                 }
                 let name = self.group_name(new_gid);
                 self.log_events.push(LogEvent::Note(format!(
-                    "{} enters attacking Seat {}",
+                    "{} {} attacking Seat {}",
                     self.pile_text(&name, &entry.qty),
+                    if entry.qty == Qty::ONE {
+                        "enters"
+                    } else {
+                        "enter"
+                    },
                     defender_seat + 1
                 )));
             }
@@ -400,7 +448,13 @@ impl Game {
         }
         self.pending_request = None;
         if !self.pending_combat_entries.is_empty() {
-            let entry = self.pending_combat_entries.remove(0);
+            let mut entry = self.pending_combat_entries.remove(0);
+            if entry.qty > Qty::ONE && entry.qty <= Qty::from(MOST_ASKED_ONE_BY_ONE) {
+                let mut others = entry.clone();
+                others.qty -= Qty::ONE;
+                entry.qty = Qty::ONE;
+                self.pending_combat_entries.insert(0, others);
+            }
             self.apply_attack_target(entry, target);
         }
         self.decision_log
@@ -436,6 +490,7 @@ impl Game {
     pub(crate) fn pay_attack_costs(
         &mut self,
         attacks: &[(GroupId, Qty, AttackTarget)],
+        bands: &[Vec<usize>],
     ) -> Result<Payment, DecisionError> {
         let mut total = 0u32;
         for (_, qty, target) in attacks {
@@ -466,6 +521,7 @@ impl Game {
             .collect();
         let action = Decision::DeclareAttackers {
             attacks: attacks.to_vec(),
+            bands: bands.to_vec(),
         };
         let paid = self.pay_for_action(seat, &cost, action);
         if paid != Ok(Payment::ByHand) {

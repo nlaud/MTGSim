@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { ManaCost } from '../../generated/ManaCost';
 import type { ManaPool } from '../../generated/ManaPool';
-import { canCancel } from './cancellable';
+import { canCancel, declineLabel } from './cancellable';
 
 const noCost: ManaCost = {
   white: 0,
@@ -84,6 +84,8 @@ const requests: [string, DecisionRequest, boolean][] = [
       remaining: noCost,
       canAutoPay: true,
       manaAbilities: [],
+      convoke: [],
+      payableWithLife: [],
       cancellable: true,
     },
     true,
@@ -103,6 +105,7 @@ const requests: [string, DecisionRequest, boolean][] = [
       pawprintBudget: null,
       modePawprints: [],
       modeCosts: [],
+      escalate: [],
     },
     true,
   ],
@@ -121,6 +124,7 @@ const requests: [string, DecisionRequest, boolean][] = [
       pawprintBudget: null,
       modePawprints: [],
       modeCosts: [],
+      escalate: [],
     },
     false,
   ],
@@ -134,6 +138,7 @@ const requests: [string, DecisionRequest, boolean][] = [
       max: null,
       cancellable: true,
       paysLife: false,
+      assists: null,
       ...NO_TEXT,
     },
     true,
@@ -145,6 +150,8 @@ const requests: [string, DecisionRequest, boolean][] = [
       seat: 0,
       filter: 'selfRef',
       count: '1',
+      upTo: false,
+      materialsAtLeast: null,
       options: [],
       cancellable: true,
       ...NO_TEXT,
@@ -153,7 +160,15 @@ const requests: [string, DecisionRequest, boolean][] = [
   ],
   [
     'crew',
-    { kind: 'chooseCrew', seat: 0, vehicle: 1, power: 1, options: [], cancellable: true },
+    {
+      kind: 'chooseCrew',
+      seat: 0,
+      vehicle: 1,
+      keyword: 'crew',
+      power: 1,
+      options: [],
+      cancellable: true,
+    },
     true,
   ],
   [
@@ -176,7 +191,14 @@ const requests: [string, DecisionRequest, boolean][] = [
   ],
   [
     'attackers',
-    { kind: 'declareAttackers', seat: 0, legalAttackers: [], defenders: [], attackCosts: [] },
+    {
+      kind: 'declareAttackers',
+      seat: 0,
+      legalAttackers: [],
+      defenders: [],
+      attackCosts: [],
+      bandRules: [],
+    },
     false,
   ],
   [
@@ -212,7 +234,15 @@ const requests: [string, DecisionRequest, boolean][] = [
   ],
   [
     'an "unless you pay" effect',
-    { kind: 'payUnless', seat: 0, source: 1, cost: [], ...NO_TEXT },
+    {
+      kind: 'payUnless',
+      seat: 0,
+      source: 1,
+      cost: [],
+      ifPaid: false,
+      orSacrificeSource: false,
+      ...NO_TEXT,
+    },
     false,
   ],
   [
@@ -247,5 +277,40 @@ describe('canCancel', () => {
   it('is false when there is no request', () => {
     expect(canCancel(null)).toBe(false);
     expect(canCancel(undefined)).toBe(false);
+  });
+});
+
+describe('declineLabel', () => {
+  it.each([
+    ['exploit', "Don't exploit"],
+    ['encode', "Don't encode"],
+    ['populate', null],
+  ] as const)('for %s', (kind, label) => {
+    const request: DecisionRequest = {
+      kind: 'choosePermanent',
+      seat: 0,
+      purpose: { kind },
+      options: [1],
+      cancellable: true,
+      ...NO_TEXT,
+    };
+    expect(declineLabel(request)).toBe(label);
+    expect(canCancel(request)).toBe(label === null);
+  });
+
+  it.each([
+    [true, "Don't tap a creature"],
+    [false, null],
+  ])('for harmonize when declining is %s', (mayDecline, label) => {
+    const request: DecisionRequest = {
+      kind: 'choosePermanent',
+      seat: 0,
+      purpose: { kind: 'harmonize', mayDecline },
+      options: [1],
+      cancellable: true,
+      ...NO_TEXT,
+    };
+    expect(declineLabel(request)).toBe(label);
+    expect(canCancel(request)).toBe(!mayDecline);
   });
 });

@@ -5,12 +5,22 @@ use crate::view::AbilityText;
 use crate::zone::ObjectSnapshot;
 use mtg_ir::Ability;
 use mtg_ir::card_face::CardFace;
-use mtg_ir::cost::Cost;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Asker {
     pub source_name: String,
     pub text: String,
+}
+
+impl Asker {
+    fn worded_as_cast_for(mut self, keyword: Option<mtg_ir::KeywordId>) -> Self {
+        if let Some(text) =
+            keyword.and_then(|keyword| mtg_text::text_as_cast_for(keyword, &self.text))
+        {
+            self.text = text;
+        }
+        self
+    }
 }
 
 impl Game {
@@ -42,11 +52,16 @@ impl Game {
         for def in source.into_iter().chain(others) {
             for face in &def.faces {
                 for (ability, text) in face.abilities.iter().zip(&face.ability_texts) {
+                    let named = |line: &str| line.replace("~granter", &face.name);
+                    if let Some(meaning) =
+                        crate::keywords::stack_text::of_printed(ability, &named(text), wanted)
+                    {
+                        return Some(meaning);
+                    }
                     if text.is_empty() {
                         continue;
                     }
-                    let named = |line: &str| line.replace("~granter", &face.name);
-                    if ability == wanted {
+                    if stands_for(ability, wanted) {
                         return Some(named(text));
                     }
                     let holds_it = !nested.is_empty()
@@ -61,6 +76,14 @@ impl Game {
     }
 
     pub fn ability_texts(&self) -> Vec<AbilityText> {
+        self.ability_texts_with_hands(|_| true)
+    }
+
+    pub fn ability_texts_seen_by(&self, viewer: usize) -> Vec<AbilityText> {
+        self.ability_texts_with_hands(|seat| self.hand_is_seen_by(seat, viewer))
+    }
+
+    fn ability_texts_with_hands(&self, sees_hand: impl Fn(usize) -> bool) -> Vec<AbilityText> {
         let mut texts = Vec::new();
         for group in &self.battlefield.groups {
             let def = (!group.state.face_down)
@@ -103,8 +126,34 @@ impl Game {
             for (ability_index, (ability, text)) in
                 face.abilities.iter().zip(&face.ability_texts).enumerate()
             {
-                if matches!(ability, Ability::Activated { costs, .. }
-                    if costs.contains(&Cost::ExileSelfFromGraveyard))
+                if Self::ability_functions_in_zone(ability, mtg_ir::zone::ZoneKind::Graveyard)
+                    && !text.is_empty()
+                {
+                    texts.push(AbilityText {
+                        group_id: group.id,
+                        ability_index,
+                        text: text.clone(),
+                    });
+                }
+            }
+        }
+        for group in self
+            .players
+            .iter()
+            .filter(|p| sees_hand(p.seat))
+            .flat_map(|p| p.hand.groups.iter())
+        {
+            let Some(def) = self.get_card_def(&group.state.kind) else {
+                continue;
+            };
+            let face = def.active_face(&group.state);
+            for (ability_index, (ability, text)) in
+                face.abilities.iter().zip(&face.ability_texts).enumerate()
+            {
+                let is_special = matches!(ability, Ability::KeywordWith(k)
+                    if matches!(k.kind, mtg_ir::KeywordId::Suspend | mtg_ir::KeywordId::Foretell | mtg_ir::KeywordId::Plot));
+                if (is_special
+                    || Self::ability_functions_in_zone(ability, mtg_ir::zone::ZoneKind::Hand))
                     && !text.is_empty()
                 {
                     texts.push(AbilityText {
@@ -136,7 +185,7 @@ impl Game {
             if group.state.face_down {
                 return None;
             }
-            let name = self.compute_characteristics(group).name;
+            let name = self.compute_characteristics(group).name.clone();
             return Some((name, self.art_source_of_object(group.id)));
         }
         let snap = ab.source_snapshot.as_deref()?;
@@ -148,10 +197,12 @@ impl Game {
                 oracle_id: oracle_id.clone(),
                 face: snap.state.current_face,
             }),
-            ObjectKind::Token(token) => Some(match &token.copy_art {
-                Some(art) => (**art).clone(),
-                None => crate::copy::ArtSource::Token(Box::new(token.clone())),
-            }),
+            ObjectKind::Token(token) => {
+                Some(match &token.face_up(snap.state.current_face).copy_art {
+                    Some(art) => (**art).clone(),
+                    None => crate::copy::ArtSource::Token(Box::new(token.clone())),
+                })
+            }
             ObjectKind::Ability(_) => None,
         };
         Some((self.permanent_name(&snap.state), art))
@@ -177,13 +228,14 @@ impl Game {
     ) -> Asker {
         let text = chosen_mode_text(ability, chosen_modes).unwrap_or_else(|| {
             self.ability_rules_text(self.get_card_def(&source.kind), ability)
+                .map(|text| explained_on_the_stack(ability, text))
                 .unwrap_or_default()
         });
         let source_name = self
             .battlefield
             .find(source_group)
             .filter(|group| !group.state.face_down)
-            .map(|group| self.compute_characteristics(group).name)
+            .map(|group| self.compute_characteristics(group).name.clone())
             .unwrap_or_else(|| self.permanent_name(source));
         Asker { source_name, text }
     }
@@ -215,6 +267,16 @@ impl Game {
             source_name: self.permanent_name(state),
             text,
         }
+    }
+
+    pub(crate) fn cast_asker(
+        def: &CardDef,
+        face: &CardFace,
+        pending: &crate::game::PendingCast,
+    ) -> Asker {
+        let cast_for = pending.keyword_cast.as_ref().map(|cast| cast.keyword);
+        let printed = Self::spell_asker(def, face, pending.is_fused, &pending.chosen_modes);
+        printed.worded_as_cast_for(cast_for)
     }
 
     pub(crate) fn spell_asker(
@@ -253,6 +315,7 @@ impl Game {
                         state.is_fused,
                         &state.chosen_modes,
                     )
+                    .worded_as_cast_for(state.cast_for)
                 })
                 .unwrap_or_default(),
             ObjectKind::Ability(ab) => {
@@ -261,6 +324,17 @@ impl Game {
                 let source_name = match self.ability_source_look(ab) {
                     Some((name, _)) => name,
                     None => self.public_object_name(state),
+                };
+                let ward_text = match (&ab.ability, ab.effects.as_slice()) {
+                    (None, [mtg_ir::effect::Effect::CounterUnlessPays { cost }]) => {
+                        let printed = source.iter().flat_map(|def| {
+                            def.faces
+                                .iter()
+                                .flat_map(|face| face.abilities.iter().zip(&face.ability_texts))
+                        });
+                        Some(crate::keywords::stack_text::of_ward(cost, printed))
+                    }
+                    _ => None,
                 };
                 let text = ab
                     .ability
@@ -275,6 +349,7 @@ impl Game {
                             )
                         })
                     })
+                    .or(ward_text)
                     .unwrap_or_default();
                 Asker { source_name, text }
             }
@@ -303,7 +378,18 @@ impl Game {
             return text;
         }
         self.ability_rules_text(source, ability)
+            .map(|text| explained_on_the_stack(ability, text))
+            .or_else(|| crate::keywords::unprinted_trigger_text(ability))
             .unwrap_or_else(|| describe_ability(ability))
+    }
+}
+
+fn explained_on_the_stack(ability: &Ability, text: String) -> String {
+    match ability {
+        Ability::Triggered(_) | Ability::Activated { .. } => {
+            crate::keywords::stack_text::explained(text)
+        }
+        _ => text,
     }
 }
 
@@ -338,18 +424,32 @@ pub(crate) fn describe_ability(ability: &Ability) -> String {
 }
 
 fn capitalized(text: &str) -> String {
-    let mut chars = text.chars();
-    chars
-        .next()
-        .map(|first| first.to_uppercase().chain(chars).collect())
-        .unwrap_or_default()
+    let sentences: Vec<String> = text
+        .split(". ")
+        .map(|sentence| {
+            let mut chars = sentence.chars();
+            chars
+                .next()
+                .map(|first| first.to_uppercase().chain(chars).collect())
+                .unwrap_or_default()
+        })
+        .collect();
+    sentences.join(". ")
+}
+
+fn stands_for(printed: &Ability, wanted: &Ability) -> bool {
+    printed == wanted
+        || matches!(wanted, Ability::Triggered(wanted)
+            if matches!(printed, Ability::KeywordWith(_))
+                && crate::keywords::triggered_abilities(printed)
+                    .any(|trigger| *trigger == *wanted))
 }
 
 fn printed_text(def: &CardDef, wanted: &Ability) -> Option<String> {
     def.faces
         .iter()
         .flat_map(|face| face.abilities.iter().zip(&face.ability_texts))
-        .find(|(ability, text)| *ability == wanted && !text.is_empty())
+        .find(|(ability, text)| !text.is_empty() && stands_for(ability, wanted))
         .map(|(_, text)| text.clone())
 }
 
@@ -374,7 +474,10 @@ fn spell_text(face: &CardFace, chosen_modes: &[usize]) -> String {
         .abilities
         .iter()
         .zip(&face.ability_texts)
-        .filter(|(ability, _)| matches!(ability, Ability::Spell(_)));
+        .filter(|(ability, _)| {
+            matches!(ability, Ability::Spell(_))
+                || crate::keywords::is_keyword(ability, mtg_ir::KeywordId::Awaken)
+        });
     let mut any = false;
     for (ability, text) in spells {
         any = true;
@@ -461,7 +564,7 @@ mod tests {
                 mode("Scry 2."),
             ],
             selection: mtg_ir::mode::ModeSelection::Exact(2),
-            kicked_selection: None,
+            instead: None,
             allow_repeat: false,
             chooser: mtg_ir::mode::ModeChooser::Controller,
         })]);

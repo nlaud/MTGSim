@@ -1,0 +1,97 @@
+rule 702.79a
+title Persist returns a permanent once, with a -1/-1 counter
+
+card "Test Husk" {0} Creature - Ouphe 3/3: Persist
+card "Test Twin Husk" {0} Creature - Ouphe 3/3: Persist, persist
+card "Test Bolt" {0} Instant: Test Bolt deals 3 damage to any target.
+card "Test Doom" {0} Instant: Destroy all creatures.
+card "Test Theft" {0} Enchantment - Aura: Enchant creature\nYou control enchanted creature.
+card "Test Husk Caller" {0} Sorcery: Create a token that's a copy of target creature an opponent controls.
+card "Test Growth" {0} Instant: Put a +1/+1 counter on target creature.
+
+test "it comes back with a -1/-1 counter, and stays dead the second time"
+    given seat 1 battlefield: Test Husk x1
+    and seat 1 hand: Test Bolt x2
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Bolt targeting seat 1 "Test Husk"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then the stack entry from "Test Husk" says: Persist: return this card to the battlefield with a -1/-1 counter on it.
+    when all pass
+    then Test Husk has 1 -1/-1 counters
+    and Test Husk is 2/2
+    and seat 1 graveyard has Test Bolt x1
+    when seat 1 casts Test Bolt targeting seat 1 "Test Husk"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then the stack is empty
+    and seat 1 battlefield is empty
+
+test "a -1/-1 counter that a +1/+1 counter cancelled does not stop it"
+    given seat 1 battlefield: Test Husk x1 counters -1/-1: 1
+    and seat 1 hand: Test Growth x1, Test Bolt x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Growth targeting seat 1 "Test Husk"
+    and all pass
+    and seat 1 casts Test Bolt targeting seat 1 "Test Husk"
+    and all pass
+    and all pass
+    then Test Husk has 1 -1/-1 counters
+
+test "it returns under the control of its owner"
+    given seat 1 battlefield: Test Husk x1
+    and seat 2 hand: Test Theft x1, Test Bolt x1
+    given turn 4 precombat main, seat 2
+    when seat 2 casts Test Theft targeting seat 1 "Test Husk"
+    and all pass
+    then seat 2 battlefield has Test Husk
+    when seat 2 casts Test Bolt targeting seat 2 "Test Husk"
+    and seat 2 passes priority
+    and seat 1 passes priority
+    then the stack entry from "Test Husk" says: Persist: return this card to the battlefield with a -1/-1 counter on it.
+    when all pass
+    then seat 1 battlefield has Test Husk x1
+    and seat 1 Test Husk has 1 -1/-1 counters
+
+test "every one of a pile returns, and one with a counter stays"
+    given seat 1 battlefield: Test Husk x3, Test Husk x1 counters -1/-1: 1
+    and seat 2 battlefield: Test Husk x1
+    and seat 1 hand: Test Doom x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Doom
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Husk x3
+    and seat 1 graveyard has Test Husk x1
+    and seat 2 battlefield has Test Husk x1
+    and seat 2 Test Husk has 1 -1/-1 counters
+
+test "a second instance finds nothing left to return"
+    given seat 1 battlefield: Test Twin Husk x1
+    and seat 1 hand: Test Bolt x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Bolt targeting seat 1 "Test Twin Husk"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then the stack entry from "Test Twin Husk" says: Persist: return this card to the battlefield with a -1/-1 counter on it.
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 battlefield has Test Twin Husk x1
+    when all pass
+    then Test Twin Husk has 1 -1/-1 counters
+    and seat 1 graveyard has Test Bolt x1
+
+test "a token does not come back"
+    given seat 2 battlefield: Test Husk x1
+    and seat 1 hand: Test Husk Caller x1, Test Bolt x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Husk Caller targeting seat 2 "Test Husk"
+    and all pass
+    and seat 1 casts Test Bolt targeting seat 1 "Test Husk"
+    and all pass
+    and all pass
+    then seat 1 battlefield is empty
+    and the stack is empty

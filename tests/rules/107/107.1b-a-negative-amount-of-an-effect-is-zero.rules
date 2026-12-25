@@ -1,0 +1,27 @@
+rule 107.1b
+title An effect with a negative amount does nothing
+
+card "Test Shrink" {0} Instant: Target creature gets -3/-4 until end of turn. You lose 3 life.
+card "Test Fay" {0} Creature - Faerie 2/2: When ~ dies, each opponent loses X life and you gain X life, where X is its power.
+card "Test Seer" {0} Creature - Human 1/1: When ~ dies, draw cards equal to its power.
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "a creature with negative power makes nobody lose or gain life"
+    given seat 1 hand: Test Shrink x1
+    and seat 1 battlefield: Test Fay x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shrink targeting seat 1 "Test Fay"
+    and all pass
+    and all pass
+    then seat 1 life is 17
+    and seat 2 life is 20
+
+test "a creature with negative power draws no cards"
+    given seat 1 hand: Test Shrink x1
+    and seat 1 battlefield: Test Seer x1
+    and seat 1 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shrink targeting seat 1 "Test Seer"
+    and all pass
+    and all pass
+    then seat 1 library has Test Bear x3

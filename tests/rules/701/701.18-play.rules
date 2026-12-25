@@ -1,0 +1,46 @@
+rule 701.18a
+rule 701.18b
+rule 701.18c
+title Playing a land, playing a card, and playing with the top card revealed
+
+card "Test Forest" Basic Land - Forest
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ramp" {0} Sorcery: Search your library for up to four basic land cards, put them onto the battlefield tapped, then shuffle.
+card "Test Spy" {0} Enchantment: Play with the top card of your library revealed
+card "Test LibraryCast" {0} Artifact: The top card of your library is revealed.\nYou may cast spells from the top of your library.
+card "Test LandFromGrave" {0} Artifact: You may play lands from your graveyard.
+
+test "playing a land is a special action and does not use the stack"
+    given seat 1 hand: Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Forest
+    then the stack is empty
+    and seat 1 battlefield has Test Forest x1
+
+test "putting a land onto the battlefield with a spell does not count as playing a land"
+    given seat 1 hand: Test Forest x1, Test Ramp x1
+    and seat 1 library: Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ramp
+    and all pass
+    and seat 1 chooses library cards Test Forest
+    then seat 1 battlefield has Test Forest x1
+    when seat 1 plays the land Test Forest
+    then seat 1 battlefield has Test Forest x2
+
+test "playing a card plays a land or casts a nonland as a spell"
+    given seat 1 battlefield: Test LibraryCast x1, Test LandFromGrave x1
+    and seat 1 graveyard: Test Forest x1
+    and seat 1 library: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Forest
+    then seat 1 battlefield has Test Forest x1
+    when seat 1 casts Test Bear
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+
+test "playing with the top card of your library revealed shows it to opponents"
+    given seat 1 battlefield: Test Spy x1
+    and seat 1 library: Test Bear x1
+    given turn 1 main1, seat 1
+    then seat 2 sees seat 1 library top as "Test Bear"

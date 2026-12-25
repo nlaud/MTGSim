@@ -1,6 +1,8 @@
 use crate::ast::*;
 use crate::error::ParseError;
+use crate::grammar::activated_keywords::parse_activated_keyword;
 use crate::grammar::effect::pump::try_parse_next_keyword;
+use crate::grammar::keyword_ability::parse_keyword_abilities;
 use crate::grammar::stream::TokenStream;
 use crate::tokenize::Token;
 
@@ -9,8 +11,18 @@ pub(crate) fn predefined_token_abilities(name: &str) -> Option<&'static [&'stati
         "treasure" => Some(&["{T}, Sacrifice ~: Add one mana of any color."]),
         "food" => Some(&["{2}, {T}, Sacrifice ~: You gain 3 life."]),
         "clue" => Some(&["{2}, Sacrifice ~: Draw a card."]),
+        "shard" => Some(&["{2}, Sacrifice ~: Scry 1. Draw a card."]),
+        "lander" => Some(&[
+            "{2}, {T}, Sacrifice ~: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle your library.",
+        ]),
         "mutagen" => Some(&[
             "{1}, {T}, Sacrifice ~: Put a +1/+1 counter on target creature. Activate only as a sorcery.",
+        ]),
+        "map" => Some(&[
+            "{1}, {T}, Sacrifice ~: Target creature you control explores. Activate only as a sorcery.",
+        ]),
+        "junk" => Some(&[
+            "{T}, Sacrifice ~: Exile the top card of your library. You may play that card this turn. Activate only as a sorcery.",
         ]),
         "gold" => Some(&["Sacrifice ~: Add one mana of any color."]),
         "heartwood" => Some(&["{T}: Add {R} or {G}."]),
@@ -31,11 +43,16 @@ pub fn try_parse_granted_ability(
         )?));
     }
     let cp = stream.checkpoint();
-    if stream.match_word("crew") {
+    let saddles = stream.match_word("saddle");
+    if saddles || stream.match_word("crew") {
         if let Some(Token::Number(n)) = stream.peek_token() {
             let n = *n as u32;
             stream.next();
-            return Ok(Some(crate::grammar::sentence::crew_ability(n)));
+            return Ok(Some(if saddles {
+                crate::grammar::sentence::saddle_ability(n)
+            } else {
+                crate::grammar::sentence::crew_ability(n, Vec::new())
+            }));
         }
         stream.restore(cp);
     }
@@ -47,12 +64,14 @@ pub fn parse_grants(
 ) -> Result<Vec<ContinuousModificationAst>, ParseError> {
     let mut grants = Vec::new();
     loop {
-        if let Some(kw) = try_parse_next_keyword(stream) {
+        if let Some(kas) = parse_keyword_abilities(stream) {
+            grants.extend(kas.into_iter().map(|ability| {
+                ContinuousModificationAst::AddAbility(Box::new(AbilityAst::Keyword(ability)))
+            }));
+        } else if let Some(kw) = try_parse_next_keyword(stream) {
             grants.push(ContinuousModificationAst::AddKeyword(kw));
-        } else if let Some(costs) = try_parse_ward(stream) {
-            grants.push(ContinuousModificationAst::AddAbility(Box::new(
-                AbilityAst::Ward(costs),
-            )));
+        } else if let Some(ability) = parse_activated_keyword(stream) {
+            grants.push(ContinuousModificationAst::AddAbility(Box::new(ability)));
         } else if let Some(ability) = try_parse_granted_ability(stream)? {
             grants.push(ContinuousModificationAst::AddAbility(Box::new(ability)));
         } else {
@@ -72,24 +91,13 @@ pub fn parse_grants(
     Ok(grants)
 }
 
-pub(crate) fn try_parse_ward(stream: &mut TokenStream) -> Option<Vec<CostAst>> {
-    let cp = stream.checkpoint();
-    if stream.match_word("ward") {
-        let _ = stream.match_exact_token(&Token::Minus);
-        if let Ok(costs) = crate::grammar::cost::parse_costs(stream) {
-            return Some(costs);
-        }
-    }
-    stream.restore(cp);
-    None
-}
-
 pub(crate) fn has_grant_ahead(stream: &mut TokenStream) -> bool {
     let cp = stream.checkpoint();
-    let found = try_parse_next_keyword(stream).is_some()
+    let found = parse_keyword_abilities(stream).is_some()
+        || parse_activated_keyword(stream).is_some()
+        || try_parse_next_keyword(stream).is_some()
         || stream.peek_token() == Some(&Token::Symbol('"'))
-        || stream.peek_word() == Some("crew")
-        || stream.peek_word() == Some("ward");
+        || matches!(stream.peek_word(), Some("crew" | "saddle"));
     stream.restore(cp);
     found
 }

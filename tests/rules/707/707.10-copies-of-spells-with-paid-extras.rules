@@ -1,0 +1,143 @@
+rule 707.10
+rule 707.10f
+title A copy of a spell knows how the spell was cast, but no mana was spent on it and it was not cast
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Mountain" Land - Mountain
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Cub" {0} Creature - Bear 1/1
+card "Test Mirror" {0} Instant: Copy target instant or sorcery spell. You may choose new targets for the copy.
+card "Test Plain Mirror" {0} Instant: Copy target instant or sorcery spell.
+card "Test Twin" {0} Instant: Copy target creature spell you control.
+card "Test Cry" {R} Instant: Kicker {2}\nYou gain 1 life. If this spell was kicked, you gain 5 life.
+card "Test Hound" {1} Creature - Dog 1/1: Kicker {1}\nWhen this creature enters, if it was kicked, you gain 3 life.
+card "Test Hydra" {1} Creature - Hydra 1/1: Multikicker {1}\nTest Hydra enters with a +1/+1 counter on it for each time it was kicked.
+card "Test Wide Spark" {R} Instant: ~ deals 2 damage to target creature you don't control.\nOverload {1}{R}
+card "Test Blaze" {X}{R} Sorcery: ~ deals X damage to target player.
+card "Test Hum" {1} Instant: You gain 1 life.\nRebound
+card "Test Salve" {1} Instant: Buyback {1}\nYou gain 1 life.
+card "Test Echo" {1} Instant: You gain 1 life.\nFlashback {1}
+card "Test Chain" {1} Instant: You gain 1 life.\nReplicate {1}
+card "Test Runner" {5} Creature - Elf 3/3: Dash {1}
+card "Test Sprite" {5} Creature - Elemental 2/2: Evoke {1}\nWhen this creature enters, you gain 3 life.
+card "Test Ledger" {0} Enchantment: Whenever you cast an instant or sorcery spell, you gain 100 life.
+
+test "the copy of a kicked instant is kicked"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 hand: Test Cry x1, Test Plain Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cry (Kicked)
+    and seat 1 casts Test Plain Mirror targeting seat 1 "Test Cry"
+    and all pass
+    then seat 1 life is 32
+
+test "the copy of a kicked creature spell enters as a kicked token"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Hound x1, Test Twin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hound (Kicked)
+    and seat 1 casts Test Twin targeting seat 1 "Test Hound"
+    and all pass
+    then seat 1 battlefield has Test Hound x2
+    and seat 1 life is 26
+
+test "the token of a creature spell kicked twice has as many counters as the original"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Hydra x1, Test Twin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Hydra (Paying 2)"
+    and seat 1 casts Test Twin targeting seat 1 "Test Hydra"
+    and all pass
+    then seat 1 battlefield has Test Hydra x2
+    and Test Hydra is 3/3
+    and Test Hydra #2 is 3/3
+
+test "the copy of an overloaded spell is overloaded and has no targets"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 2 battlefield: Test Bear x2
+    and seat 3 battlefield: Test Cub x1
+    and seat 1 hand: Test Wide Spark x1
+    and seat 2 hand: Test Mirror x1
+    and seat 1 battlefield: Test Cub x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Wide Spark (Overload)"
+    and seat 1 passes priority
+    and seat 2 casts Test Mirror targeting seat 1 "Test Wide Spark"
+    and all pass
+    then seat 1 graveyard has Test Cub x1, Test Bear x1
+    and seat 2 graveyard has Test Bear x2
+    and seat 3 graveyard has Test Cub x1
+
+test "the copy of a spell with X has the same X"
+    given seat 1 battlefield: Test Mountain x4
+    and seat 1 hand: Test Blaze x1, Test Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blaze x 3 targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 casts Test Mirror targeting seat 1 "Test Blaze"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 is asked to choose targets
+    when seat 1 targets seat 2
+    and all pass
+    then seat 2 life is 14
+
+test "a copy was not cast, so it does not rebound and triggers nothing"
+    given seat 1 battlefield: Test Wastes x1, Test Ledger x1
+    and seat 1 hand: Test Hum x1, Test Plain Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hum
+    and seat 1 casts Test Plain Mirror targeting seat 1 "Test Hum"
+    and all pass
+    then seat 1 life is 222
+    and seat 1 exile has Test Hum x1
+
+test "only the original of a spell with buyback returns to the hand"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Salve x1, Test Plain Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Salve (Buyback)
+    and seat 1 casts Test Plain Mirror targeting seat 1 "Test Salve"
+    and all pass
+    then seat 1 life is 22
+    and seat 1 hand has Test Salve x1
+
+test "the copy of a flashback spell is not a card, so exile holds one"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 graveyard: Test Echo x1
+    and seat 1 hand: Test Plain Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Echo
+    and seat 1 casts Test Plain Mirror targeting seat 1 "Test Echo"
+    and all pass
+    then seat 1 life is 22
+    and seat 1 exile has Test Echo x1
+
+test "the token of a dashed creature spell has haste and goes to its owner's hand, where it is no more"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Runner x1, Test Twin x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Runner (Dash)"
+    and seat 1 casts Test Twin targeting seat 1 "Test Runner"
+    and all pass
+    then seat 1 battlefield has Test Runner x2
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Runner against seat 2 and Test Runner #2 against seat 2
+    and the game reaches turn 1 end
+    and all pass
+    and all pass
+    then seat 2 life is 14
+    and seat 1 hand has Test Runner x1
+    and seat 1 battlefield has Test Wastes x1
+
+test "the token of an evoked creature spell is sacrificed as well"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Sprite x1, Test Twin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Sprite (Evoke)"
+    and seat 1 casts Test Twin targeting seat 1 "Test Sprite"
+    and all pass
+    and seat 1 passes priority
+    then seat 1 life is 26
+    and seat 1 graveyard has Test Sprite x1

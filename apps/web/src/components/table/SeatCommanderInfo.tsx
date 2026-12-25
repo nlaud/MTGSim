@@ -6,6 +6,7 @@ import type { GroupView } from '../../generated/GroupView';
 import type { Qty } from '../../generated/Qty';
 import { formatQty } from '../cardStackUtils';
 import { commanderSlots, damageChips, seatEmblems, taxOf } from './commanderStatus';
+import { RING_EMBLEM_NAME, ringLevel, ringNotes } from './ringEmblem';
 import { getGroupCardInfo, zoomUrls } from './types';
 import type { CardZoomHandler } from './types';
 
@@ -95,14 +96,18 @@ export function SeatCommandZone({
       aria-label={slots.length + emblems.length > 0 ? `${seatName}'s command zone` : undefined}
     >
       {emblems.map((emblem) => {
-        const abilityCount =
-          emblem.state.kind?.kind === 'token' ? emblem.state.kind.value.abilities.length : 0;
-        const sourceId =
-          emblem.state.kind?.kind === 'token' ? emblem.state.kind.value.source : null;
+        const token = emblem.state.kind?.kind === 'token' ? emblem.state.kind.value : null;
+        const abilityCount = token ? token.abilities.length : 0;
+        const sourceId = token ? token.source : null;
         const source = sourceId ? cardCache[sourceId] : undefined;
+        const level = token?.name === RING_EMBLEM_NAME ? ringLevel(abilityCount) : null;
         const zoomSrcs = source ? [cardImageUrl(source.defaultPrintingId, 0, 'display')] : [];
-        const label = `Emblem with ${abilityCount.toString()} ${abilityCount === 1 ? 'ability' : 'abilities'}${source ? `, from ${source.name}` : ''}`;
-        const notes = [source ? `Emblem from ${source.name}` : label];
+        const label =
+          level !== null
+            ? `${RING_EMBLEM_NAME} emblem, ${level.toString()} of 4 abilities`
+            : `Emblem with ${abilityCount.toString()} ${abilityCount === 1 ? 'ability' : 'abilities'}${source ? `, from ${source.name}` : ''}`;
+        const notes =
+          level !== null ? ringNotes(level) : [source ? `Emblem from ${source.name}` : label];
         const zoom = (e: { currentTarget: HTMLElement }) => {
           onHoverCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect(), notes);
         };
@@ -113,6 +118,7 @@ export function SeatCommandZone({
               tabIndex={0}
               role="img"
               aria-label={label}
+              title={notes.join('\n')}
               onMouseEnter={zoom}
               onFocus={zoom}
               onBlur={onLeaveCard}
@@ -124,7 +130,11 @@ export function SeatCommandZone({
                 }
               }}
             >
-              <span className="command-emblem-mark">&#9670;</span>
+              {level !== null ? (
+                <span className="command-emblem-ring">{level}</span>
+              ) : (
+                <span className="command-emblem-mark">&#9670;</span>
+              )}
             </div>
           </div>
         );

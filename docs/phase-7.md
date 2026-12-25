@@ -41,11 +41,13 @@ Stream R3 covers rules 600-616.
 Stream R4 covers rules 700, 703-729, 731-734, 800-802, 806, and 903.
 Each stream works in dedicated engine and test modules to avoid merge conflicts.
 Two more streams, F1 and F2, built the rules that needed work across sections.
-Outside rules 701 and 702, 33 rule numbers in scope are still untested, and all of them wait for a mechanic of Wave 2.
-`cargo xtask rules-coverage` lists them.
+The rules that waited for a mechanic were tested in Wave 2.
 
 ### Wave 2: Keywords
 
+Wave 2 is done.
+Every rule number in scope is tested, as `cargo xtask rules-coverage` shows.
+13863 of the format-legal cards are supported, up from 7897.
 Three parallel streams implement keyword actions and keyword abilities.
 Stream K1 covers rule 701 (keyword actions).
 Stream K2 covers rules 702.1-702.98.
@@ -57,10 +59,13 @@ The four rooms of the Undercity that do nothing yet get their effects.
 Wave 2 also adds the actions that look into a library: searching a library, looking at or revealing the top cards of a library, and choosing among those cards.
 Many keywords and dungeon rooms use them, and the table gets a dialog for each of them.
 Keyword logic lives in `crates/mtg-core/src/keywords/<name>.rs` and `crates/mtg-core/src/actions/<name>.rs`.
+Wave 2 also makes the engine faster than before it, and `cargo xtask card-smoke` plays random groups of two or three cards.
+[adding-mechanics.md](adding-mechanics.md) holds what the streams learned.
 
 ### Wave 3: Card Coverage
 
 Four parallel streams own grammar modules to raise card coverage.
+Each stream reads [adding-mechanics.md](adding-mechanics.md) first.
 Stream C1 owns triggers and conditions (`trigger.rs`, `condition.rs`).
 Stream C2 owns one-shot effects (`effect/`).
 Stream C3 owns statics, costs, and replacement effects (`static_ability.rs`, `cost.rs`, `replacement.rs`).
@@ -125,6 +130,8 @@ A style for a new component goes in `table.css` under its own comment heading.
 Certain rules and variants are out of scope for Phase 7.
 Rules 311-315 (planes, phenomena, vanguards, schemes, conspiracies) are marked `out-of-scope` with reason `casual-variant`.
 Rule 407 (ante) is marked `out-of-scope` with reason `no-legal-card`.
+Rules 701.31-701.33 (planar and scheme actions) and 701.34b (Two-Headed Giant) are marked `out-of-scope` with reason `casual-variant`.
+Rule 701.45 (assemble) is marked `out-of-scope` with reason `no-legal-card`: no format-legal card assembles a Contraption.
 Rule 730 (subgames) is marked `out-of-scope` with reason `no-legal-card`.
 Rules 803-805 and 807-811 (multiplayer variants) are marked `out-of-scope` with reason `casual-variant`.
 Rules 901, 902, 904, and 905 are marked `out-of-scope` with reason `casual-variant`.

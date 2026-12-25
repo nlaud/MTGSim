@@ -1,4 +1,5 @@
 use crate::combat::{AttackDeclaration, BlockerDamage, BlockerShare, CopyDamage, DamageAssignment};
+use crate::continuous::ComputedAbility;
 use crate::decision::{BlockAssignment, Decision, DecisionRequest, PriorityAction};
 use crate::game::Game;
 use crate::object::{Group, GroupId, TargetChoice};
@@ -18,6 +19,13 @@ fn member_id(pile: GroupId, index: usize) -> GroupId {
     } else {
         GroupId(SPLIT_BASE + pile.0 * MAX_PILE as u64 + index as u64)
     }
+}
+
+fn pile_of(member: GroupId) -> GroupId {
+    member
+        .0
+        .checked_sub(SPLIT_BASE)
+        .map_or(member, |index| GroupId(index / MAX_PILE as u64))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,12 +66,33 @@ pub fn check_decision(game: &Game, decision: &Decision) -> PileCheck {
 }
 
 pub fn check_step(before: &Game, decision: &Decision, after: &Game) -> PileCheck {
+    if matches!(decision, Decision::ActivateAbility { qty, .. } if *qty != Qty::ONE)
+        && !matches!(
+            after.pending_request,
+            Some(DecisionRequest::Priority { .. })
+        )
+    {
+        return PileCheck::Skipped("one answer stands for several activations");
+    }
+    if matches!(decision, Decision::CancelCast) && before.library_moved_at.is_some() {
+        return PileCheck::Skipped("the mana abilities that stay name objects of the merged game");
+    }
     let mut split = match split_game(before) {
         Ok(game) => game,
         Err(reason) => return PileCheck::Skipped(reason),
     };
     let piles = pile_sizes(before);
-    let decisions = match translate(decision, &piles) {
+    let source_in_use = source_in_use(before);
+    let named_after = match decision {
+        Decision::ChooseTargets { .. } => named_in_costs(before),
+        Decision::ChooseSacrifice { .. } if source_in_use.is_none() => sources_on_the_stack(before),
+        Decision::ActivateAbility { .. } => sources_on_the_stack(before),
+        _ => HashMap::new(),
+    };
+    if names_a_whole_pile(decision, source_in_use, &named_after, &piles) {
+        return PileCheck::Skipped("the source, the costs and the target use up one pile");
+    }
+    let decisions = match translate(decision, &piles, source_in_use, named_after) {
         Ok(decisions) => decisions,
         Err(reason) => return PileCheck::Skipped(reason),
     };
@@ -73,6 +102,9 @@ pub fn check_step(before: &Game, decision: &Decision, after: &Game) -> PileCheck
             split.advance();
         }
         answer_choices_between_equal_objects(&mut split, after)?;
+        if matches!(decision, Decision::PassPriority) {
+            resolve_rest_of_pile(before, after, &mut split)?;
+        }
         Ok::<(), crate::DecisionError>(())
     }));
     match outcome {
@@ -111,6 +143,90 @@ pub fn check_step(before: &Game, decision: &Decision, after: &Game) -> PileCheck
     PileCheck::Matched
 }
 
+/// The permanent whose ability is being activated. The merged game treats the other members of its
+/// pile as the ones a cost or a target names first.
+fn source_in_use(before: &Game) -> Option<GroupId> {
+    if let Some((Decision::ActivateAbility { group_id, .. }, _)) = &before.pending_activation {
+        return Some(*group_id);
+    }
+    let cast = before.pending_cast.as_ref()?;
+    Some(
+        cast.activation
+            .as_ref()
+            .map_or(cast.spell_group_id, |act| act.source_group_id),
+    )
+}
+
+/// How many members of each pile the chosen costs name. The merged game targets another member
+/// when the pile has one.
+fn named_in_costs(before: &Game) -> HashMap<GroupId, usize> {
+    let mut named: HashMap<GroupId, usize> = HashMap::new();
+    for id in &before.activation_keyword_cost.returns {
+        *named.entry(*id).or_default() += 1;
+    }
+    for (id, qty) in before.activation_sacrifice.iter().flatten() {
+        *named.entry(*id).or_default() += qty.to_usize().unwrap_or(0);
+    }
+    named
+}
+
+/// When no member is left for the target, either the source or a member that pays is the target.
+fn names_a_whole_pile(
+    decision: &Decision,
+    source_in_use: Option<GroupId>,
+    named_in_costs: &HashMap<GroupId, usize>,
+    piles: &HashMap<GroupId, usize>,
+) -> bool {
+    let (Decision::ChooseTargets { targets }, Some(source)) = (decision, source_in_use) else {
+        return false;
+    };
+    let named = named_in_costs.get(&source).copied().unwrap_or(0);
+    named > 0
+        && targets.contains(&TargetChoice::Object(source))
+        && piles.get(&source).is_some_and(|size| named + 1 >= *size)
+}
+
+/// The merged game keeps the source of a waiting ability and acts with another member.
+fn sources_on_the_stack(before: &Game) -> HashMap<GroupId, usize> {
+    before
+        .stack
+        .iter_top_to_bottom()
+        .filter_map(|run| match &run.state.kind {
+            crate::object::ObjectKind::Ability(ability) => Some((ability.source_group_id, 1)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn resolve_rest_of_pile(
+    before: &Game,
+    after: &Game,
+    split: &mut Game,
+) -> Result<(), crate::DecisionError> {
+    let Some(pile) = before.stack.top() else {
+        return Ok(());
+    };
+    if after.stack.find(pile.id).is_some() {
+        return Ok(());
+    }
+    let members: Vec<GroupId> = (0..pile.qty.to_usize().unwrap_or(1))
+        .map(|index| member_id(pile.id, index))
+        .collect();
+    while split
+        .stack
+        .top()
+        .is_some_and(|top| members.contains(&top.id))
+        && matches!(
+            split.pending_request,
+            Some(DecisionRequest::Priority { .. })
+        )
+    {
+        split.submit(Decision::PassPriority)?;
+        split.advance();
+    }
+    Ok(())
+}
+
 fn answer_choices_between_equal_objects(
     split: &mut Game,
     after: &Game,
@@ -127,12 +243,67 @@ fn answer_choices_between_equal_objects(
                 }
             }
             (
-                Some(DecisionRequest::OrderTriggers { .. }),
-                Some(DecisionRequest::OrderTriggers { .. }),
-            ) => return Ok(()),
+                Some(DecisionRequest::OrderTriggers { seat, .. }),
+                Some(DecisionRequest::OrderTriggers {
+                    seat: after_seat, ..
+                }),
+            ) if seat == after_seat => return Ok(()),
             (Some(DecisionRequest::OrderTriggers { groups, .. }), _) => Decision::OrderTriggers {
                 order: (0..groups.len()).collect(),
             },
+            (
+                Some(DecisionRequest::ChooseHandCards { .. }),
+                Some(DecisionRequest::ChooseHandCards { .. }),
+            ) => return Ok(()),
+            (Some(DecisionRequest::ChooseHandCards { .. }), _) => {
+                let fewest = split.default_hand_cards(false);
+                Decision::ChooseHandCards {
+                    choices: if fewest.is_empty() {
+                        split.default_hand_cards(true)
+                    } else {
+                        fewest
+                    },
+                }
+            }
+            (Some(DecisionRequest::ChooseTargets { legal_choices, .. }), asked)
+                if (!matches!(asked, Some(DecisionRequest::ChooseTargets { .. }))
+                    || split.stack.total_count() < after.stack.total_count())
+                    && legal_choices.iter().all(|choices| !choices.is_empty()) =>
+            {
+                Decision::ChooseTargets {
+                    targets: legal_choices.iter().map(|choices| choices[0]).collect(),
+                }
+            }
+            (
+                Some(DecisionRequest::ChoosePermanent { .. }),
+                Some(DecisionRequest::ChoosePermanent { .. }),
+            ) => return Ok(()),
+            (Some(DecisionRequest::ChoosePermanent { options, .. }), _) if !options.is_empty() => {
+                let mut used = sources_on_the_stack(split);
+                used.extend(source_in_use(split).map(|source| (source, 1)));
+                let other = options.iter().find(|option| !used.contains_key(option));
+                Decision::ChoosePermanent {
+                    choice: *other.unwrap_or(&options[0]),
+                }
+            }
+            (Some(DecisionRequest::DiscardToHandSize { cards, count, .. }), asked)
+                if !matches!(asked, Some(DecisionRequest::DiscardToHandSize { .. })) =>
+            {
+                Decision::Discard {
+                    card_ids: cards[..*count].to_vec(),
+                }
+            }
+            (Some(DecisionRequest::ChooseReplacement { .. }), asked)
+                if !matches!(asked, Some(DecisionRequest::ChooseReplacement { .. })) =>
+            {
+                Decision::ChooseReplacement { option_index: 0 }
+            }
+            (Some(DecisionRequest::ChooseLegend { options, .. }), asked)
+                if !matches!(asked, Some(DecisionRequest::ChooseLegend { .. }))
+                    && !options.is_empty() =>
+            {
+                Decision::ChooseLegend { keep: options[0] }
+            }
             _ => return Ok(()),
         };
         split.submit(answer)?;
@@ -184,12 +355,27 @@ fn describe_difference(
             .copied()
             .filter(|t| !against.contains(t))
             .collect();
-        described.push(differing.join(", "));
+        described.push(match nearest {
+            Some(theirs) if differing.is_empty() => from_first_difference(mine, theirs),
+            _ => differing.join(", "),
+        });
     }
     clip(described.join(
         "
 ",
     ))
+}
+
+fn from_first_difference(own: &str, other: &str) -> String {
+    const SHOWN_BEFORE: usize = 80;
+    let same = own
+        .chars()
+        .zip(other.chars())
+        .take_while(|(a, b)| a == b)
+        .count();
+    own.chars()
+        .skip(same.saturating_sub(SHOWN_BEFORE))
+        .collect()
 }
 
 pub fn split_game(game: &Game) -> Result<Game, &'static str> {
@@ -214,8 +400,9 @@ fn expand_counted<T: Clone>(options: &mut Vec<(GroupId, Qty, T)>, piles: &HashMa
         .iter()
         .flat_map(|(id, qty, extra)| {
             let count = qty.to_usize().unwrap_or(1);
+            let kept_out = piles.get(id).map_or(0, |size| size.saturating_sub(count));
             members_of(*id, piles)
-                .take(count)
+                .skip(kept_out)
                 .map(|member| (member, Qty::ONE, extra.clone()))
                 .collect::<Vec<_>>()
         })
@@ -274,8 +461,16 @@ fn expand_request(
         | DecisionRequest::DiscardToHandSize { cards, .. }
         | DecisionRequest::OrderLibraryCards { cards, .. } => expand_ids(cards, piles),
         DecisionRequest::DeclareAttackers {
-            legal_attackers, ..
-        } => expand_ids(legal_attackers, piles),
+            legal_attackers,
+            band_rules,
+            ..
+        } => {
+            expand_ids(legal_attackers, piles);
+            for rule in band_rules {
+                expand_ids(&mut rule.starters, piles);
+                expand_ids(&mut rule.others, piles);
+            }
+        }
         DecisionRequest::DeclareBlockers {
             legal_blockers,
             attackers,
@@ -288,6 +483,7 @@ fn expand_request(
         | DecisionRequest::ChooseAttachment { options, .. }
         | DecisionRequest::ChooseDamageSource { options, .. }
         | DecisionRequest::ChooseGraveyardCards { options, .. }
+        | DecisionRequest::ChooseHandCards { options, .. }
         | DecisionRequest::ChooseParty { options, .. } => expand_ids(options, piles),
         DecisionRequest::ChooseStickerTarget { candidates, .. }
         | DecisionRequest::ChooseCopy { candidates, .. } => expand_ids(candidates, piles),
@@ -320,7 +516,14 @@ fn expand_request(
                 .collect::<Result<_, _>>()?;
         }
         DecisionRequest::Priority { actions, .. } => expand_actions(actions, piles),
-        DecisionRequest::PayMana { mana_abilities, .. } => expand_actions(mana_abilities, piles),
+        DecisionRequest::PayMana {
+            mana_abilities,
+            convoke,
+            ..
+        } => {
+            expand_actions(mana_abilities, piles);
+            expand_ids(convoke, piles);
+        }
         other => {
             let text = format!("{other:?}");
             if piles
@@ -381,6 +584,31 @@ fn explode_ordered(zone: &mut OrderedZone) -> Result<(), &'static str> {
     Ok(())
 }
 
+fn explode_stack(
+    stack: &mut OrderedZone,
+    sizes: &HashMap<GroupId, usize>,
+) -> Result<(), &'static str> {
+    let runs: HashMap<GroupId, usize> = stack
+        .iter_top_to_bottom()
+        .filter_map(|run| Some((run.id, run.qty.to_usize()?)))
+        .collect();
+    explode_ordered(stack)?;
+    let mut taken: HashMap<GroupId, usize> = HashMap::new();
+    for single in stack.iter_top_to_bottom_mut() {
+        let run = pile_of(single.id);
+        let Some(count) = runs.get(&run) else {
+            continue;
+        };
+        let index = taken.entry(run).or_default();
+        crate::ability_piles::spread_over_members(&mut single.state, |pile| {
+            let size = sizes.get(&pile).filter(|size| count % **size == 0)?;
+            Some(member_id(pile, *index * size / count))
+        });
+        *index += 1;
+    }
+    Ok(())
+}
+
 fn pile_sizes(game: &Game) -> HashMap<GroupId, usize> {
     let mut sizes = HashMap::new();
     let mut note = |group: &Group| {
@@ -392,6 +620,7 @@ fn pile_sizes(game: &Game) -> HashMap<GroupId, usize> {
         .battlefield
         .groups
         .iter()
+        .chain(game.phased_out.iter().map(|p| &p.group))
         .chain(&game.exile.groups)
         .chain(&game.command.groups)
         .chain(&game.outside_game.groups)
@@ -413,6 +642,22 @@ fn pile_sizes(game: &Game) -> HashMap<GroupId, usize> {
     sizes
 }
 
+fn one_item_for_each_member(
+    item: crate::resolution::StepResultItem,
+    sizes: &HashMap<GroupId, usize>,
+) -> Vec<crate::resolution::StepResultItem> {
+    match sizes.get(&item.group_id) {
+        Some(size) if item.qty.to_usize() == Some(*size) => members_of(item.group_id, sizes)
+            .map(|member| crate::resolution::StepResultItem {
+                group_id: member,
+                qty: Qty::ONE,
+                snapshot: item.snapshot.clone(),
+            })
+            .collect(),
+        _ => vec![item],
+    }
+}
+
 fn split_into_singles(game: &mut Game) -> Result<(), &'static str> {
     if let Some(checkpoint) = game.cast_checkpoint.as_mut() {
         split_into_singles(checkpoint)?;
@@ -428,6 +673,7 @@ fn split_into_singles(game: &mut Game) -> Result<(), &'static str> {
             .activation_sacrifice
             .iter()
             .chain(&game.activation_crew)
+            .chain(&game.activation_keyword_cost.taps)
             .flatten()
             .any(|(_, qty)| *qty != Qty::ONE)
         || game
@@ -438,6 +684,40 @@ fn split_into_singles(game: &mut Game) -> Result<(), &'static str> {
         return Err("a pile waits in the middle of an effect");
     }
     let sizes = pile_sizes(game);
+    if let Some(source) = source_in_use(game).filter(|id| sizes.contains_key(id)) {
+        let other = member_id(source, 1);
+        let answers = &mut game.activation_keyword_cost;
+        let counted = game
+            .activation_sacrifice
+            .iter_mut()
+            .chain(&mut game.activation_crew)
+            .chain(&mut answers.taps)
+            .chain(&mut answers.sacrifices)
+            .flatten()
+            .map(|(id, _)| id);
+        for id in counted.chain(&mut answers.permanent) {
+            if *id == source {
+                *id = other;
+            }
+        }
+    }
+    let mut taken: HashMap<GroupId, usize> =
+        source_in_use(game).map(|id| (id, 1)).into_iter().collect();
+    for id in &mut game.activation_keyword_cost.returns {
+        if let Some(size) = sizes.get(id) {
+            let index = taken.entry(*id).or_default();
+            *id = member_id(*id, *index % size);
+            *index += 1;
+        }
+    }
+    if let Some(resolution) = &mut game.pending_resolution {
+        for step in &mut resolution.context.steps {
+            step.objects = std::mem::take(&mut step.objects)
+                .into_iter()
+                .flat_map(|item| one_item_for_each_member(item, &sizes))
+                .collect();
+        }
+    }
     let attacks = std::mem::take(&mut game.attacks);
     for attack in attacks {
         let count = attack
@@ -486,7 +766,7 @@ fn split_into_singles(game: &mut Game) -> Result<(), &'static str> {
     explode_unordered(&mut game.exile)?;
     explode_unordered(&mut game.command)?;
     explode_unordered(&mut game.outside_game)?;
-    explode_ordered(&mut game.stack)?;
+    explode_stack(&mut game.stack, &sizes)?;
     for player in &mut game.players {
         explode_unordered(&mut player.hand)?;
         explode_ordered(&mut player.library)?;
@@ -497,6 +777,8 @@ fn split_into_singles(game: &mut Game) -> Result<(), &'static str> {
 
 struct Members<'a> {
     piles: &'a HashMap<GroupId, usize>,
+    named_last: Option<GroupId>,
+    named_after: HashMap<GroupId, usize>,
     used: HashMap<GroupId, usize>,
 }
 
@@ -507,8 +789,10 @@ impl Members<'_> {
         if *used + count > size {
             return Err("a decision names more objects than a pile holds");
         }
+        let first = usize::from(self.named_last == Some(pile))
+            + self.named_after.get(&pile).copied().unwrap_or(0);
         let members = (*used..*used + count)
-            .map(|index| member_id(pile, index))
+            .map(|index| member_id(pile, (index + first) % size))
             .collect();
         *used += count;
         Ok(members)
@@ -527,9 +811,13 @@ impl Members<'_> {
 fn translate(
     decision: &Decision,
     piles: &HashMap<GroupId, usize>,
+    source_in_use: Option<GroupId>,
+    named_after: HashMap<GroupId, usize>,
 ) -> Result<Vec<Decision>, &'static str> {
     let mut members = Members {
         piles,
+        named_last: source_in_use,
+        named_after,
         used: HashMap::new(),
     };
     let single = |decision: Decision| Ok(vec![decision]);
@@ -588,14 +876,23 @@ fn translate(
                 })
                 .collect::<Result<_, &'static str>>()?,
         }),
-        Decision::DeclareAttackers { attacks } => {
+        Decision::DeclareAttackers { attacks, bands } => {
             let mut singles = Vec::new();
+            let mut places: Vec<Vec<usize>> = Vec::new();
             for (group, qty, target) in attacks {
+                let start = singles.len();
                 for id in members.counted(*group, qty)? {
                     singles.push((id, Qty::ONE, *target));
                 }
+                places.push((start..singles.len()).collect());
             }
-            single(Decision::DeclareAttackers { attacks: singles })
+            single(Decision::DeclareAttackers {
+                attacks: singles,
+                bands: bands
+                    .iter()
+                    .map(|band| band.iter().flat_map(|i| places[*i].clone()).collect())
+                    .collect(),
+            })
         }
         Decision::DeclareBlockers { blocks } => {
             let mut singles = Vec::new();
@@ -633,6 +930,12 @@ fn translate(
             source: members.one(*source)?,
         }),
         Decision::ChooseGraveyardCards { choices } => single(Decision::ChooseGraveyardCards {
+            choices: choices
+                .iter()
+                .map(|id| members.one(*id))
+                .collect::<Result<_, _>>()?,
+        }),
+        Decision::ChooseHandCards { choices } => single(Decision::ChooseHandCards {
             choices: choices
                 .iter()
                 .map(|id| members.one(*id))
@@ -712,6 +1015,8 @@ fn single_choice(
 ) -> Result<crate::combat::DamageChoice, &'static str> {
     let mut members = Members {
         piles,
+        named_last: None,
+        named_after: HashMap::new(),
         used: HashMap::new(),
     };
     let mut shares = Vec::new();
@@ -726,6 +1031,8 @@ fn single_choice(
     }
     let mut suggested_members = Members {
         piles,
+        named_last: None,
+        named_after: HashMap::new(),
         used: HashMap::new(),
     };
     Ok(crate::combat::DamageChoice {
@@ -886,6 +1193,32 @@ pub fn canonical_form(game: &Game) -> CanonicalForm {
         .filter(|o| o.zone == "battlefield" || o.zone == "stack")
         .map(|o| o.group.id)
         .collect();
+    let states: Vec<String> = objects
+        .iter()
+        .map(|object| {
+            let mut state = crate::ability_piles::as_one_of_equal_abilities(&object.group.state);
+            state.applied_effects.clear();
+            if let crate::object::ObjectKind::Ability(ability) = &mut state.kind {
+                ability.ability_index = ability.ability_index.filter(|_| ability.ability.is_none());
+                if let Some(snapshot) = &mut ability.source_snapshot {
+                    snapshot.types = None;
+                }
+                let context = ability.trigger_context.as_mut();
+                let objects = context
+                    .into_iter()
+                    .flat_map(|c| [&mut c.triggering_object, &mut c.damaged_object]);
+                for types in objects.flatten().filter_map(|s| s.types.as_mut()) {
+                    types.attachments.clear();
+                    types.triggers.clear();
+                }
+            }
+            let triggered: u32 = std::mem::take(&mut state.triggers_this_turn)
+                .into_values()
+                .sum();
+            state.triggers_this_turn.insert(0, triggered);
+            format!("{state:?}")
+        })
+        .collect();
     let mut signatures = vec![String::new(); objects.len()];
     let exile_piles: BTreeMap<u64, usize> = objects
         .iter()
@@ -898,10 +1231,7 @@ pub fn canonical_form(game: &Game) -> CanonicalForm {
     for _ in 0..3 {
         let mut next = HashMap::new();
         for (index, object) in objects.iter().enumerate() {
-            let state = erase_ids(
-                &rank_exile_piles(&format!("{:?}", object.group.state), &exile_piles),
-                &references,
-            );
+            let state = erase_ids(&rank_exile_piles(&states[index], &exile_piles), &references);
             signatures[index] = digest(&format!("{}|{state}", object.zone), &mut texts);
             next.insert(object.group.id, signatures[index].clone());
         }
@@ -914,7 +1244,16 @@ pub fn canonical_form(game: &Game) -> CanonicalForm {
     }
     let mut form = Vec::new();
 
-    let mut zones: BTreeMap<String, Vec<(String, Qty)>> = BTreeMap::new();
+    let mut zones: BTreeMap<String, Vec<(String, Qty)>> = ordered
+        .iter()
+        .map(|zone| (zone.clone(), Vec::new()))
+        .collect();
+    for zone in ["battlefield", "exile", "command", "outside"] {
+        zones.insert(zone.to_string(), Vec::new());
+    }
+    for seat in 0..game.players.len() {
+        zones.insert(format!("hand{seat}"), Vec::new());
+    }
     for (object, signature) in objects.iter().zip(&signatures) {
         let runs = zones.entry(object.zone.clone()).or_default();
         if ordered.contains(&object.zone) {
@@ -940,13 +1279,32 @@ pub fn canonical_form(game: &Game) -> CanonicalForm {
         form.push((zone, text));
     }
 
+    let mut namesakes: HashMap<&str, GroupId> = HashMap::new();
+    for (id, label) in &references {
+        let first = namesakes.entry(label).or_insert(*id);
+        *first = (*first).min(*id);
+    }
     let mut computed: BTreeMap<String, Qty> = BTreeMap::new();
     for (object, signature) in objects.iter().zip(&signatures) {
         if object.zone != "battlefield" {
             continue;
         }
+        let mut characteristics = (*game.compute_characteristics(object.group)).clone();
+        characteristics.trace.clear();
+        characteristics.abilities = one_of_each_ability(&characteristics.abilities, |granter| {
+            let label = references.get(&granter);
+            label
+                .and_then(|label| namesakes.get(label.as_str()))
+                .copied()
+                .unwrap_or(granter)
+        });
+        let mut abilities: Vec<String> = std::mem::take(&mut characteristics.abilities)
+            .iter()
+            .map(|ability| erase_ids(&format!("{ability:?}"), &references))
+            .collect();
+        abilities.sort_unstable();
         let traits = erase_stamps(&erase_ids(
-            &format!("{:?}", game.compute_characteristics(object.group)),
+            &format!("{characteristics:?} {abilities:?}"),
             &references,
         ));
         *computed
@@ -966,8 +1324,9 @@ pub fn canonical_form(game: &Game) -> CanonicalForm {
             .get(&trigger.source_group_id)
             .map_or("gone", String::as_str);
         let key = format!(
-            "{source} ability {} controller {}",
-            trigger.ability_index, trigger.controller
+            "{source} controller {} ability {}",
+            trigger.controller,
+            erase_ids(&format!("{:?}", trigger.ability), &labels)
         );
         *triggers.entry(key).or_insert(Qty::ZERO) += &trigger.qty;
     }
@@ -1017,6 +1376,32 @@ pub fn canonical_form(game: &Game) -> CanonicalForm {
     }
 }
 
+fn one_of_each_ability(
+    abilities: &[ComputedAbility],
+    namesake: impl Fn(GroupId) -> GroupId,
+) -> Vec<ComputedAbility> {
+    let mut merged: Vec<ComputedAbility> = Vec::new();
+    for ability in abilities {
+        let ability = ComputedAbility {
+            stamp: 0,
+            granter: ability.granter.map(&namesake),
+            ..ability.clone()
+        };
+        let same = merged.iter_mut().find(|other| {
+            ComputedAbility {
+                copies: ability.copies,
+                ..(*other).clone()
+            } == ability
+        });
+        match same {
+            Some(_) if matches!(ability.ability, mtg_ir::Ability::Activated { .. }) => {}
+            Some(other) => other.copies += ability.copies,
+            None => merged.push(ability),
+        }
+    }
+    merged
+}
+
 fn request_form(game: &Game, labels: &HashMap<GroupId, String>) -> String {
     let Some(request) = &game.pending_request else {
         return "none".into();
@@ -1042,10 +1427,22 @@ fn request_form(game: &Game, labels: &HashMap<GroupId, String>) -> String {
                 ability_index,
                 is_mana_ability,
                 ..
-            } => format!(
-                "activate {} {ability_index} mana {is_mana_ability}",
-                label(group_id)
-            ),
+            } => {
+                let ability = game
+                    .battlefield
+                    .find(*group_id)
+                    .and_then(|group| {
+                        let traits = game.compute_characteristics(group);
+                        traits.abilities.get(*ability_index).cloned()
+                    })
+                    .map_or(ability_index.to_string(), |computed| {
+                        erase_ids(&format!("{:?}", computed.ability), labels)
+                    });
+                format!(
+                    "activate {} {ability} mana {is_mana_ability}",
+                    label(group_id)
+                )
+            }
         })
         .collect();
     format!(

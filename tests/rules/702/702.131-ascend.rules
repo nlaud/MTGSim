@@ -1,0 +1,105 @@
+rule 702.131a
+rule 702.131b
+rule 702.131c
+rule 702.131d
+title Ascend gives the city's blessing to a player with ten permanents
+
+card "Test Rock" {0} Artifact
+card "Test Priest" {0} Creature - Human 1/1: Ascend\nAs long as you have the city's blessing, this creature gets +2/+2.
+card "Test Pilgrim" {0} Creature - Human 1/1: As long as you have the city's blessing, this creature gets +2/+2.
+card "Test Vision" {0} Sorcery: Ascend\nYou gain 1 life. If you have the city's blessing, you gain 3 life.
+card "Test Bolt" {0} Instant: Destroy target artifact.
+card "Test Caller" {0} Sorcery: Create three tokens that are copies of target artifact.
+card "Test Flash Pair" {0} Instant: Create two 1/1 red Saproling creature tokens. Destroy all creatures with power 1 or less.
+card "Test Temple" {0} Artifact: {0}: You gain 2 life. Activate only if you have the city's blessing and only once each turn.
+card "Test Watcher" {0} Creature - Human 1/1: Whenever a creature with power 3 or greater dies, you gain 5 life.
+card "Test Reaper" {0} Instant: Create two 1/1 red Saproling creature tokens. Destroy target creature.
+card "Test Shrine" {0} Artifact: {T}: Add {G}{G}. Activate only if you have the city's blessing and only once each turn.
+card "Test Elk" {G}{G} Creature - Elk 3/3
+
+test "ten permanents give the blessing and it stays"
+    given seat 1 battlefield: Test Priest x1, Test Rock x8
+    and seat 1 hand: Test Rock x1
+    and seat 2 hand: Test Bolt x1
+    given turn 1 main1, seat 1
+    then Test Priest is 1/1
+    when seat 1 casts Test Rock
+    and all pass
+    then Test Priest is 3/3
+    when seat 1 passes priority
+    and seat 2 casts Test Bolt targeting seat 1 "Test Rock"
+    and all pass
+    then seat 1 battlefield has Test Rock x8
+    and Test Priest is 3/3
+
+test "each player gets it on their own"
+    given seat 1 battlefield: Test Pilgrim x1, Test Rock x9
+    and seat 2 battlefield: Test Priest x1, Test Rock x9
+    given turn 1 main1, seat 1
+    then Test Pilgrim is 1/1
+    and Test Priest is 3/3
+
+test "a permanent of another player does not count"
+    given seat 1 battlefield: Test Priest x1, Test Rock x8
+    and seat 2 battlefield: Test Rock x9
+    given turn 1 main1, seat 1
+    then Test Priest is 1/1
+
+test "tokens in a pile count one by one"
+    given seat 1 battlefield: Test Priest x1, Test Rock x6
+    and seat 1 hand: Test Caller x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Caller targeting seat 1 "Test Rock"
+    and all pass
+    then Test Priest is 3/3
+
+test "ten permanents in the middle of a spell are enough"
+    given seat 1 battlefield: Test Priest x1, Test Rock x7
+    and seat 1 hand: Test Flash Pair x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Flash Pair
+    and all pass
+    then seat 1 battlefield has Saproling x0
+    and Test Priest is 3/3
+
+test "a spell with ascend gives it before its other effects"
+    given seat 1 battlefield: Test Pilgrim x1, Test Rock x9
+    and seat 1 hand: Test Vision x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Vision
+    then Test Pilgrim is 1/1
+    when all pass
+    then seat 1 life is 24
+    and Test Pilgrim is 3/3
+
+test "a spell with ascend looks only once"
+    given seat 1 battlefield: Test Pilgrim x1, Test Rock x8
+    and seat 1 hand: Test Vision x1, Test Rock x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Vision
+    and all pass
+    then seat 1 life is 21
+    when seat 1 casts Test Rock
+    and all pass
+    then Test Pilgrim is 1/1
+
+test "the blessing counts before an ability looks at what happened"
+    given seat 1 battlefield: Test Priest x1, Test Watcher x1, Test Rock x6
+    and seat 1 hand: Test Reaper x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Reaper targeting seat 1 "Test Priest"
+    and all pass
+    and all pass
+    then seat 1 life is 25
+
+test "an ability can need the blessing"
+    given seat 1 battlefield: Test Temple x1, Test Shrine x1, Test Priest x1, Test Rock x6
+    and seat 1 hand: Test Rock x1, Test Elk x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Elk
+    when seat 1 casts Test Rock
+    and all pass
+    then seat 1 can cast Test Elk
+    when seat 1 activates Test Temple
+    and all pass
+    then seat 1 life is 22

@@ -1,0 +1,30 @@
+rule 701.26b
+title Untapping rotates a tapped permanent upright and only fires untap triggers when it was tapped
+
+card "Test Watcher" {0} Creature - Elf 1/1: Whenever ~ becomes untapped, you gain 2 life.
+card "Test Twiddle" {0} Instant: Untap target permanent.
+card "Test Tap" {0} Instant: Tap target permanent.
+
+test "untapping a tapped permanent untaps it and fires untap triggers"
+    given seat 1 battlefield: Test Watcher x1
+    and seat 1 hand: Test Tap x1, Test Twiddle x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tap targeting seat 1 "Test Watcher"
+    and all pass
+    then Test Watcher is tapped
+    when seat 1 casts Test Twiddle targeting seat 1 "Test Watcher"
+    and all pass
+    then Test Watcher is untapped
+    and seat 1 life is 22
+
+test "untapping an already untapped permanent does not fire untap triggers"
+    given seat 1 battlefield: Test Watcher x1
+    and seat 1 hand: Test Twiddle x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    then Test Watcher is untapped
+    when seat 1 casts Test Twiddle targeting seat 1 "Test Watcher"
+    and all pass
+    then Test Watcher is untapped
+    and seat 1 life is 20

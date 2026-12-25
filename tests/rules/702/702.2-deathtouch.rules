@@ -1,0 +1,63 @@
+rule 702.2c
+rule 702.2d
+rule 702.2e
+rule 702.2f
+title Deathtouch lethal damage, off-battlefield sources, last known information, and redundancy
+
+card "Test Mountain" Land - Mountain
+card "Test Swamp" Land - Swamp
+card "Test Viper" {1}{B} Creature - Snake 4/4: Deathtouch. Trample.
+card "Test Twin Viper" {1}{B} Creature - Snake 1/1: Deathtouch. Deathtouch.
+card "Test Brute" {3}{G} Creature - Beast 0/6
+card "Test Spark" {R} Instant: Deathtouch.\n~ deals 1 damage to target creature.
+card "Test Ember" {1}{B} Creature - Elemental 1/1: {B}, Sacrifice this creature: This creature deals 1 damage to target creature.
+card "Test Gift" {B} Instant: Target creature you control gains deathtouch until end of turn.
+card "Test Watcher" {2}{G} Creature - Beast 4/4
+
+test "any nonzero combat damage from a deathtouch source is lethal for trample excess"
+    given seat 1 battlefield: Test Viper x1
+    and seat 2 battlefield: Test Brute x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Viper against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Viper with Test Brute
+    when seat 1 divides damage "Test Viper": "Test Brute" 1*1, player 3
+    and all pass
+    then seat 2 life is 17
+    and seat 2 graveyard has Test Brute x1
+
+test "deathtouch on a spell on the stack destroys a high-toughness creature"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Spark x1
+    and seat 2 battlefield: Test Watcher x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark targeting seat 2 "Test Watcher"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Watcher x1
+
+test "deathtouch uses last known information when the source is sacrificed"
+    given seat 1 battlefield: Test Ember x1, Test Swamp x1, Test Swamp x1
+    and seat 1 hand: Test Gift x1
+    and seat 2 battlefield: Test Watcher x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gift targeting seat 1 "Test Ember"
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 activates Test Ember targeting seat 2 "Test Watcher"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Ember x1
+    and seat 2 graveyard has Test Watcher x1
+
+test "multiple instances of deathtouch are redundant"
+    given seat 1 battlefield: Test Twin Viper x1
+    and seat 2 battlefield: Test Watcher x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Twin Viper against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Twin Viper with Test Watcher
+    and all pass
+    then seat 1 graveyard has Test Twin Viper x1
+    and seat 2 graveyard has Test Watcher x1

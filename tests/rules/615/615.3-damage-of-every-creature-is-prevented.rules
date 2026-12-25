@@ -1,0 +1,48 @@
+rule 615.3
+rule 115.10
+title A spell that prevents the damage of all creatures has no target
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Imp" {0} Creature - Imp 1/1: Flash
+card "Test Mist" {0} Instant: You gain 1 life. Prevent all damage that would be dealt by Bears this turn.
+card "Test Veil" {0} Instant: You gain 1 life. Prevent all damage that would be dealt this turn by Bears your opponents control.
+card "Test Bolt" {0} Instant: ~ deals 3 damage to any target.
+
+test "every creature deals no damage, a spell does"
+    given seat 1 battlefield: Test Bear x3
+    and seat 1 hand: Test Bolt x1
+    and seat 2 hand: Test Mist x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear x3 against seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Mist
+    and all pass
+    and seat 1 casts Test Bolt targeting seat 2
+    and all pass
+    and the game reaches turn 1 main2
+    then seat 2 life is 18
+
+test "it can be cast with no creature on the battlefield"
+    given seat 1 hand: Test Mist x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mist
+    and all pass
+    then seat 1 graveyard has Test Mist x1
+
+test "only the creatures of opponents deal no damage"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 library: Test Bear x3
+    and seat 2 library: Test Bear x3
+    and seat 2 battlefield: Test Imp x1
+    and seat 2 hand: Test Veil x1
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 casts Test Veil
+    and all pass
+    and the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Bear against seat 2
+    and the game reaches turn 1 declareblockers
+    and seat 2 blocks Test Bear with Test Imp
+    and the game reaches turn 1 main2
+    then seat 2 battlefield has Test Imp x1
+    and seat 1 "Test Bear" has 1 damage

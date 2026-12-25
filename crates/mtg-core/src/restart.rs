@@ -92,6 +92,9 @@ impl Game {
         for g in &self.battlefield.groups {
             count(&g.state, &g.qty);
         }
+        for p in &self.phased_out {
+            count(&p.group.state, &p.group.qty);
+        }
         for g in &self.exile.groups {
             count(&g.state, &g.qty);
         }

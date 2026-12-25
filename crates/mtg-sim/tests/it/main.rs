@@ -1,3 +1,4 @@
+mod banding_bots;
 mod batch_runner;
 mod bench_check;
 mod bot_api;

@@ -1,0 +1,129 @@
+rule 702.126a
+rule 702.126b
+rule 702.126c
+title Improvise taps artifacts to pay for generic mana
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Island" Land - Island
+card "Test Cog" {1} Artifact
+card "Test Rock" {1} Artifact: {T}: Add {C}.
+card "Test Blue Cog" {U} Artifact
+card "Test Robot" {1} Artifact Creature - Robot 1/1
+card "Test New Robot" {0} Artifact Creature - Robot 1/1
+card "Test Goat" {1} Creature - Goat 1/1
+card "Test Plan" {2}{U} Instant: Improvise\nYou gain 4 life.
+card "Test Big Plan" {3} Instant: Improvise, improvise\nYou gain 4 life.
+card "Test Both" {2} Instant: Convoke\nImprovise\nYou gain 4 life.
+card "Test Tax" {1} Enchantment: Spells cost {1} more to cast.
+card "Test Workshop" {2} Enchantment: Noncreature spells you cast have improvise.
+card "Test Flash" {2} Instant: You gain 4 life.
+card "Test Giant" {2} Creature - Giant 5/5
+card "Test Alarm" {1} Enchantment: Whenever an artifact you control becomes tapped, you gain 1 life.
+card "Test Reward" {2} Creature - Giant 2/2: Improvise\nConvoke\nWhen ~ enters, put a +1/+1 counter on each creature that convoked it.
+
+test "artifacts pay the generic mana"
+    given seat 1 battlefield: Test Cog x2, Test Island x1
+    and seat 1 hand: Test Plan x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Plan
+    when seat 1 casts unpaid Test Plan
+    and seat 1 convokes with Test Cog, Test Cog
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 24
+    and seat 1 battlefield has Test Cog tapped x2
+
+test "automatic payment taps the artifacts that are needed"
+    given seat 1 battlefield: Test Cog x3, Test Island x2
+    and seat 1 hand: Test Plan x1
+    given turn 1 main1, seat 1
+    when seat 1 casts unpaid Test Plan
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 24
+    and seat 1 battlefield has Test Cog tapped x1
+
+test "an artifact does not pay for colored mana, whatever its color"
+    given seat 1 battlefield: Test Blue Cog x5
+    and seat 1 hand: Test Plan x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Plan
+
+test "a creature that is no artifact does not help"
+    given seat 1 battlefield: Test Goat x5, Test Island x1
+    and seat 1 hand: Test Plan x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Plan
+
+test "a tapped artifact or an artifact of another player does not help"
+    given seat 1 battlefield: Test Cog tapped x5, Test Island x1, Test Blue Cog x1
+    and seat 2 battlefield: Test Cog x5
+    and seat 1 hand: Test Plan x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Plan
+
+test "a new artifact creature can pay"
+    given seat 1 battlefield: Test Wastes x1, Test Island x1
+    and seat 1 hand: Test New Robot x1, Test Plan x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Plan
+    when seat 1 casts Test New Robot
+    and all pass
+    then seat 1 can cast Test Plan
+
+test "an artifact that makes mana pays only once"
+    given seat 1 battlefield: Test Rock x1, Test Island x1
+    and seat 1 hand: Test Plan x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Plan
+
+test "it also pays for what makes the spell cost more"
+    given seat 1 battlefield: Test Tax x1, Test Cog x3, Test Island x1
+    and seat 1 hand: Test Plan x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Plan
+
+test "two instances do not pay twice"
+    given seat 1 battlefield: Test Cog x2
+    and seat 1 hand: Test Big Plan x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Big Plan
+
+test "a spell with convoke too takes creatures and artifacts, each once"
+    given seat 1 battlefield: Test Cog x1, Test Goat x1
+    and seat 1 hand: Test Both x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Both
+
+test "an artifact creature counts once for a spell with both"
+    given seat 1 battlefield: Test Robot x1
+    and seat 1 hand: Test Both x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Both
+
+test "an artifact that is no creature did not convoke the spell"
+    given seat 1 battlefield: Test Robot x1, Test Cog x1
+    and seat 1 hand: Test Reward x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Reward
+    and all pass
+    and all pass
+    then Test Robot has 1 +1/+1 counters
+    and Test Cog has 0 +1/+1 counters
+
+test "spells can be given improvise"
+    given seat 1 battlefield: Test Workshop x1, Test Cog x2
+    and seat 1 hand: Test Flash x1, Test Giant x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Flash
+    and seat 1 cannot cast Test Giant
+
+test "the artifact becomes tapped"
+    given seat 1 battlefield: Test Alarm x1, Test Cog x2, Test Island x1
+    and seat 1 hand: Test Plan x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Plan
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 26

@@ -1,0 +1,73 @@
+rule 701.47a
+rule 701.47b
+rule 701.47d
+title Amass creates a 0/0 black Army token if needed, adds +1/+1 counters, and adds the subtype
+
+card "Test AmassOrc" {0} Instant: You gain 1 life. Amass Orcs 2.
+card "Test AmassOld" {0} Instant: You gain 1 life. Amass 3.
+card "Test Army" {0} Creature - Zombie Army 1/1
+card "Test Orc" {0} Creature - Orc 1/1
+card "Test Bane" {0} Instant: Destroy target Orc creature.
+card "Test Purge" {0} Sorcery: Destroy all Orcs.
+card "Test OtherArmy" {0} Creature - Skeleton Army 2/2
+
+test "amass creates a 0/0 black Army token with counters when you control no Army"
+    given seat 1 hand: Test AmassOrc x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test AmassOrc
+    and all pass
+    then seat 1 battlefield has "Orc Army" x1
+    and "Orc Army" has 2 +1/+1 counters
+    and "Orc Army" is 2/2
+    and "Orc Army" is black
+
+test "amass without a subtype defaults to Zombies"
+    given seat 1 hand: Test AmassOld x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test AmassOld
+    and all pass
+    then seat 1 battlefield has "Zombie Army" x1
+    and "Zombie Army" has 3 +1/+1 counters
+
+test "amass puts counters on an existing Army and adds the subtype"
+    given seat 1 battlefield: Test Army x1
+    and seat 1 hand: Test AmassOrc x1, Test Bane x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test AmassOrc
+    and all pass
+    then Test Army has 2 +1/+1 counters
+    and Test Army is 3/3
+    when seat 1 casts Test Bane targeting seat 1 "Test Army"
+    and all pass
+    then seat 1 graveyard has Test Army x1
+
+test "amass with two Armies lets the controller choose which one"
+    given seat 1 battlefield: Test Army x1, Test OtherArmy x1
+    and seat 1 hand: Test AmassOrc x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test AmassOrc
+    and all pass
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test OtherArmy"
+    then Test OtherArmy has 2 +1/+1 counters
+    and Test Army has 0 +1/+1 counters
+
+test "one Army of several identical ones gets both the counters and the subtype"
+    given seat 1 battlefield: Test Army x3
+    and seat 1 hand: Test AmassOrc x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test AmassOrc
+    and all pass
+    then seat 1 has 2 piles of Test Army
+    and seat 1 battlefield has Test Army x3
+
+test "the subtype goes to the one Army of several that gets the counters"
+    given seat 1 battlefield: Test Army x3
+    and seat 1 hand: Test AmassOrc x1, Test Purge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test AmassOrc
+    and all pass
+    and seat 1 casts Test Purge
+    and all pass
+    then seat 1 battlefield has Test Army x2
+    and Test Army is 1/1

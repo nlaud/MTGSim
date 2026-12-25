@@ -1,0 +1,193 @@
+rule 702.190a
+rule 702.190b
+rule 903.8
+title A sneaking spell takes the place of an unblocked attacker
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Goat" {0} Creature - Goat 1/1
+card "Test Guard" {0} Creature - Soldier 0/5
+card "Test Ninja" {5} Creature - Ninja 4/4: Sneak {1}\nWhen ~ enters, if its sneak cost was paid, you gain 1 life.\nWhenever ~ attacks, you gain 10 life.
+card "Test Smoke" {5} Sorcery: You gain 2 life. If this spell's sneak cost was paid, you gain 6 life instead.\nSneak {1}
+card "Test Relic" {4} Artifact: Sneak {1}
+card "Test Den" {0} Enchantment: Creature cards in your graveyard have sneak {1}.\nYou may cast legendary creature spells from your graveyard using their sneak abilities.
+card "Test Sage" {3} Legendary Planeswalker - Sage loyalty 6: +1: You gain 1 life.
+card "Test Twin Spell" {0} Instant: Copy target creature spell you control.
+card "Test Ogre" {4} Creature - Ogre 3/3
+card "Test Boss" {4} Legendary Creature - Ogre 3/3
+card "Test Deny" {0} Instant: Counter target spell.
+card "Test General" {2} Legendary Creature - Ninja 3/3: Sneak {1}
+card "Test Doom" {0} Instant: Destroy target creature.
+
+test "it enters tapped and attacking in place of the creature that returned"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x1
+    and seat 1 hand: Test Ninja x1
+    given turn 1 declareattackers, seat 1
+    then seat 1 cannot cast Test Ninja
+    when seat 1 attacks with Test Goat against seat 2
+    then seat 1 cannot cast Test Ninja
+    when seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 casts "Test Ninja (Sneak)"
+    then seat 1 hand has Test Goat x1
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then Test Ninja is tapped
+    when all pass
+    then seat 2 life is 16
+    and seat 1 life is 21
+
+test "a blocked creature cannot be returned"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x1
+    and seat 2 battlefield: Test Guard x1
+    and seat 1 hand: Test Ninja x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Goat against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Goat with Test Guard
+    then seat 1 cannot cast Test Ninja
+
+test "with enough mana for the mana cost it still waits for the main phase"
+    given seat 1 battlefield: Test Wastes x6, Test Goat x1
+    and seat 1 hand: Test Ninja x1
+    given turn 1 upkeep, seat 1
+    then seat 1 cannot cast Test Ninja
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ninja
+    and all pass
+    then seat 1 battlefield has Test Goat x1, Test Ninja x1
+    and Test Ninja is untapped
+    and seat 1 life is 20
+
+test "the player picks the creature, and the new one attacks what it attacked"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x1, Test Ogre x1
+    and seat 2 battlefield: Test Sage x1
+    and seat 1 hand: Test Ninja x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2 and Test Goat against seat 2 "Test Sage"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 casts "Test Ninja (Sneak)"
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test Goat"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 17
+    and Test Sage has 2 loyalty counters
+
+test "with three players it attacks the same player"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x1, Test Ogre x1
+    and seat 1 hand: Test Ninja x1
+    and seat 3 battlefield: Test Den x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2 and Test Goat against seat 3
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 passes priority
+    and seat 1 casts "Test Ninja (Sneak)"
+    and seat 1 chooses permanent seat 1 "Test Goat"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 17
+    and seat 3 life is 16
+
+test "a sorcery can sneak too"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x2
+    and seat 1 hand: Test Smoke x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Goat x2 against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 casts "Test Smoke (Sneak)"
+    and all pass
+    then seat 1 life is 26
+    and seat 1 hand has Test Goat x1
+    and seat 2 life is 19
+
+test "a permanent that is no creature enters tapped and does not attack"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x1
+    and seat 1 hand: Test Relic x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Goat against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 casts "Test Relic (Sneak)"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Relic is tapped
+    when all pass
+    then seat 2 life is 20
+
+test "a copy of the spell enters tapped and attacking too"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x1
+    and seat 1 hand: Test Ninja x1, Test Twin Spell x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Goat against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 casts "Test Ninja (Sneak)"
+    and seat 1 casts Test Twin Spell targeting seat 1 "Test Ninja"
+    and all pass
+    then seat 2 life is 12
+
+test "an effect can let legendary creature cards sneak from the graveyard"
+    given seat 1 battlefield: Test Wastes x1, Test Goat x1, Test Den x1
+    and seat 1 graveyard: Test Boss x1, Test Ogre x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Goat against seat 2
+    then seat 1 cannot cast Test Boss
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 cannot cast Test Ogre
+    when seat 1 casts "Test Boss (Sneak)"
+    and all pass
+    then seat 2 life is 17
+    and seat 1 battlefield has Test Boss x1
+
+test "only in the declare blockers step of its own turn"
+    given seat 2 battlefield: Test Goat x1
+    and seat 1 battlefield: Test Wastes x1, Test Goat x1
+    and seat 1 hand: Test Ninja x1
+    given turn 2 declareattackers, seat 2
+    when seat 2 attacks with Test Goat against seat 1
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 1 declares no blockers
+    and seat 2 passes priority
+    then seat 1 cannot cast Test Ninja
+
+test "the commander tax is added to the sneak cost"
+    given option format commander
+    and seat 1 commander: Test General
+    and seat 1 battlefield: Test Wastes x4, Test Goat x1
+    and seat 1 hand: Test Doom x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Doom targeting seat 1 "Test General"
+    and all pass
+    and seat 1 puts the commander into the command zone
+    and the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Goat against seat 2
+    and seat 1 passes
+    and seat 2 passes
+    then seat 1 cannot cast Test General
+
+test "a commander is sneaked in when the tax fits too"
+    given option format commander
+    and seat 1 commander: Test General
+    and seat 1 battlefield: Test Wastes x5, Test Goat x1
+    and seat 1 hand: Test Doom x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Doom targeting seat 1 "Test General"
+    and all pass
+    and seat 1 puts the commander into the command zone
+    and the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Goat against seat 2
+    and seat 1 passes
+    and seat 2 passes
+    then seat 1 can cast Test General

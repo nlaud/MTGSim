@@ -1,0 +1,66 @@
+rule 702.30a
+title Echo asks for its cost once, in the first upkeep of a new controller
+
+card "Test Forest" Land - Forest
+card "Test Mountain" Land - Mountain
+card "Test Blue Land" Land - Island
+card "Test Echo Bear" {G} Creature - Bear 2/2: Echo {G}
+card "Test Echo Cat" {G} Creature - Cat 2/2: Echo—Discard a card.
+card "Test Steal" {U} Sorcery: Gain control of target creature.
+card "Test Card" {5} Sorcery: Draw a card.
+
+test "echo is paid in the first upkeep and never again"
+    given seat 1 battlefield: Test Forest x3
+    and seat 1 hand: Test Echo Bear x1
+    and seat 1 library: Test Card x9
+    and seat 2 library: Test Card x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Echo Bear
+    and seat 1 pays automatically
+    and all pass
+    and the game reaches turn 2 upkeep
+    then the stack is empty
+    when the game reaches turn 3 upkeep
+    then the stack has Test Echo Bear
+    when all pass
+    and seat 1 pays the cost
+    then seat 1 battlefield has Test Echo Bear x1
+    when the game reaches turn 5 upkeep
+    then the stack is empty
+
+test "a permanent whose echo is not paid is sacrificed"
+    given seat 1 battlefield: Test Echo Bear x2, Test Forest x1
+    given turn 1 upkeep, seat 1
+    when all pass
+    and seat 1 declines to pay the cost
+    and all pass
+    and seat 1 pays the cost
+    then seat 1 battlefield has Test Echo Bear x1
+    and seat 1 graveyard has Test Echo Bear x1
+
+test "echo with a cost of a discard"
+    given seat 1 battlefield: Test Echo Cat x1
+    and seat 1 hand: Test Card x1
+    given turn 1 upkeep, seat 1
+    when all pass
+    and seat 1 pays the cost
+    then seat 1 graveyard has Test Card x1
+    and seat 1 battlefield has Test Echo Cat x1
+
+test "a new controller owes the echo again"
+    given seat 1 battlefield: Test Echo Bear x1, Test Forest x1
+    and seat 1 library: Test Card x9
+    and seat 2 battlefield: Test Blue Land x1, Test Forest x1
+    and seat 2 hand: Test Steal x1
+    and seat 2 library: Test Card x9
+    given turn 1 upkeep, seat 1
+    when all pass
+    and seat 1 pays the cost
+    and the game reaches turn 2 main1
+    and seat 2 casts Test Steal targeting seat 1 "Test Echo Bear"
+    and seat 2 pays automatically
+    and all pass
+    and the game reaches turn 3 upkeep
+    then the stack is empty
+    when the game reaches turn 4 upkeep
+    then the stack has Test Echo Bear

@@ -1,0 +1,217 @@
+rule 616.1f
+rule 614.6
+rule 614.16
+rule 702.79a
+rule 702.93a
+rule 903.9a
+rule 702.52a
+rule 122.1c
+rule 701.19a
+title An event that is replaced never happens, so nothing sees it, and each effect gets one opportunity
+
+card "Test Husk" {0} Creature - Ouphe 3/3: Persist
+card "Test Revenant" {0} Creature - Spirit 2/2: Undying
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test General" {0} Legendary Creature - Human 3/3: Persist
+card "Test Pyre" {0} Enchantment: If a creature would die, exile it instead.
+card "Test Void" {0} Enchantment: If a card would be put into a graveyard from anywhere, exile it instead.
+card "Test Mourner" {0} Enchantment: Whenever a creature dies, you gain 3 life.
+card "Test Doom" {0} Instant: Destroy target creature.
+card "Test Welcome" {0} Creature - Elf 1/1: Each other non-Elf creature you control enters with an additional +1/+1 counter on it.
+card "Test Mirror" {0} Sorcery: Create a token that's a copy of target creature, except it has reach.
+card "Test Twins" {0} Enchantment: If one or more tokens would be created, twice that many tokens are created instead.
+card "Test Twins Too" {0} Enchantment: If one or more creature tokens would be created under your control, twice that many of those tokens are created instead.
+card "Test Doubling" {0} Enchantment: If one or more counters would be put on a permanent you control, twice that many of those counters are put on it instead.
+card "Test Saga" {0} Enchantment - Saga: (As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI - You gain 1 life.\nII - You gain 10 life.\nIII - You gain 100 life.
+card "Test Sage" {0} Planeswalker - Sage loyalty 3: +1: You gain 1 life.
+card "Test Hydra" {0} Creature - Hydra 0/0: ~ enters with two +1/+1 counters on it.
+card "Test Grub" {1}{G} Creature - Insect 1/1: Dredge 2
+card "Test Pebble" {1} Artifact
+card "Test Glimpse" {0} Sorcery: Draw a card.
+card "Test Plenty" {0} Enchantment: If you would draw one or more cards, you draw that many cards plus one instead.
+card "Test Regrow" {0} Instant: Regenerate target creature.
+card "Test Shield" {0} Instant: Put a shield counter on target creature.
+card "Test King" {0} Legendary Creature - Human 5/5
+
+test "a creature with persist that is exiled instead of dying does not come back"
+    given seat 1 battlefield: Test Husk x1, Test Pyre x1, Test Mourner x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test Husk"
+    and all pass
+    then seat 1 battlefield has Test Husk x0
+    and seat 1 exile has Test Husk x1
+    and seat 1 life is 20
+
+test "a token still dies when only cards are exiled instead"
+    given seat 1 battlefield: Test Bear x1, Test Void x1, Test Mourner x1
+    and seat 1 hand: Test Doom x2, Test Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mirror targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Doom targeting seat 1 "Test Bear #2"
+    and all pass
+    then seat 1 life is 23
+    when seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 life is 23
+    and seat 1 exile has Test Bear x1
+
+test "a commander with persist that goes to the command zone is not returned"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test General x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test General"
+    and all pass
+    and seat 1 puts the commander into the command zone
+    and all pass
+    then seat 1 battlefield is empty
+    and seat 1 command has Test General x1
+
+test "a commander with persist that stays in the graveyard is returned, and still is the commander"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test General x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test General"
+    and all pass
+    and seat 1 leaves the commander where it is
+    and all pass
+    then Test General is 2/2
+
+test "a commander that is exiled instead of dying may still go to the command zone"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test General x1, Test Pyre x1, Test Mourner x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test General"
+    and all pass
+    and seat 1 puts the commander into the command zone
+    then seat 1 command has Test General x1
+    and seat 1 life is 20
+
+test "the counter of persist and an extra counter cancel out, so the creature returns each time"
+    given seat 1 battlefield: Test Husk x1, Test Welcome x1
+    and seat 1 hand: Test Doom x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test Husk"
+    and all pass
+    then Test Husk is 3/3
+    when seat 1 casts Test Doom targeting seat 1 "Test Husk"
+    and all pass
+    then Test Husk is 3/3
+
+test "undying with an extra counter returns with both, and not a second time"
+    given seat 1 battlefield: Test Revenant x1, Test Welcome x1
+    and seat 1 hand: Test Doom x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test Revenant"
+    and all pass
+    then Test Revenant is 4/4
+    when seat 1 casts Test Doom targeting seat 1 "Test Revenant"
+    and all pass
+    then seat 1 battlefield has Test Revenant x0
+
+test "persist returns a creature with twice its counter when counters are doubled"
+    given seat 1 battlefield: Test Husk x1, Test Doubling x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test Husk"
+    and all pass
+    then Test Husk is 1/1
+
+test "two different token doublers make four tokens"
+    given seat 1 battlefield: Test Bear x1, Test Twins x1, Test Twins Too x1
+    and seat 1 hand: Test Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mirror targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 applies first the effect of "Test Twins"
+    then seat 1 battlefield has Test Bear x5
+
+test "doubled tokens of a creature that enters with counters have doubled counters"
+    given seat 1 battlefield: Test Hydra x1 counters p1p1: 2, Test Twins x1, Test Doubling x1
+    and seat 1 hand: Test Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mirror targeting seat 1 "Test Hydra"
+    and all pass
+    then seat 1 battlefield has Test Hydra x3
+    and Test Hydra is 2/2
+    and Test Hydra #2 is 4/4
+
+test "of the doubled tokens of a legend the player keeps one permanent in all"
+    given seat 1 battlefield: Test King x1, Test Twins x1
+    and seat 1 hand: Test Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mirror targeting seat 1 "Test King"
+    and all pass
+    and seat 1 keeps legend 1
+    then seat 1 battlefield has Test King x1
+    and seat 1 graveyard has Test King x0
+
+test "a Saga that enters with two lore counters triggers both chapters"
+    given seat 1 battlefield: Test Doubling x1
+    and seat 1 hand: Test Saga x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Saga
+    and all pass
+    and all pass
+    then seat 1 life is 31
+    and Test Saga has 2 lore counters
+
+test "a planeswalker enters with doubled loyalty, and a loyalty cost puts on twice as many too"
+    given seat 1 battlefield: Test Doubling x1
+    and seat 1 hand: Test Sage x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sage
+    and all pass
+    then Test Sage has 6 loyalty counters
+    when seat 1 activates Test Sage loyalty +1
+    and all pass
+    then Test Sage has 8 loyalty counters
+
+test "dredge replaces one card of a bigger draw"
+    given seat 1 battlefield: Test Plenty x1
+    and seat 1 hand: Test Glimpse x1
+    and seat 1 graveyard: Test Grub x1
+    and seat 1 library: Test Pebble x6
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Glimpse
+    and all pass
+    then seat 1 is asked to choose graveyard cards
+    when seat 1 chooses the cards Test Grub
+    then seat 1 hand has Test Grub x1
+    and seat 1 hand has Test Pebble x1
+    and seat 1 library has Test Pebble x3
+
+test "the cards that dredge mills are exiled when a rule for cards says so"
+    given seat 1 battlefield: Test Void x1
+    and seat 1 hand: Test Glimpse x1
+    and seat 1 graveyard: Test Grub x1
+    and seat 1 library: Test Pebble x6
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Glimpse
+    and all pass
+    and seat 1 chooses the cards Test Grub
+    then seat 1 hand has Test Grub x1
+    and seat 1 exile has Test Pebble x2
+    and seat 1 graveyard is empty
+
+test "one of regeneration and a shield counter saves a creature, and the other one is left"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Regrow x1, Test Shield x1, Test Doom x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Regrow targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Shield targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    when seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    when seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield is empty

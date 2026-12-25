@@ -4,6 +4,9 @@ title An attacker blocked by two or more creatures divides its damage among them
 card "Test Ogre" {2}{R} Creature - Ogre 4/4
 card "Test Squire" {W} Creature - Human 2/1
 card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Order Ogre" {0} Creature - Ogre 3/3
+card "Test Order Knight" {0} Creature - Knight 0/2
+card "Test Order Wall" {0} Creature - Wall 0/3
 
 test "an attacker blocked by two or more creatures divides its damage among them as its"
     given seat 1 battlefield: Test Ogre x1
@@ -21,3 +24,14 @@ test "an attacker blocked by two or more creatures divides its damage among them
     and seat 2 graveyard has Test Wall x1
     and seat 2 battlefield has Test Squire x1
     and seat 1 battlefield has Test Ogre x1
+
+test "the suggested division starts with the creature that was declared first as a blocker"
+    given seat 1 battlefield: Test Order Ogre x1
+    and seat 2 battlefield: Test Order Knight x1, Test Order Wall x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Order Ogre
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Order Ogre with Test Order Wall and Test Order Ogre with Test Order Knight
+    and all pass
+    then seat 2 graveyard has Test Order Wall x1
+    and seat 2 battlefield has Test Order Knight x1

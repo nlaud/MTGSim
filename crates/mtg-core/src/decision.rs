@@ -8,6 +8,117 @@ use mtg_ir::mana_production::ChoiceMode;
 use mtg_ir::target::TargetSpec;
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum LibraryArrangeKind {
+    Scry,
+    Surveil,
+    Fateseal,
+    Explore,
+    Clash,
+    Reorder,
+    ReorderBottom,
+}
+
+impl LibraryArrangeKind {
+    pub fn keeps_cards_together(self) -> bool {
+        matches!(self, Self::Reorder | Self::ReorderBottom)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct LibraryCardView {
+    pub group_id: GroupId,
+    pub card_id: String,
+    pub name: String,
+    pub selectable: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum LibraryPickPurpose {
+    Search {
+        dest: mtg_ir::zone::ZoneKind,
+        tapped: bool,
+        reveal: bool,
+        shuffle: bool,
+    },
+    Look {
+        chosen_to: mtg_ir::zone::ZoneKind,
+        rest_to: mtg_ir::LibraryRestDest,
+        reveal: bool,
+        reveal_all: bool,
+        #[serde(default)]
+        face_down: bool,
+    },
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum GraveyardCardsPurpose {
+    #[default]
+    Exile,
+    Dredge {
+        mills: Vec<u32>,
+    },
+    Delve,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum HandCardsPurpose {
+    Amplify,
+    Splice,
+    Discard,
+    Reveal,
+    Exile,
+    AuraSwap,
+    DiscardToLibrary,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum PermanentPickPurpose {
+    Populate,
+    Exploit,
+    Encode,
+    Enlist { by: GroupId },
+    Explore,
+    Connive,
+    RingBearer,
+    ForageFood,
+    Offering,
+    Emerge,
+    Harmonize { may_decline: bool },
+    Champion,
+    UmbraArmor,
+    Soulbond,
+    ReturnToHand { count: u32 },
+    Tap { count: u32 },
+    Blight { count: u32 },
+    JaceToken { count: u32 },
+    Bolster { count: u32 },
+    Amass { subtype: String, count: u32 },
+    PutCounters,
+    Exile,
+    Affect,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -60,11 +171,21 @@ pub enum SpecialActionKind {
         #[ts(as = "usize")]
         door: crate::room::Door,
     },
-    TurnFaceUp,
+    TurnFaceUp {
+        #[serde(default)]
+        cost: usize,
+    },
     UseAbility {
         ability_index: usize,
     },
     EndEffect,
+    Suspend {
+        option: usize,
+    },
+    Foretell,
+    Plot {
+        option: usize,
+    },
 }
 
 /// Why a card in the hand cannot be played or cast now. The variants are in the order the
@@ -74,8 +195,12 @@ pub enum SpecialActionKind {
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum CastBlock {
+    SplitSecond,
     Prohibited,
     WrongTiming,
+    ForetoldThisTurn,
+    PlottedThisTurn,
+    WarpedThisTurn,
     LandAlreadyPlayed,
     NeedsLegend,
     NotEnoughMana,
@@ -88,9 +213,11 @@ pub enum CastBlock {
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum AbilityBlock {
+    SplitSecond,
     Prohibited,
     WrongTiming,
     OncePerTurn,
+    AlreadyUsed,
     ConditionNotMet,
     Tapped,
     SummoningSick,
@@ -191,6 +318,10 @@ pub enum DecisionRequest {
         can_auto_pay: bool,
         mana_abilities: Vec<PriorityAction>,
         #[serde(default)]
+        convoke: Vec<GroupId>,
+        #[serde(default)]
+        payable_with_life: Vec<ManaColor>,
+        #[serde(default)]
         cancellable: bool,
     },
     ChooseColorChoice {
@@ -207,6 +338,8 @@ pub enum DecisionRequest {
         /// total is paid as the attackers are declared (rules 508.1h to 508.1j).
         #[serde(default)]
         attack_costs: Vec<(crate::combat::AttackTarget, u32)>,
+        #[serde(default)]
+        band_rules: Vec<crate::keywords::BandRule>,
     },
     DeclareBlockers {
         seat: usize,
@@ -252,6 +385,8 @@ pub enum DecisionRequest {
         /// (rule 700.2h).
         #[serde(default)]
         mode_costs: Vec<String>,
+        #[serde(default)]
+        escalate: Vec<mtg_ir::cost::Cost>,
     },
     /// A player separates revealed cards into two piles (rule 700.3). The answer names the
     /// cards of the first pile by position, and the rest make up the second pile.
@@ -300,6 +435,8 @@ pub enum DecisionRequest {
         /// (rule 607.2g), not a value of X.
         #[serde(default)]
         pays_life: bool,
+        #[serde(default)]
+        assists: Option<usize>,
     },
     /// Division of an amount among the targets of a spell as it is cast: damage or counters
     /// split so that each target gets at least 1 (rule 601.2d).
@@ -320,6 +457,10 @@ pub enum DecisionRequest {
         seat: usize,
         filter: mtg_ir::Filter,
         count: Qty,
+        #[serde(default)]
+        up_to: bool,
+        #[serde(default)]
+        materials_at_least: Option<u32>,
         options: Vec<(GroupId, Qty)>,
         #[serde(default)]
         cancellable: bool,
@@ -336,6 +477,7 @@ pub enum DecisionRequest {
     ChooseCrew {
         seat: usize,
         vehicle: GroupId,
+        keyword: mtg_ir::KeywordId,
         power: u32,
         options: Vec<(GroupId, Qty, i32)>,
         #[serde(default)]
@@ -362,6 +504,7 @@ pub enum DecisionRequest {
     RevealDrawnCard {
         seat: usize,
         group: GroupId,
+        miracle: Vec<mtg_ir::cost::Cost>,
     },
     ChooseFace {
         seat: usize,
@@ -386,6 +529,10 @@ pub enum DecisionRequest {
         seat: usize,
         source: GroupId,
         cost: Vec<mtg_ir::cost::Cost>,
+        #[serde(default)]
+        if_paid: bool,
+        #[serde(default)]
+        or_sacrifice_source: bool,
         #[serde(default)]
         source_name: String,
         /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
@@ -429,6 +576,8 @@ pub enum DecisionRequest {
     ChooseSticker {
         seat: usize,
         options: Vec<StickerOption>,
+        #[serde(default)]
+        may_decline: bool,
     },
     ChooseStickerTarget {
         seat: usize,
@@ -482,6 +631,142 @@ pub enum DecisionRequest {
         dungeon: GroupId,
         options: Vec<usize>,
     },
+    ArrangeLibraryTop {
+        seat: usize,
+        library_owner: usize,
+        arrange_kind: LibraryArrangeKind,
+        cards: Vec<LibraryCardView>,
+        #[serde(default)]
+        source_name: String,
+        #[serde(default)]
+        text: String,
+    },
+    ChooseLibraryCards {
+        seat: usize,
+        library_owner: usize,
+        purpose: LibraryPickPurpose,
+        cards: Vec<LibraryCardView>,
+        min: usize,
+        max: usize,
+        #[serde(default)]
+        description: String,
+        #[serde(default)]
+        source_name: String,
+        #[serde(default)]
+        text: String,
+    },
+    ChooseBehold {
+        seat: usize,
+        quality: String,
+        options: Vec<GroupId>,
+        or_pay: Option<ManaCost>,
+        cancellable: bool,
+        #[serde(default)]
+        source_name: String,
+        #[serde(default)]
+        text: String,
+    },
+    ChooseHandCards {
+        seat: usize,
+        object: GroupId,
+        options: Vec<GroupId>,
+        min: u32,
+        max: Option<u32>,
+        purpose: HandCardsPurpose,
+        cancellable: bool,
+        source_name: String,
+        text: String,
+    },
+    ChooseProliferate {
+        seat: usize,
+        permanent_options: Vec<(GroupId, Qty)>,
+        player_options: Vec<usize>,
+        #[serde(default)]
+        source_name: String,
+        #[serde(default)]
+        text: String,
+    },
+    ChoosePermanent {
+        seat: usize,
+        purpose: PermanentPickPurpose,
+        options: Vec<GroupId>,
+        #[serde(default)]
+        cancellable: bool,
+        #[serde(default)]
+        source_name: String,
+        #[serde(default)]
+        text: String,
+    },
+    ChooseExert {
+        seat: usize,
+        options: Vec<GroupId>,
+    },
+    ChoosePlayer {
+        seat: usize,
+        options: Vec<usize>,
+        #[serde(default)]
+        assists: bool,
+        #[serde(default)]
+        gift: Option<mtg_ir::Gift>,
+        #[serde(default)]
+        cancellable: bool,
+        #[serde(default)]
+        source_name: String,
+        #[serde(default)]
+        text: String,
+    },
+    ChooseVote {
+        seat: usize,
+        options: Vec<String>,
+        optional: bool,
+        votes_so_far: Vec<(usize, String)>,
+        #[serde(default)]
+        source_name: String,
+        #[serde(default)]
+        text: String,
+    },
+    ChooseEffectOption {
+        seat: usize,
+        title: String,
+        options: Vec<String>,
+        #[serde(default)]
+        cancellable: bool,
+        #[serde(default)]
+        source_name: String,
+        #[serde(default)]
+        text: String,
+    },
+    ChooseTimeTravel {
+        seat: usize,
+        options: Vec<(GroupId, bool)>,
+        #[serde(default)]
+        source_name: String,
+        #[serde(default)]
+        text: String,
+    },
+    ChooseOptionalCosts {
+        seat: usize,
+        spell_group_id: GroupId,
+        mana: ManaCost,
+        options: Vec<crate::optional_costs::OptionalCost>,
+        may_decline: bool,
+        one_only: bool,
+        cancellable: bool,
+        #[serde(default)]
+        source_name: String,
+        #[serde(default)]
+        text: String,
+    },
+    ChooseWaterbend {
+        seat: usize,
+        cost: ManaCost,
+        options: Vec<(GroupId, Qty)>,
+        cancellable: bool,
+        #[serde(default)]
+        source_name: String,
+        #[serde(default)]
+        text: String,
+    },
     ChooseDamageSource {
         seat: usize,
         options: Vec<GroupId>,
@@ -514,9 +799,15 @@ pub enum DecisionRequest {
         /// The most cards that can be chosen. Any number when there is none.
         #[serde(default)]
         max: Option<u32>,
+        #[serde(default)]
+        min_mana_value: u32,
+        #[serde(default)]
+        min_cards: u32,
         /// The cards are a cost of the spell being cast, not part of a permanent entering.
         #[serde(default)]
         cost: bool,
+        #[serde(default)]
+        purpose: GraveyardCardsPurpose,
         #[serde(default)]
         cancellable: bool,
         #[serde(default)]
@@ -586,7 +877,7 @@ pub struct FaceOption {
     pub is_fused: bool,
     pub is_prototyped: bool,
     #[serde(default)]
-    pub is_kicked: bool,
+    pub keyword_cast: Option<crate::card_abilities::KeywordCast>,
     #[serde(default)]
     pub is_alternative: bool,
     #[serde(default)]
@@ -607,9 +898,49 @@ pub struct FaceOption {
     /// when the option is not priced, as a land or a choice that is not a cast.
     #[serde(default)]
     pub cost_now: Option<ManaCost>,
+    #[serde(default)]
+    pub unaffordable: bool,
+}
+
+/// The list of card names or creature types to choose from depends on the card database, so a
+/// recorded choice says the name and not only its place in the list.
+pub(crate) fn name_to_record(
+    value: &mtg_ir::ChosenValue,
+    choice_kind: Option<&mtg_ir::NamedChoiceKind>,
+) -> Option<String> {
+    match (choice_kind?, value) {
+        (mtg_ir::NamedChoiceKind::CardName { .. }, mtg_ir::ChosenValue::CardName { name, .. })
+        | (
+            mtg_ir::NamedChoiceKind::CreatureType,
+            mtg_ir::ChosenValue::CreatureType {
+                creature_type: name,
+            },
+        ) => Some(name.clone()),
+        _ => None,
+    }
 }
 
 impl DecisionRequest {
+    /// The answers to a question for a name or a value: one for each option.
+    pub fn named_choices(&self) -> Vec<Decision> {
+        let DecisionRequest::ChooseNamed {
+            options,
+            choice_kind,
+            ..
+        } = self
+        else {
+            return Vec::new();
+        };
+        options
+            .iter()
+            .enumerate()
+            .map(|(choice, value)| Decision::ChooseNamed {
+                choice,
+                name: name_to_record(value, choice_kind.as_ref()),
+            })
+            .collect()
+    }
+
     pub fn seat(&self) -> Option<usize> {
         match self {
             DecisionRequest::Mulligan { seat, .. } => Some(*seat),
@@ -647,6 +978,19 @@ impl DecisionRequest {
             DecisionRequest::ChooseAttachment { seat, .. } => Some(*seat),
             DecisionRequest::ChooseAttackTarget { seat, .. } => Some(*seat),
             DecisionRequest::OrderLibraryCards { seat, .. } => Some(*seat),
+            DecisionRequest::ArrangeLibraryTop { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseLibraryCards { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseBehold { seat, .. }
+            | DecisionRequest::ChooseHandCards { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseProliferate { seat, .. } => Some(*seat),
+            DecisionRequest::ChoosePermanent { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseExert { seat, .. } => Some(*seat),
+            DecisionRequest::ChoosePlayer { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseVote { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseEffectOption { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseTimeTravel { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseWaterbend { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseOptionalCosts { seat, .. } => Some(*seat),
             DecisionRequest::ChooseSticker { seat, .. } => Some(*seat),
             DecisionRequest::ChooseStickerTarget { seat, .. } => Some(*seat),
             DecisionRequest::ChooseStickerPosition { seat, .. } => Some(*seat),
@@ -698,6 +1042,42 @@ impl DecisionRequest {
             }
             | DecisionRequest::ChooseGraveyardCards {
                 source_name, text, ..
+            }
+            | DecisionRequest::ArrangeLibraryTop {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseLibraryCards {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseBehold {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseHandCards {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseProliferate {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChoosePermanent {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChoosePlayer {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseVote {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseEffectOption {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseTimeTravel {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseOptionalCosts {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseWaterbend {
+                source_name, text, ..
             } => Some((source_name, text)),
             DecisionRequest::CallCoinFlip {
                 source_name, text, ..
@@ -721,10 +1101,16 @@ impl DecisionRequest {
             | DecisionRequest::PayMana { cancellable, .. }
             | DecisionRequest::ChooseModes { cancellable, .. }
             | DecisionRequest::ChooseX { cancellable, .. }
+            | DecisionRequest::ChoosePlayer { cancellable, .. }
             | DecisionRequest::ChooseDivision { cancellable, .. }
             | DecisionRequest::ChooseSacrifice { cancellable, .. }
             | DecisionRequest::ChooseCrew { cancellable, .. }
+            | DecisionRequest::ChooseWaterbend { cancellable, .. }
+            | DecisionRequest::ChooseHandCards { cancellable, .. }
+            | DecisionRequest::ChooseOptionalCosts { cancellable, .. }
             | DecisionRequest::ChooseFace { cancellable, .. }
+            | DecisionRequest::ChooseEffectOption { cancellable, .. }
+            | DecisionRequest::ChoosePermanent { cancellable, .. }
             | DecisionRequest::ChooseGraveyardCards { cancellable, .. } => *cancellable,
             _ => false,
         }
@@ -825,8 +1211,14 @@ pub enum Decision {
     ChooseTargets {
         targets: Vec<TargetChoice>,
     },
+    ConvokeWith {
+        group_id: GroupId,
+    },
     PayMana {
         auto: bool,
+    },
+    PaySymbolWithLife {
+        color: ManaColor,
     },
     ChooseColorChoice {
         choices: Vec<(ManaColor, Qty)>,
@@ -842,6 +1234,8 @@ pub enum Decision {
     },
     DeclareAttackers {
         attacks: Vec<(GroupId, Qty, crate::combat::AttackTarget)>,
+        #[serde(default)]
+        bands: Vec<Vec<usize>>,
     },
     DeclareBlockers {
         blocks: Vec<BlockAssignment>,
@@ -951,9 +1345,50 @@ pub enum Decision {
     OrderLibraryCards {
         order: Vec<GroupId>,
     },
+    ArrangeLibraryTop {
+        top: Vec<GroupId>,
+        other: Vec<GroupId>,
+    },
+    ChooseLibraryCards {
+        chosen: Vec<GroupId>,
+    },
+    ChooseBehold {
+        choice: Option<GroupId>,
+    },
+    ChooseHandCards {
+        choices: Vec<GroupId>,
+    },
+    ChooseProliferate {
+        permanents: Vec<(GroupId, Qty)>,
+        players: Vec<usize>,
+    },
+    ChoosePermanent {
+        choice: GroupId,
+    },
+    ChooseExert {
+        chosen: Vec<(GroupId, Qty)>,
+    },
+    ChoosePlayer {
+        choice: usize,
+    },
+    ChooseVote {
+        choice: Option<usize>,
+    },
+    ChooseEffectOption {
+        choice: usize,
+    },
+    ChooseTimeTravel {
+        choices: Vec<(GroupId, bool)>,
+    },
+    ChooseOptionalCosts {
+        times: Vec<u32>,
+    },
+    ChooseWaterbend {
+        choices: Vec<(GroupId, Qty)>,
+    },
     /// The sticker to put on an object, by its number (rule 123.3).
     ChooseSticker {
-        sticker: u32,
+        sticker: Option<u32>,
     },
     ChooseStickerTarget {
         target: GroupId,
@@ -1073,6 +1508,7 @@ mod tests {
                 pawprint_budget: None,
                 mode_pawprints: Vec::new(),
                 mode_costs: Vec::new(),
+                escalate: Vec::new(),
             },
             DecisionRequest::ChooseX {
                 seat: 0,
@@ -1083,6 +1519,7 @@ mod tests {
                 source_name: String::new(),
                 text: String::new(),
                 pays_life: false,
+                assists: None,
             },
             DecisionRequest::ChooseDivision {
                 seat: 0,
@@ -1097,6 +1534,8 @@ mod tests {
                 seat: 0,
                 filter: mtg_ir::Filter::SelfRef,
                 count: Qty::ONE,
+                up_to: false,
+                materials_at_least: None,
                 options: Vec::new(),
                 cancellable: true,
                 source_name: String::new(),
@@ -1105,6 +1544,7 @@ mod tests {
             DecisionRequest::ChooseCrew {
                 seat: 0,
                 vehicle: gid(1),
+                keyword: mtg_ir::KeywordId::Crew,
                 power: 1,
                 options: Vec::new(),
                 cancellable: true,
@@ -1172,6 +1612,7 @@ mod tests {
                 legal_attackers: Vec::new(),
                 defenders: Vec::new(),
                 attack_costs: Vec::new(),
+                band_rules: Vec::new(),
             },
             DecisionRequest::DeclareBlockers {
                 seat: 0,
@@ -1224,6 +1665,8 @@ mod tests {
                 seat: 0,
                 source: gid(1),
                 cost: Vec::new(),
+                if_paid: false,
+                or_sacrifice_source: false,
                 source_name: String::new(),
                 text: String::new(),
             },
@@ -1249,7 +1692,10 @@ mod tests {
                 object: gid(1),
                 options: Vec::new(),
                 max: None,
+                min_mana_value: 0,
+                min_cards: 0,
                 cost: false,
+                purpose: GraveyardCardsPurpose::Exile,
                 cancellable: false,
                 source_name: String::new(),
                 text: String::new(),

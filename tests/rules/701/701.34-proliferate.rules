@@ -1,0 +1,116 @@
+rule 701.34a
+title Proliferating adds one counter of each kind already on chosen permanents and players
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Seed" {0} Instant: Put a +1/+1 counter on target creature.
+card "Test Boost" {0} Instant: You gain 3 life. Proliferate.
+card "Test Rad" {0} Instant: Target player gets a rad counter.
+card "Test Surge" {0} Instant: You gain 1 life. Proliferate. Proliferate.
+card "Test Doubler" {0} Enchantment: If you would put one or more +1/+1 counters on a permanent, put twice that many instead.
+card "Test Watch" {0} Creature - Observer 1/1: Whenever you proliferate, you gain 2 life.
+card "Test Token" {0} Instant: Put a -1/-1 counter on target creature.
+card "Test Charge" {0} Artifact: ~ enters with 1 charge counter on it.
+card "Test Cloaked" {0} Creature - Bear 2/2: Hexproof
+card "Test Shroud" {0} Creature - Bear 2/2: Shroud
+card "Test Guard" {0} Creature - Bear 2/2: Protection from blue
+card "Test Veil" {0} Enchantment: You have hexproof.
+card "Test Venom" {0} Sorcery: Each player gets a poison counter.
+card "Test Island" Land - Island
+card "Test Quake" {0} Sorcery: ~ deals 3 damage to each creature.
+
+test "proliferating adds one counter of each kind to chosen permanents and players"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Charge x1, Test Seed x1, Test Boost x1, Test Rad x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Charge
+    and all pass
+    and seat 1 casts Test Seed targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Rad targeting seat 2
+    and all pass
+    and seat 1 casts Test Boost
+    and all pass
+    then seat 1 is asked to proliferate
+    when seat 1 proliferates seat 1 "Test Bear" and seat 2
+    then Test Bear has 2 +1/+1 counters
+    and Test Charge has 1 charge counters
+    and seat 2 rad counters is 2
+    and seat 1 life is 23
+
+test "proliferating with nothing chosen still fires proliferate triggers"
+    given seat 1 battlefield: Test Bear x1, Test Watch x1
+    and seat 1 hand: Test Seed x1, Test Boost x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Seed targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Boost
+    and all pass
+    when seat 1 proliferates nothing
+    and all pass
+    then Test Bear has 1 +1/+1 counters
+    and seat 1 life is 25
+
+test "proliferating when nothing has counters still fires proliferate triggers"
+    given seat 1 battlefield: Test Watch x1
+    and seat 1 hand: Test Boost x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Boost
+    and all pass
+    then seat 1 life is 25
+
+test "an effect that doubles the counters a player puts doubles the proliferated counters"
+    given seat 1 battlefield: Test Doubler x1, Test Bear x1
+    and seat 1 hand: Test Seed x1, Test Boost x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Seed targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear has 2 +1/+1 counters
+    when seat 1 casts Test Boost
+    and all pass
+    and seat 1 proliferates seat 1 "Test Bear"
+    then Test Bear has 4 +1/+1 counters
+
+test "a second proliferate asks again even when the first one chose nothing"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Seed x1, Test Surge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Seed targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Surge
+    and all pass
+    and seat 1 proliferates nothing
+    then seat 1 is asked to proliferate
+    when seat 1 proliferates seat 1 "Test Bear"
+    then Test Bear has 2 +1/+1 counters
+
+test "proliferate reaches permanents and players that nobody can target"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Boost x1, Test Venom x1
+    and seat 2 battlefield: Test Cloaked x1 counters -1/-1: 1, Test Shroud x1 counters -1/-1: 1, Test Guard x1 counters +1/+1: 1, Test Veil x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Venom
+    and all pass
+    when seat 1 casts Test Boost
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to proliferate
+    when seat 1 proliferates seat 2 "Test Cloaked" and seat 2 "Test Shroud" and seat 2 "Test Guard" and seat 2
+    then Test Guard has 2 +1/+1 counters
+    and seat 2 graveyard has Test Cloaked
+    and seat 2 graveyard has Test Shroud
+    and seat 2 has 2 poison counters
+
+test "a player proliferates some of the permanents in a pile"
+    given seat 1 battlefield: Test Bear x4 counters +1/+1: 1
+    and seat 1 hand: Test Boost x1, Test Quake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Boost
+    and all pass
+    and seat 1 proliferates seat 1 "Test Bear" x3
+    and seat 1 casts Test Quake
+    and all pass
+    then seat 1 battlefield has Test Bear x3
+    and seat 1 graveyard has Test Bear x1

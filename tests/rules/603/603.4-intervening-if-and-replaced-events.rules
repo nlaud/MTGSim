@@ -12,6 +12,7 @@ card "Test Zap" {R} Instant: ~ deals 5 damage to any target.
 card "Test Pledge" {1} Creature - Human 1/1: When this creature enters the battlefield, you gain 2 life. When you do, draw a card.
 card "Test Card" {0} Artifact - Token
 card "Test Drought" {1} Enchantment: If a card would be put into a graveyard from anywhere, exile it instead.
+card "Test Martyr" {B} Creature - Human 1/1: When this creature dies, if you control another creature, you gain 3 life.
 card "Test Mourner" {1} Enchantment: Whenever a creature dies, you gain 1 life.
 
 test "an intervening if that is true when the trigger event happens puts the ability on the stack"
@@ -76,3 +77,28 @@ test "an event that is replaced triggers nothing, and the event that replaces it
     and all pass
     then seat 1 exile has Test Rat x1
     and seat 1 life is 10
+
+test "an ability of a permanent that dies checks its if as it dies"
+    given seat 1 battlefield: Test Martyr x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    and seat 1 life: 10
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Zap targeting seat 1 "Test Martyr"
+    and seat 2 pays automatically
+    and seat 2 passes priority
+    and seat 1 passes priority
+    then seat 1 graveyard has Test Martyr x1
+    and the stack is empty
+
+test "an ability of a permanent that dies triggers when its if is true"
+    given seat 1 battlefield: Test Martyr x1, Test Rat x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    and seat 1 life: 10
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Zap targeting seat 1 "Test Martyr"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Martyr x1
+    and seat 1 life is 13

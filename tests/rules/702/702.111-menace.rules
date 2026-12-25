@@ -1,0 +1,38 @@
+rule 702.111a
+rule 702.111b
+rule 702.111c
+title Menace asks for two or more blockers
+
+card "Test Ogre" {0} Creature - Ogre 3/3: Menace
+card "Test Twin Ogre" {0} Creature - Ogre 3/3: Menace, menace
+card "Test Wall" {0} Creature - Human 0/4: Vigilance
+card "Test Gift" {0} Enchantment: Creatures you control have menace.
+card "Test Brute" {0} Creature - Ogre 3/3: Trample
+
+test "one creature cannot block it"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Wall x2
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    given turn 3 declareblockers, seat 2
+    then seat 2 is refused blocking Test Ogre with Test Wall x1
+    when seat 2 blocks Test Ogre with Test Wall x2
+    then Test Wall is blocking
+
+test "more instances change nothing"
+    given seat 1 battlefield: Test Twin Ogre x1
+    and seat 2 battlefield: Test Wall x2
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Ogre against seat 2
+    given turn 3 declareblockers, seat 2
+    then seat 2 is refused blocking Test Twin Ogre with Test Wall x1
+    when seat 2 blocks Test Twin Ogre with Test Wall x2
+    then Test Wall is blocking
+
+test "a creature that has menace from another permanent needs two blockers"
+    given seat 1 battlefield: Test Gift x1, Test Brute x1
+    and seat 2 battlefield: Test Wall x2
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Brute against seat 2
+    given turn 3 declareblockers, seat 2
+    then seat 2 is refused blocking Test Brute with Test Wall

@@ -4,6 +4,7 @@ import type { GroupView } from '../../generated/GroupView';
 import type { Layer } from '../../generated/Layer';
 import type { LayerTraceStep } from '../../generated/LayerTraceStep';
 import { CardImage } from '../CardImage';
+import { keywordMarks, markTitle } from './keywordLabels';
 import { TableDialog } from './TableDialog';
 import { useSpaceConfirms } from './useSpaceConfirms';
 
@@ -107,10 +108,7 @@ export function WhyInspectorDialog({
   const effectivePower = 'effectivePower' in group.state ? group.state.effectivePower : null;
   const effectiveToughness =
     'effectiveToughness' in group.state ? group.state.effectiveToughness : null;
-  const effectiveKeywords =
-    'effectiveKeywords' in group.state && Array.isArray(group.state.effectiveKeywords)
-      ? group.state.effectiveKeywords
-      : [];
+  const keywords = keywordMarks(group).map(markTitle);
 
   const ptText =
     effectivePower !== null && effectiveToughness !== null
@@ -144,10 +142,10 @@ export function WhyInspectorDialog({
               <b>{ptText}</b>
             </div>
           )}
-          {effectiveKeywords.length > 0 && (
+          {keywords.length > 0 && (
             <div className="why-summary-item">
               <span className="summary-lbl">Keywords:</span>
-              <span>{effectiveKeywords.join(', ')}</span>
+              <span>{keywords.join(', ')}</span>
             </div>
           )}
         </div>

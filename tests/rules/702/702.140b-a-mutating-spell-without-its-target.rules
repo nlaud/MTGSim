@@ -1,0 +1,24 @@
+rule 702.140b
+title A mutating creature spell whose target is illegal resolves as a creature spell
+
+card "Test Elk" {4}{G} Creature - Elk 5/4: Mutate {1}{G}\nWhenever ~ mutates, you gain 9 life.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Forest" Land - Forest
+card "Test Mountain" Land - Mountain
+card "Test Shock" {R} Instant: ~ deals 9 damage to target creature.
+
+test "it enters under the control of its caster and does not mutate"
+    given seat 1 battlefield: Test Forest x2, Test Bear x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 1 hand: Test Elk x1
+    and seat 2 hand: Test Shock x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Elk (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 passes priority
+    and seat 2 casts Test Shock targeting seat 1 "Test Bear"
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Elk x1
+    and Test Elk is 5/4
+    and seat 1 life is 20
+    and seat 1 graveyard has Test Bear x1

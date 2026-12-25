@@ -1,0 +1,185 @@
+rule 509.1c
+rule 509.1b
+title Forced blocks that meet menace, evasion, tolls, detain and each other
+
+card "Test Ogre" {0} Creature - Ogre 3/3
+card "Test Brute" {0} Creature - Ogre 3/3: Menace\n{0}: Target creature blocks this creature this turn if able.
+card "Test Herald" {0} Creature - Beast 3/3: {0}: Target creature blocks this creature this turn if able.
+card "Test Slim" {0} Creature - Beast 3/3: Test Slim can't be blocked by more than one creature.\n{0}: Target creature blocks this creature this turn if able.
+card "Test Guard" {0} Creature - Human 1/3: This creature blocks each combat if able.
+card "Test Wall" {0} Creature - Wall 0/4
+card "Test Goat" {0} Creature - Goat 0/3
+card "Test Mountain" Land - Mountain
+card "Test Gate" {0} Enchantment: Creatures can't block unless their controller pays {1} for each creature they control that's blocking.
+card "Test Wings" {0} Enchantment - Aura: Enchant creature\nEnchanted creature gets +1/+9 and has flying.
+card "Test Hold" {0} Instant: Detain target creature an opponent controls.
+
+test "one creature told to block an attacker with menace may stay home without a partner"
+    given seat 1 battlefield: Test Brute x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Brute targeting seat 2 "Test Wall"
+    and all pass
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Brute against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Brute with Test Wall
+    when seat 2 declares no blockers
+    and all pass
+    then seat 2 life is 17
+
+test "one creature told to block an attacker with menace takes a partner when there is one"
+    given seat 1 battlefield: Test Brute x1
+    and seat 2 battlefield: Test Wall x1, Test Goat x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Brute targeting seat 2 "Test Wall"
+    and all pass
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Brute against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused declaring no blockers
+    when seat 2 blocks Test Brute with Test Wall and Test Brute with Test Goat joining block 1
+    and all pass
+    then seat 2 life is 20
+
+test "a forced blocker that would have to pay may stay home"
+    given seat 1 battlefield: Test Herald x1, Test Gate x1
+    and seat 2 battlefield: Test Wall x1, Test Mountain x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Herald targeting seat 2 "Test Wall"
+    and all pass
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Herald against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 declares no blockers
+    then Test Mountain is untapped
+
+test "a creature told to block two attackers blocks one of them"
+    given seat 1 battlefield: Test Herald x1, Test Slim x1, Test Ogre x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Herald targeting seat 2 "Test Wall"
+    and all pass
+    and seat 1 activates Test Slim targeting seat 2 "Test Wall"
+    and all pass
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Herald against seat 2 and Test Slim against seat 2 and Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused declaring no blockers
+    and seat 2 is refused blocking Test Ogre with Test Wall
+    when seat 2 blocks Test Slim with Test Wall
+    and all pass
+    then seat 2 life is 14
+
+test "two creatures told to block an attacker that only one may block"
+    given seat 1 battlefield: Test Slim x1
+    and seat 2 battlefield: Test Wall x1, Test Goat x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Slim targeting seat 2 "Test Wall"
+    and all pass
+    and seat 1 activates Test Slim targeting seat 2 "Test Goat"
+    and all pass
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Slim against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused declaring no blockers
+    when seat 2 blocks Test Slim with Test Goat
+    and all pass
+    then seat 2 life is 20
+
+test "a creature that must block and a creature told to block one attacker share the work"
+    given seat 1 battlefield: Test Slim x1, Test Ogre x1
+    and seat 2 battlefield: Test Guard x1, Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Slim targeting seat 2 "Test Wall"
+    and all pass
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Slim against seat 2 and Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Slim with Test Guard
+    and seat 2 is refused blocking Test Slim with Test Wall
+    when seat 2 blocks Test Slim with Test Wall and Test Ogre with Test Guard
+    and all pass
+    then seat 2 life is 20
+
+test "a forced blocker that cannot reach a flying attacker stays home"
+    given seat 1 battlefield: Test Herald x1, Test Ogre x1
+    and seat 1 hand: Test Wings x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wings targeting seat 1 "Test Herald"
+    and all pass
+    and seat 1 activates Test Herald targeting seat 2 "Test Wall"
+    and all pass
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Herald against seat 2 and Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Herald with Test Wall
+    when seat 2 declares no blockers
+    and all pass
+    then seat 2 life is 13
+
+test "a detained creature that is told to block does not block"
+    given seat 1 battlefield: Test Herald x1
+    and seat 1 hand: Test Hold x1
+    and seat 2 battlefield: Test Wall x1, Test Goat x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hold targeting seat 2 "Test Wall"
+    and all pass
+    and seat 1 activates Test Herald targeting seat 2 "Test Wall"
+    and all pass
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Herald against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Herald with Test Wall
+    when seat 2 declares no blockers
+    and all pass
+    then seat 2 life is 17
+
+test "only one creature of a pile is told to block, and the rest stay free"
+    given seat 1 battlefield: Test Herald x1, Test Ogre x1
+    and seat 2 battlefield: Test Wall x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Herald targeting seat 2 "Test Wall"
+    and all pass
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Herald against seat 2 and Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused declaring no blockers
+    and seat 2 is refused blocking Test Herald with Test Wall
+    when seat 2 blocks Test Herald with Test Wall #2
+    and all pass
+    then seat 2 life is 17
+
+test "a creature told to block two attackers leaves the crowded one to the other forced blocker"
+    given seat 1 battlefield: Test Herald x1, Test Slim x1
+    and seat 2 battlefield: Test Wall x1, Test Goat x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Herald targeting seat 2 "Test Wall"
+    and all pass
+    and seat 1 activates Test Slim targeting seat 2 "Test Wall"
+    and all pass
+    and seat 1 activates Test Slim targeting seat 2 "Test Goat"
+    and all pass
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Herald against seat 2 and Test Slim against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Slim with Test Wall
+    and seat 2 is refused blocking Test Herald with Test Wall
+    when seat 2 blocks Test Herald with Test Wall and Test Slim with Test Goat
+    and all pass
+    then seat 2 life is 20
+
+test "a creature that must block helps against menace when only that lets a named block happen"
+    given seat 1 battlefield: Test Brute x1, Test Ogre x1
+    and seat 2 battlefield: Test Guard x1, Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Brute targeting seat 2 "Test Wall"
+    and all pass
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Brute against seat 2 and Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Ogre with Test Guard
+    when seat 2 blocks Test Brute with Test Wall and Test Brute with Test Guard joining block 1
+    and all pass
+    then seat 2 life is 17

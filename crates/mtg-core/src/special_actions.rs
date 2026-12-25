@@ -2,7 +2,6 @@ use crate::decision::{DecisionError, PriorityAction, SpecialActionKind};
 use crate::game::{Game, LogEvent};
 use crate::mana_by_hand::Payment;
 use crate::object::{GroupId, ObjectKind};
-use crate::zone::ZoneId;
 use mtg_ir::ability::{Ability, SpecialAction};
 use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::cost::Cost;
@@ -55,6 +54,9 @@ impl Game {
             let Some(def) = self.catalog.peek(card_id) else {
                 continue;
             };
+            actions.extend(self.suspend_actions(seat, group));
+            actions.extend(self.foretell_action(seat, group));
+            actions.extend(self.plot_actions(seat, group));
             for (index, ability) in def.active_face(&group.state).abilities.iter().enumerate() {
                 if matches!(ability, Ability::SpecialAction(SpecialAction::DiscardSelf)) {
                     actions.push(PriorityAction::Special {
@@ -65,6 +67,9 @@ impl Game {
                     });
                 }
             }
+        }
+        if let Some(top) = self.players[seat].library.top() {
+            actions.extend(self.plot_actions(seat, top));
         }
         for group in &self.battlefield.groups {
             let controller = self.effective_controller(group);
@@ -169,21 +174,7 @@ impl Game {
         ability_index: usize,
     ) -> Result<Payment, DecisionError> {
         if self.players[seat].hand.find(group_id).is_some() {
-            let qty = crate::qty::Qty::ONE;
-            self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
-                under: None,
-                object: group_id,
-                from: ZoneId::Hand(seat),
-                to: ZoneId::Graveyard(seat),
-                qty: qty.clone(),
-            });
-            self.game_events.push(crate::events::GameEvent {
-                kind: crate::events::GameEventKind::Discard {
-                    player: seat,
-                    card: Some(group_id),
-                },
-                qty,
-            });
+            self.discard_hand_cards(seat, &[group_id]);
             self.log_events.push(LogEvent::Note(format!(
                 "Seat {} discards a card as a special action",
                 seat + 1

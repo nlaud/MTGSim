@@ -1,0 +1,59 @@
+rule 701.38a
+rule 701.38b
+rule 701.38c
+title Voting asks each player in turn order to choose one option, and the votes decide what happens
+
+card "Test Council" {0} Instant: Will of testers - Starting with you, each player votes for grace or wrath. If grace gets more votes, you gain 5 life. If wrath gets more votes or the vote is tied, you lose 3 life.
+card "Test Dilemma" {0} Creature - Human 1/1: Testers dilemma - When this creature enters, starting with you, each player votes for sprout or harvest. Put a +1/+1 counter on this creature for each sprout vote. You gain 3 life for each harvest vote.
+
+test "each player votes in turn order, starting with the caster, and a tie takes the tied option"
+    given seat 1 hand: Test Council x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Council
+    and all pass
+    then seat 1 is asked to vote
+    when seat 1 votes 0
+    then seat 2 is asked to vote
+    when seat 2 votes 1
+    then seat 1 log says: Seat 1 votes for grace
+    and seat 2 log says: Seat 2 votes for wrath
+    and seat 1 life is 17
+
+test "the option with more votes happens, and the other does not"
+    given seat 1 hand: Test Council x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Council
+    and all pass
+    and seat 1 votes 0
+    and seat 2 votes 0
+    then seat 1 life is 25
+
+test "the caster votes first even when another player is the active player"
+    given seat 1 hand: Test Council x1
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    and seat 1 casts Test Council
+    and all pass
+    then seat 1 is asked to vote
+    when seat 1 votes 1
+    then seat 2 is asked to vote
+
+test "three players vote and an effect counts the votes for each option"
+    given seat 1 hand: Test Dilemma x1
+    and seat 3 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dilemma
+    and all pass
+    and all pass
+    and seat 1 votes 0
+    and seat 2 votes 1
+    and seat 3 votes 1
+    then Test Dilemma has 1 +1/+1 counters
+    and seat 1 life is 26
+
+test "the vote starts with the controller when that is not the first seat"
+    given seat 2 hand: Test Council x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Council
+    and all pass
+    then seat 2 is asked to vote

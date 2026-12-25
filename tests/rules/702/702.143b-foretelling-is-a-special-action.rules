@@ -1,0 +1,25 @@
+rule 702.143b
+title Foretelling uses no stack
+
+card "Test Vision" {5}{U} Sorcery: You gain 7 life.\nForetell {U}
+card "Test Island" Land - Island
+card "Test Oracle" {3} Artifact Creature - Golem 2/2: Whenever you foretell a card, ~ gets +3/+1 until end of turn.
+card "Test Seer" {3} Artifact Creature - Golem 2/2: Whenever you foretell a card, ~ gets +3/+1 until end of turn.
+
+test "the card is in exile at once and the spell on the stack waits"
+    given seat 1 battlefield: Test Island x3
+    and seat 1 hand: Test Vision x1
+    given turn 1 main1, seat 1
+    when seat 1 foretells Test Vision
+    then the stack is empty
+
+test "an ability can see that a card is foretold"
+    given seat 1 battlefield: Test Island x4, Test Oracle x1
+    and seat 2 battlefield: Test Seer x1
+    and seat 1 hand: Test Vision x2
+    given turn 1 main1, seat 1
+    when seat 1 foretells Test Vision
+    and all pass
+    then seat 1 battlefield has Test Oracle x1
+    and Test Oracle is 5/3
+    and Test Seer is 2/2

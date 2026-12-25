@@ -1,0 +1,20 @@
+rule 608.3a
+rule 603.3
+title Identical creature spells resolve one at a time, so the first one's enters ability is on the stack before the second one enters
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Recoil Cat" {W} Creature - Cat 1/1: Flash\nVigilance\nWhen ~ enters, return a creature you control to its owner's hand.
+
+test "the second cat is still on the stack while the first cat's ability waits"
+    given seat 1 hand: Test Recoil Cat x2
+    and seat 1 battlefield: Test Plains x2, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Recoil Cat
+    and seat 1 pays automatically
+    and seat 1 casts Test Recoil Cat
+    and seat 1 pays automatically
+    and seat 1 passes
+    and seat 2 passes
+    then seat 1 battlefield has Test Recoil Cat x1
+    and the stack has Test Recoil Cat

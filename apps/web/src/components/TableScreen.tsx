@@ -12,6 +12,7 @@ import {
   startReplayGame,
 } from '../api';
 import type { AttackTarget } from '../generated/AttackTarget';
+import type { BandRule } from '../generated/BandRule';
 import type { CardDetail } from '../generated/CardDetail';
 import type { Decision } from '../generated/Decision';
 import type { DecisionRequest } from '../generated/DecisionRequest';
@@ -39,6 +40,7 @@ import { BlockAssignDialog } from './table/BlockAssignDialog';
 import { DamageAssignDialog } from './table/DamageAssignDialog';
 import type { ChoiceMode } from '../generated/ChoiceMode';
 import { newCombatDamage, playCombatDamageSmash } from './table/combatAnimation';
+import { KEYWORD_NAMES } from './table/keywordNames';
 import { playLifeFloats } from './table/lifeFloat';
 import {
   findTapChanges,
@@ -72,13 +74,25 @@ import { namedChoiceStatus } from './table/namedChoice';
 import { TableNotice } from './table/TableNotice';
 import { useTableNotice } from './table/useTableNotice';
 import { PayUnlessDialog } from './table/PayUnlessDialog';
-import { directAction, permanentActions, type CardAction } from './table/cardActions';
+import {
+  CONVOKE_ACTION,
+  directAction,
+  permanentActions,
+  type CardAction,
+} from './table/cardActions';
 import { CommandZoneDialog } from './table/CommandZoneDialog';
+import { ChoiceOptionDialog } from './table/ChoiceOptionDialog';
 import { DungeonChoiceDialog } from './table/DungeonChoiceDialog';
-import { LibraryOrderDialog } from './table/LibraryOrderDialog';
+import { TimePileDialog } from './table/TimePileDialog';
+import { TimeTravelDialog } from './table/TimeTravelDialog';
+import { changedCopies, useTimeTravelPick } from './table/timeTravelPick';
+import { VoteDialog } from './table/VoteDialog';
+import { LibraryArrangeDialog } from './table/LibraryArrangeDialog';
+import { LibraryPickDialog } from './table/LibraryPickDialog';
 import { ConcedeDialog } from './table/ConcedeDialog';
 import { WardPayDialog } from './table/WardPayDialog';
 import { FaceChoiceDialog } from './table/FaceChoiceDialog';
+import { OptionalCostsDialog } from './table/OptionalCostsDialog';
 import { OutsideCardDialog } from './table/OutsideCardDialog';
 import { StickerPositionDialog, StickerSheetDialog } from './table/StickerDialogs';
 import { RevealDrawnDialog } from './table/RevealDrawnDialog';
@@ -90,6 +104,7 @@ import {
   StoredDieRollsDialog,
 } from './table/DiceDialogs';
 import { RandomResultsOverlay } from './table/RandomResultsOverlay';
+import { RevealedCardsOverlay } from './table/RevealedCardsOverlay';
 import { ChoosePileDialog, SeparatePilesDialog } from './table/PileDialog';
 import { OptionalAbilityDialog } from './table/OptionalAbilityDialog';
 import { XValueDialog } from './table/XValueDialog';
@@ -100,8 +115,18 @@ import {
   evenDivision,
   isValidDivision,
 } from './table/divisionPlan';
-import { keepSingleChoices, slotChoices, targetRequestText } from './table/targetPrompt';
-import { canCancel } from './table/cancellable';
+import {
+  allMandatoryChosen,
+  chooseForSlot,
+  chosenCount,
+  endOfGroup,
+  keepSingleChoices,
+  openSlots,
+  slotChoices,
+  sameChoice,
+  targetRequestText,
+} from './table/targetPrompt';
+import { canCancel, declineLabel } from './table/cancellable';
 import { TriggerOrderDialog } from './table/TriggerOrderDialog';
 import { ReplacementChoiceDialog } from './table/ReplacementChoiceDialog';
 import { WhyInspectorDialog } from './table/WhyInspectorDialog';
@@ -132,6 +157,7 @@ import { capturePlayOrigin, flyPlayedCard } from './table/playAnimation';
 import { createPortal, flushSync } from 'react-dom';
 import { sumQty } from './cardStackUtils';
 import { copiedArtSource, getGroupCardInfo, tokenArtKey, turnOrderLabel } from './table/types';
+import type { BandChip } from './table/types';
 import {
   attackersLeft,
   blockOfPart,
@@ -141,6 +167,17 @@ import {
   toAssignments,
 } from './table/blockPlan';
 import type { PendingBlock } from './table/blockPlan';
+import {
+  attackParts,
+  bandOfPart,
+  joinBand,
+  leaveBand,
+  legalBands,
+  mostToJoin,
+  startBand,
+  toAttackDecision,
+} from './table/bandPlan';
+import type { PendingBand } from './table/bandPlan';
 import type {
   DungeonZoom,
   MovePopoverState,
@@ -155,6 +192,7 @@ import {
   boardPickOf,
   canAddPartyMember,
   defaultPileQty,
+  mostOfPile,
   pickReady,
   pickStatus,
 } from './table/boardPick';
@@ -165,6 +203,7 @@ import './table/table.css';
 import { ignoreFailure } from '../ignoreFailure';
 
 const BATCH_WAIT_MS = 2000;
+const NO_BANDS: BandRule[] = [];
 const PHASE_HOLD_MS = 220;
 
 function sleep(ms: number): Promise<void> {
@@ -230,13 +269,23 @@ function choiceText(
     case 'chooseStoredDieRolls':
       return `${name} chooses stored die rolls to reroll`;
     case 'chooseX':
-      return `${name} chooses X`;
+      return request.assists === null
+        ? `${name} chooses X`
+        : `${name} decides how much mana to pay for ${names[request.assists] ?? 'a player'}`;
     case 'chooseDivision':
       return `${name} divides the amount among the targets`;
     case 'chooseSacrifice':
-      return `${name} chooses what to sacrifice`;
+      return request.materialsAtLeast === null
+        ? `${name} chooses what to sacrifice`
+        : `${name} chooses the materials to exile`;
     case 'chooseCrew':
-      return `${name} chooses creatures to crew`;
+      return request.keyword === 'station'
+        ? `${name} chooses a creature to station with`
+        : `${name} chooses creatures to tap for ${KEYWORD_NAMES[request.keyword].toLowerCase()}`;
+    case 'chooseOptionalCosts':
+      return `${name} chooses additional costs`;
+    case 'chooseWaterbend':
+      return `${name} chooses permanents to tap for waterbend`;
     case 'chooseOptional':
       return request.skipsStep
         ? `${name} decides whether to skip a step`
@@ -250,7 +299,7 @@ function choiceText(
       }
       return request.options.every((option) => option.isArrangement)
         ? `${name} orders the cards`
-        : `${name} chooses a face`;
+        : `${name} chooses how to cast the card`;
     case 'chooseOutsideGameCard':
       return `${name} chooses a card from outside the game`;
     case 'revealDrawnCard':
@@ -261,10 +310,47 @@ function choiceText(
         : `${name} chooses a permanent for ${request.sourceName}`;
     case 'chooseAttachment':
       return `${name} chooses what the Aura enchants`;
+    case 'chooseBehold':
+      return `${name} chooses a ${request.quality} to behold`;
+    case 'chooseHandCards':
+      return `${name} chooses cards in hand`;
+    case 'chooseProliferate':
+      return `${name} proliferates`;
+    case 'choosePermanent':
+      return `${name} chooses a permanent`;
+    case 'chooseVote':
+      return `${name} votes`;
+    case 'chooseEffectOption':
+      return `${name} chooses an option`;
+    case 'chooseTimeTravel':
+      return `${name} time travels`;
+    case 'chooseExert':
+      return `${name} decides which attackers to exert`;
+    case 'choosePlayer':
+      return request.assists ? `${name} chooses a player to assist` : `${name} chooses a player`;
     case 'chooseAttackTarget':
       return `${name} chooses what the creature attacks`;
     case 'orderLibraryCards':
       return `${name} arranges the cards put into the library`;
+    case 'arrangeLibraryTop':
+      switch (request.arrangeKind) {
+        case 'scry':
+          return `${name} scries ${request.cards.length.toString()}`;
+        case 'surveil':
+          return `${name} surveils ${request.cards.length.toString()}`;
+        case 'fateseal':
+          return `${name} fateseals ${request.cards.length.toString()}`;
+        case 'explore':
+          return `${name} explores`;
+        case 'clash':
+          return `${name} clashes`;
+        default:
+          return `${name} arranges the top cards of the library`;
+      }
+    case 'chooseLibraryCards':
+      return request.purpose.kind === 'search'
+        ? `${name} searches the library`
+        : `${name} looks at the top cards of the library`;
     case 'chooseDungeon':
       return `${name} chooses a dungeon`;
     case 'chooseRoom':
@@ -276,9 +362,13 @@ function choiceText(
     case 'chooseNamed':
       return `${name} ${namedChoiceStatus(request.options, request.choiceKind, request.sourceName)}`;
     case 'chooseGraveyardCards':
-      return request.cost
-        ? `${name} chooses cards to exile to cast ${request.sourceName}`
-        : `${name} chooses cards to exile as ${request.sourceName} enters`;
+      return request.minManaValue > 0
+        ? `${name} collects evidence ${request.minManaValue.toString()}`
+        : request.cost
+          ? `${name} chooses cards to exile for ${request.sourceName}`
+          : typeof request.purpose === 'object'
+            ? `${name} may dredge a card instead of drawing`
+            : `${name} chooses cards to exile as ${request.sourceName} enters`;
     case 'chooseSticker':
       return `${name} chooses a sticker`;
     case 'chooseStickerTarget':
@@ -433,9 +523,14 @@ function ActiveGameScreen({
   const [hoveredStackGroup, setHoveredStackGroup] = useState<GroupView | Group | null>(null);
 
   const [chosenTargets, setChosenTargets] = useState<TargetChoice[]>([]);
+  const [closedTargetSlots, setClosedTargetSlots] = useState(0);
   const [pickedFor, setPickedFor] = useState<{ index: number; picked: Map<GroupId, Qty> }>({
     index: -1,
     picked: new Map(),
+  });
+  const [pickedPlayersFor, setPickedPlayersFor] = useState<{ index: number; players: number[] }>({
+    index: -1,
+    players: [],
   });
   const [divisionFor, setDivisionFor] = useState<{ index: number; parts: number[] }>({
     index: -1,
@@ -469,10 +564,13 @@ function ActiveGameScreen({
         attackers: Qty;
         joins: number | null;
       }
+    | { kind: 'band'; band: number; groupId: GroupId; groupName: string; maxQty: Qty }
     | null
   >(null);
   const [selectedBlockerId, setSelectedBlockerId] = useState<GroupId | null>(null);
   const [aimingAttackerId, setAimingAttackerId] = useState<GroupId | null>(null);
+  const [pendingBands, setPendingBands] = useState<PendingBand[]>([]);
+  const [openBand, setOpenBand] = useState<number | null>(null);
   const [heldStatus, setHeldStatus] = useState<{
     priority: string | null;
     waiting: number | null;
@@ -486,7 +584,7 @@ function ActiveGameScreen({
   const [isRecording, setIsRecording] = useState(false);
   const [namedChoiceError, setNamedChoiceError] = useState<string | null>(null);
   const pendingNamedChoiceRef = useRef(false);
-  const { notice, notify } = useTableNotice();
+  const { notice, notify, clear: clearNotice } = useTableNotice();
 
   const handleStartRecording = () => {
     sendDecision({ action: 'startRecording' });
@@ -583,6 +681,7 @@ function ActiveGameScreen({
   const inspectCardIds = useCallback(
     (view: FullView | SeatView) => {
       view.battlefield.forEach(extractOracleId);
+      view.phasedOut.forEach(extractOracleId);
       view.stack.forEach(extractOracleId);
       view.exile.forEach(extractOracleId);
       view.command.forEach(extractOracleId);
@@ -977,6 +1076,15 @@ function ActiveGameScreen({
       : pov === 'sandbox'
         ? fullView
         : (seatViews[pov] ?? fullView);
+  const shownDecisionIndex = currentView?.decisionIndex;
+  useEffect(() => {
+    clearNotice();
+  }, [shownDecisionIndex, clearNotice]);
+  const revealedCards = currentView?.revealedCards;
+
+  useEffect(() => {
+    for (const { cardId } of revealedCards ?? []) ensureCard(cardId);
+  }, [revealedCards, ensureCard]);
 
   const activeSeat = activeRequest && 'seat' in activeRequest ? activeRequest.seat : null;
   const activeDeciderSeat =
@@ -1137,10 +1245,12 @@ function ActiveGameScreen({
     setPrevRequest(activeRequest);
     if (activeRequest?.kind !== 'chooseTargets') {
       setChosenTargets([]);
+      setClosedTargetSlots(0);
     } else if (
       prevRequest?.kind !== 'chooseTargets' ||
       prevRequest.spellGroupId !== activeRequest.spellGroupId
     ) {
+      setClosedTargetSlots(0);
       setChosenTargets(
         keepSingleChoices(
           activeRequest.targets,
@@ -1152,6 +1262,8 @@ function ActiveGameScreen({
     }
     if (activeRequest !== null && activeRequest.kind !== 'declareAttackers') {
       setPendingAttacks(new Map());
+      setPendingBands([]);
+      setOpenBand(null);
       setAimingAttackerId(null);
     }
     const sameBlocker =
@@ -1188,16 +1300,21 @@ function ActiveGameScreen({
     return group ? Number(group.qty) : 1;
   };
 
-  const currentTargetChoices =
+  const openTargetSlots =
     canViewerAct && activeRequest?.kind === 'chooseTargets'
+      ? openSlots(activeRequest, chosenTargets, closedTargetSlots, pileSize)
+      : [];
+  const choicesOfSlot = (slot: number): TargetChoice[] =>
+    activeRequest?.kind === 'chooseTargets'
       ? slotChoices(
           activeRequest.targets,
           activeRequest.legalChoices,
           chosenTargets,
-          chosenTargets.length,
+          slot,
           pileSize,
         )
       : [];
+  const currentTargetChoices = openTargetSlots.flatMap(choicesOfSlot);
   const legalTargetGroupIds = currentTargetChoices
     .filter((c) => c.kind === 'object')
     .map((c) => c.value);
@@ -1206,17 +1323,101 @@ function ActiveGameScreen({
     .map((c) => c.value);
 
   const battlefieldNow = currentView?.battlefield;
-  const pendingParts = useMemo(() => {
-    const parts = blockParts(pendingBlocks, battlefieldNow ?? []);
-    for (const [id, attack] of pendingAttacks) {
-      parts.set(id, [{ key: 'attack', qty: attack.qty, role: 'attack' }]);
+  const bandRules =
+    canViewerAct && activeRequest?.kind === 'declareAttackers' ? activeRequest.bandRules : NO_BANDS;
+  const legalAttackers =
+    canViewerAct && activeRequest?.kind === 'declareAttackers'
+      ? activeRequest.legalAttackers
+      : undefined;
+  const joinable = (bands: readonly PendingBand[], band: number): Map<GroupId, bigint> =>
+    new Map(
+      (battlefieldNow ?? [])
+        .filter((g) => legalAttackers?.includes(g.id))
+        .map((g): [GroupId, bigint] => [
+          g.id,
+          mostToJoin(bandRules, bands, band, pendingAttacks, g),
+        ])
+        .filter(([, most]) => most > 0n),
+    );
+  const bandCandidates =
+    openBand === null ? new Map<GroupId, bigint>() : joinable(pendingBands, openBand);
+  const closeBand = (bands: readonly PendingBand[] = pendingBands) => {
+    setPendingBands(legalBands(bandRules, bands));
+    setOpenBand(null);
+  };
+  const changeBand = (id: GroupId, band: number | null) => {
+    setAimingAttackerId(null);
+    if (band !== null) {
+      setOpenBand(legalBands(bandRules, pendingBands.slice(0, band)).length);
+      setPendingBands(legalBands(bandRules, pendingBands));
+      return;
     }
-    return parts;
-  }, [pendingAttacks, pendingBlocks, battlefieldNow]);
+    const next = startBand(bandRules, legalBands(bandRules, pendingBands), pendingAttacks, id);
+    const started = next.length - 1;
+    setPendingBands(next);
+    setOpenBand(joinable(next, started).size > 0 ? started : null);
+  };
+  const bandChipOf = (id: GroupId, part: PendingPart): BandChip | undefined => {
+    const band = bandOfPart(part);
+    if (band !== null) {
+      const text = `Band ${(band + 1).toString()}`;
+      if (openBand !== null) return { text, title: text, isOpen: band === openBand };
+      return {
+        text,
+        title: 'Change this band',
+        isOpen: false,
+        onPress: () => {
+          changeBand(id, band);
+        },
+      };
+    }
+    if (openBand !== null) return undefined;
+    const next = startBand(bandRules, legalBands(bandRules, pendingBands), pendingAttacks, id);
+    const started = next.length - 1;
+    const isWhole = legalBands(bandRules, next.slice(started)).length > 0;
+    if (!isWhole && joinable(next, started).size === 0) return undefined;
+    return {
+      text: 'Band',
+      title: 'Attack in a band with other creatures',
+      isOpen: false,
+      onPress: () => {
+        changeBand(id, null);
+      },
+    };
+  };
+  const closeOrKeepBand = (bands: PendingBand[]) => {
+    const kept = openBand === null ? undefined : bands[openBand];
+    if (!kept || kept.size === 0) closeBand(bands);
+    else setPendingBands(bands);
+  };
+  const joinOpenBand = (band: number, id: GroupId, count: bigint) => {
+    const joined = joinBand(pendingBands, band, pendingAttacks, id, count);
+    setPendingBands(joined.bands);
+    setPendingAttacks(new Map(joined.attacks));
+  };
+
+  const partsOfAttacks = useMemo(
+    () => attackParts(pendingAttacks, pendingBands),
+    [pendingAttacks, pendingBands],
+  );
+  const pendingParts = blockParts(pendingBlocks, battlefieldNow ?? []);
+  for (const [id, parts] of partsOfAttacks) {
+    pendingParts.set(
+      id,
+      parts.map((part) => ({ ...part, bandChip: bandChipOf(id, part) })),
+    );
+  }
 
   const combatArrowLinks = useMemo(
-    () => combatLinks(battlefieldNow ?? [], pendingAttacks, pendingBlocks),
-    [battlefieldNow, pendingAttacks, pendingBlocks],
+    () =>
+      combatLinks(
+        battlefieldNow ?? [],
+        pendingAttacks,
+        pendingBlocks,
+        partsOfAttacks,
+        currentView?.blockedAttackers,
+      ),
+    [battlefieldNow, pendingAttacks, pendingBlocks, partsOfAttacks, currentView?.blockedAttackers],
   );
 
   const viewerDecides =
@@ -1228,36 +1429,68 @@ function ActiveGameScreen({
   const clickableManaSourceIds = manaActions.map((a) => a.groupId);
   const activatableIds = viewerDecides ? activatableAbilityIds(activeRequest) : [];
 
+  const sendTargets = (targets: TargetChoice[]) => {
+    sendDecision({ action: 'chooseTargets', targets });
+    setChosenTargets([]);
+    setClosedTargetSlots(0);
+  };
+
   const handleSelectTargetChoice = (choice: TargetChoice) => {
     if (activeRequest?.kind !== 'chooseTargets') {
       return;
     }
+    const slot = openTargetSlots.find((open) =>
+      choicesOfSlot(open).some((c) => sameChoice(c, choice)),
+    );
+    if (slot === undefined) return;
     const nextTargets = keepSingleChoices(
       activeRequest.targets,
       activeRequest.legalChoices,
       activeRequest.current,
-      [...chosenTargets, choice],
+      chooseForSlot(chosenTargets, slot, choice),
       pileSize,
     );
-    if (nextTargets.length >= activeRequest.targets.length) {
-      sendDecision({ action: 'chooseTargets', targets: nextTargets });
-      setChosenTargets([]);
+    if (openSlots(activeRequest, nextTargets, closedTargetSlots, pileSize).length === 0) {
+      sendTargets(nextTargets);
     } else {
       setChosenTargets(nextTargets);
     }
   };
 
+  const firstOpenSlot = openTargetSlots[0];
+  const targetsComplete =
+    activeRequest?.kind === 'chooseTargets' &&
+    activeRequest.current.length === 0 &&
+    allMandatoryChosen(activeRequest.targets, chosenTargets);
   const canEndTargets =
     activeRequest?.kind === 'chooseTargets' &&
-    chosenTargets.length < activeRequest.targets.length &&
-    chosenTargets.length >=
-      activeRequest.targets.reduce((last, spec, index) => (spec.upTo ? last : index + 1), 0);
+    activeRequest.current.length === 0 &&
+    firstOpenSlot !== undefined &&
+    (targetsComplete || activeRequest.targets[firstOpenSlot]?.upTo === true);
   const handleDoneTargets = () => {
-    sendDecision({ action: 'chooseTargets', targets: chosenTargets });
-    setChosenTargets([]);
+    if (activeRequest?.kind !== 'chooseTargets' || firstOpenSlot === undefined) return;
+    if (targetsComplete) {
+      sendTargets(chosenTargets);
+    } else {
+      setClosedTargetSlots(endOfGroup(activeRequest.targets, firstOpenSlot));
+    }
   };
 
   const handleTargetPlayer = (seat: number) => {
+    if (activeRequest?.kind === 'chooseProliferate') {
+      if (!currentView || !activeRequest.playerOptions.includes(seat)) return;
+      const cur =
+        pickedPlayersFor.index === currentView.decisionIndex ? pickedPlayersFor.players : [];
+      const next = cur.includes(seat) ? cur.filter((s) => s !== seat) : [...cur, seat];
+      setPickedPlayersFor({ index: currentView.decisionIndex, players: next });
+      return;
+    }
+    if (activeRequest?.kind === 'choosePlayer') {
+      if (activeRequest.options.includes(seat)) {
+        sendDecision({ action: 'choosePlayer', choice: seat });
+      }
+      return;
+    }
     if (activeRequest?.kind === 'chooseAttackTarget') {
       const option = activeRequest.options.find((o) => o.kind === 'player' && o.value === seat);
       if (option) sendDecision({ action: 'chooseAttackTarget', target: option });
@@ -1308,7 +1541,7 @@ function ActiveGameScreen({
     if (!currentView) return [];
     const request = canViewerAct ? activeRequest : null;
     const isPaying = request?.kind === 'payMana' || request?.kind === 'modifyDieRoll';
-    return permanentActions(group, {
+    const actions = permanentActions(group, {
       cardName: getGroupCardInfo(group, cardCache).name,
       legalActions: isPaying
         ? request.manaAbilities
@@ -1322,11 +1555,16 @@ function ActiveGameScreen({
       abilityTexts: currentView.abilityTexts,
       blockedAbilities: request?.kind === 'priority' ? request.blockedAbilities : undefined,
     });
+    return request?.kind === 'payMana' && request.convoke.includes(group.id)
+      ? [...actions, CONVOKE_ACTION]
+      : actions;
   };
 
   const runPermanentAction = (groupId: GroupId, { run }: CardAction, qty: Qty) => {
     if (run.kind === 'special') {
       handleSpecialAction(groupId, run.action);
+    } else if (run.kind === 'convoke') {
+      sendDecision({ action: 'convokeWith', groupId });
     } else if (run.kind === 'ability') {
       sendDecision({
         action: 'activateAbility',
@@ -1363,11 +1601,31 @@ function ActiveGameScreen({
           return;
         }
       }
+      if (openBand !== null) {
+        if (bandOfPart(part) === openBand) {
+          closeOrKeepBand(leaveBand(pendingBands, openBand, group.id));
+          return;
+        }
+        const most = bandCandidates.get(group.id) ?? 0n;
+        if (most === 1n) {
+          joinOpenBand(openBand, group.id, 1n);
+        } else if (most > 1n) {
+          setPileDialog({
+            kind: 'band',
+            band: openBand,
+            groupId: group.id,
+            groupName: getGroupCardInfo(group, cardCache).name,
+            maxQty: most.toString(),
+          });
+        }
+        return;
+      }
       if (activeRequest.legalAttackers.includes(group.id)) {
         if (pendingAttacks.has(group.id)) {
           const next = new Map(pendingAttacks);
           next.delete(group.id);
           setPendingAttacks(next);
+          setPendingBands(legalBands(bandRules, pendingBands, group.id));
         } else {
           if (group.qty !== '1') {
             const info = getGroupCardInfo(group, cardCache);
@@ -1454,9 +1712,15 @@ function ActiveGameScreen({
 
   const aimingBlock = selectedBlockerId !== null && pileDialog === null;
   const aimingAttack = aimingAttackerId !== null && pileDialog === null;
+  const isBanding = openBand !== null && pileDialog === null;
+  const closeBandRef = useRef(closeBand);
   useEffect(() => {
-    if (!aimingBlock && !aimingAttack) return undefined;
+    closeBandRef.current = closeBand;
+  });
+  useEffect(() => {
+    if (!aimingBlock && !aimingAttack && !isBanding) return undefined;
     const drop = () => {
+      if (isBanding) closeBandRef.current();
       setSelectedBlockerId(null);
       setAimingAttackerId(null);
     };
@@ -1474,10 +1738,11 @@ function ActiveGameScreen({
       window.removeEventListener('click', onClick);
       window.removeEventListener('keydown', onKey);
     };
-  }, [aimingBlock, aimingAttack]);
+  }, [aimingBlock, aimingAttack, isBanding]);
 
   const handleCancelCast = () => {
     setChosenTargets([]);
+    setClosedTargetSlots(0);
     sendDecision({ action: 'cancelCast' });
   };
 
@@ -1486,10 +1751,8 @@ function ActiveGameScreen({
   };
 
   const handleConfirmAttackers = () => {
-    const attacks = Array.from(pendingAttacks.entries()).map(
-      ([gId, decl]) => [gId, decl.qty, decl.defender] as [GroupId, Qty, AttackTarget],
-    );
-    sendDecision({ action: 'declareAttackers', attacks });
+    const bands = legalBands(bandRules, pendingBands);
+    sendDecision({ action: 'declareAttackers', ...toAttackDecision(pendingAttacks, bands) });
   };
 
   const handleConfirmBlockers = () => {
@@ -1519,7 +1782,7 @@ function ActiveGameScreen({
     if (!gameId) return;
     try {
       const replay = await fetchGameReplay(gameId);
-      const newGameId = await startReplayGame({ replay, upto });
+      const newGameId = await startReplayGame(replay, upto);
       onSwitchGame?.(newGameId, povRef.current);
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Rewind failed');
@@ -1550,6 +1813,14 @@ function ActiveGameScreen({
     },
   });
 
+  const timeTravel = useTimeTravelPick(
+    activeRequest,
+    currentView?.decisionIndex ?? -1,
+    (choices) => {
+      sendDecision({ action: 'chooseTimeTravel', choices });
+    },
+  );
+
   if (!currentView) {
     return (
       <div className="table-placeholder" role="region" aria-label="Connecting to game">
@@ -1562,6 +1833,7 @@ function ActiveGameScreen({
     activeRequest?.kind === 'mulligan' ||
     activeRequest?.kind === 'londonMulliganBottom' ||
     activeRequest?.kind === 'openingHandActions' ||
+    activeRequest?.kind === 'chooseHandCards' ||
     activeRequest?.kind === 'discardToHandSize';
   const handSeat = pov === 'sandbox' && choiceNeedsHand ? activeRequest.seat : viewerSeat;
   const handPlayer = currentView.players[handSeat];
@@ -1575,6 +1847,8 @@ function ActiveGameScreen({
         currentView.exile,
         currentView.command,
         currentView.outsideGame,
+        handPlayer.suspended,
+        'libraryTop' in handPlayer ? handPlayer.libraryTop : (handPlayer.library[0] ?? null),
       )
     : [];
   const storedOrder = handOrders.get(handSeat);
@@ -1589,7 +1863,10 @@ function ActiveGameScreen({
 
   const priorityPlayerIndex = currentView.priorityPlayer;
   const priorityPlayerName =
-    priorityPlayerIndex !== null && activeRequest?.kind !== 'orderLibraryCards'
+    priorityPlayerIndex !== null &&
+    activeRequest?.kind !== 'orderLibraryCards' &&
+    activeRequest?.kind !== 'arrangeLibraryTop' &&
+    activeRequest?.kind !== 'chooseLibraryCards'
       ? (playerNames[priorityPlayerIndex] ?? null)
       : null;
 
@@ -1598,7 +1875,10 @@ function ActiveGameScreen({
   const asker = askerText(activeRequest);
   const targetAbility = activeRequest?.kind === 'chooseTargets' ? asker : undefined;
 
-  const boardPick = canViewerAct ? boardPickOf(activeRequest, currentView.battlefield) : null;
+  const boardPick =
+    canViewerAct && (activeRequest?.kind !== 'chooseTimeTravel' || timeTravel.pickingOnBoard)
+      ? boardPickOf(activeRequest, currentView.battlefield)
+      : null;
   const doorPicks =
     boardPick?.kind === 'door'
       ? boardPick.doors.map((door) => ({ groupId: boardPick.room, door }))
@@ -1615,7 +1895,19 @@ function ActiveGameScreen({
     }
   };
   const picked: Picked =
-    pickedFor.index === currentView.decisionIndex ? pickedFor.picked : new Map<GroupId, Qty>();
+    boardPick?.kind === 'timeTravel'
+      ? changedCopies(timeTravel.changes)
+      : pickedFor.index === currentView.decisionIndex
+        ? pickedFor.picked
+        : new Map<GroupId, Qty>();
+  const pickedPlayers =
+    pickedPlayersFor.index === currentView.decisionIndex ? pickedPlayersFor.players : [];
+  const chosenTargetPicks = new Map<GroupId, Qty>();
+  for (const target of chosenTargets) {
+    if (target.kind !== 'object') continue;
+    const count = Number(chosenTargetPicks.get(target.value) ?? '0') + 1;
+    chosenTargetPicks.set(target.value, count.toString());
+  }
   const setPicked = (next: Map<GroupId, Qty>) => {
     setPickedFor({ index: currentView.decisionIndex, picked: next });
   };
@@ -1623,6 +1915,18 @@ function ActiveGameScreen({
     if (!boardPick) return;
     if (boardPick.kind === 'copy') {
       sendDecision({ action: 'chooseCopy', choice: group.id });
+      return;
+    }
+    if (boardPick.kind === 'behold') {
+      sendDecision({ action: 'chooseBehold', choice: group.id });
+      return;
+    }
+    if (boardPick.kind === 'permanent') {
+      sendDecision({ action: 'choosePermanent', choice: group.id });
+      return;
+    }
+    if (boardPick.kind === 'timeTravel') {
+      timeTravel.click(group);
       return;
     }
     if (boardPick.kind === 'attackTarget') {
@@ -1641,7 +1945,9 @@ function ActiveGameScreen({
       sendDecision({ action: 'chooseLegend', keep: group.id });
       return;
     }
-    if (boardPick.kind === 'room' || boardPick.kind === 'door') return;
+    if (boardPick.kind === 'room' || boardPick.kind === 'door' || boardPick.kind === 'player') {
+      return;
+    }
     if (boardPick.kind === 'damageSource') {
       sendDecision({ action: 'chooseDamageSource', source: group.id });
       return;
@@ -1674,13 +1980,21 @@ function ActiveGameScreen({
       sendDecision({ action: 'chooseStickerTarget', target: group.id });
       return;
     }
+    if (boardPick.kind === 'crew' && boardPick.keyword === 'station') {
+      setPicked(new Map(picked.has(group.id) ? [] : [[group.id, '1']]));
+      return;
+    }
     const next = new Map(picked);
     if (next.has(group.id)) {
       next.delete(group.id);
       setPicked(next);
       return;
     }
-    const max = boardPick.max.get(group.id) ?? '1';
+    if (boardPick.kind === 'sacrifice' && boardPick.count === '1') {
+      setPicked(new Map([[group.id, '1']]));
+      return;
+    }
+    const max = mostOfPile(boardPick, picked, group.id).toString();
     if (max === '1') {
       next.set(group.id, '1');
       setPicked(next);
@@ -1695,6 +2009,18 @@ function ActiveGameScreen({
   };
   const confirmBoardPick = () => {
     if (!boardPick || !pickReady(boardPick, picked)) return;
+    if (boardPick.kind === 'timeTravel') {
+      timeTravel.confirmBoard();
+      return;
+    }
+    if (boardPick.kind === 'proliferate') {
+      sendDecision({
+        action: 'chooseProliferate',
+        permanents: [...picked],
+        players: pickedPlayers,
+      });
+      return;
+    }
     if (boardPick.kind === 'party') {
       const creatures: GroupId[] = [];
       for (const [gid, qty] of picked) {
@@ -1714,28 +2040,60 @@ function ActiveGameScreen({
       return;
     }
     const choices: [GroupId, Qty][] = [...picked];
+    if (boardPick.kind === 'exert') {
+      sendDecision({ action: 'chooseExert', chosen: choices });
+      return;
+    }
     sendDecision(
       boardPick.kind === 'crew'
         ? { action: 'chooseCrew', choices }
-        : { action: 'chooseSacrifice', choices },
+        : boardPick.kind === 'waterbend'
+          ? { action: 'chooseWaterbend', choices }
+          : { action: 'chooseSacrifice', choices },
     );
   };
   const boardPickConfirmLabel =
     boardPick?.kind === 'crew'
-      ? 'Crew'
-      : boardPick?.kind === 'party'
-        ? 'Confirm party'
-        : boardPick?.kind === 'sector'
-          ? 'Confirm sectors'
-          : 'Sacrifice';
+      ? KEYWORD_NAMES[boardPick.keyword]
+      : boardPick?.kind === 'waterbend'
+        ? 'Waterbend'
+        : boardPick?.kind === 'party'
+          ? 'Confirm party'
+          : boardPick?.kind === 'proliferate'
+            ? 'Proliferate'
+            : boardPick?.kind === 'sector'
+              ? 'Confirm sectors'
+              : boardPick?.kind === 'exert'
+                ? 'Exert'
+                : boardPick?.kind === 'materials'
+                  ? 'Exile'
+                  : boardPick?.kind === 'devour'
+                    ? 'Devour'
+                    : boardPick?.kind === 'timeTravel'
+                      ? 'Confirm'
+                      : 'Sacrifice';
+  const declineChoice = declineLabel(activeRequest);
   const boardPickPanel = boardPick
     ? {
-        status: pickStatus(boardPick, picked, asker?.name ?? ''),
+        status: pickStatus(
+          boardPick,
+          picked,
+          boardPick.kind === 'player' && activeRequest?.kind === 'choosePlayer'
+            ? activeRequest.sourceName
+            : (asker?.name ?? ''),
+          pickedPlayers.length,
+        ),
         ability: asker,
         ...(boardPick.kind === 'sacrifice' ||
+        boardPick.kind === 'devour' ||
+        boardPick.kind === 'materials' ||
         boardPick.kind === 'crew' ||
+        boardPick.kind === 'waterbend' ||
         boardPick.kind === 'party' ||
-        boardPick.kind === 'sector'
+        boardPick.kind === 'proliferate' ||
+        boardPick.kind === 'sector' ||
+        boardPick.kind === 'timeTravel' ||
+        boardPick.kind === 'exert'
           ? {
               confirm: {
                 label: boardPickConfirmLabel,
@@ -1750,6 +2108,59 @@ function ActiveGameScreen({
                 label: "Don't copy",
                 onDecline: () => {
                   sendDecision({ action: 'chooseCopy', choice: null });
+                },
+              },
+            }
+          : {}),
+        ...(declineChoice !== null
+          ? { decline: { label: declineChoice, onDecline: handleCancelCast } }
+          : {}),
+        ...(boardPick.kind === 'materials' && boardPick.atLeast === 0
+          ? {
+              decline: {
+                label: 'Use the graveyard',
+                onDecline: () => {
+                  sendDecision({ action: 'chooseSacrifice', choices: [] });
+                },
+              },
+            }
+          : {}),
+        ...(boardPick.kind === 'devour'
+          ? {
+              decline: {
+                label: 'Devour nothing',
+                onDecline: () => {
+                  sendDecision({ action: 'chooseSacrifice', choices: [] });
+                },
+              },
+            }
+          : {}),
+        ...(boardPick.kind === 'exert'
+          ? {
+              decline: {
+                label: "Don't exert",
+                onDecline: () => {
+                  sendDecision({ action: 'chooseExert', chosen: [] });
+                },
+              },
+            }
+          : {}),
+        ...(boardPick.kind === 'behold'
+          ? {
+              decline: {
+                label: boardPick.orPay ? `Pay ${boardPick.orPay} instead` : "Don't behold",
+                onDecline: () => {
+                  sendDecision({ action: 'chooseBehold', choice: null });
+                },
+              },
+            }
+          : {}),
+        ...(boardPick.kind === 'player' && boardPick.alone !== null
+          ? {
+              decline: {
+                label: 'Cast without help',
+                onDecline: () => {
+                  sendDecision({ action: 'choosePlayer', choice: boardPick.alone ?? viewerSeat });
                 },
               },
             }
@@ -1813,7 +2224,7 @@ function ActiveGameScreen({
       ? activeRequest.defenders.flatMap((d) => (d.kind === 'player' ? [] : [d.value]))
       : canViewerAct && activeRequest?.kind === 'chooseAttackTarget'
         ? activeRequest.options.flatMap((d) => (d.kind === 'player' ? [] : [d.value]))
-        : [];
+        : [...bandCandidates.keys()];
 
   const offBoardTargetIds = legalTargetGroupIds.filter(
     (id) =>
@@ -1912,17 +2323,27 @@ function ActiveGameScreen({
         isViewer={isViewer}
         isSandbox={pov === 'sandbox'}
         battlefield={currentView.battlefield}
+        phasedOut={currentView.phasedOut}
         libraryCount={libraryCount}
+        libraryShuffles={player.libraryShuffles}
         libraryTop={libraryTop}
         graveyard={player.graveyard}
+        exile={currentView.exile.filter((g) => g.state.owner === seatIdx)}
         cardCache={cardCache}
         tokenArt={tokenArt}
         legalTargetIds={boardPick ? boardPick.candidates : legalTargetGroupIds}
-        pickedQty={picked}
+        pickedQty={boardPick ? picked : chosenTargetPicks}
+        timeChanges={boardPick?.kind === 'timeTravel' ? timeTravel.changes : undefined}
         divisionByGroup={division?.byGroup}
         seatDivision={division?.bySeat.get(seatIdx)}
         boardPickKind={boardPick?.kind}
-        isSeatTargetCandidate={canViewerAct && legalTargetSeats.includes(seatIdx)}
+        isSeatTargetCandidate={
+          canViewerAct &&
+          (legalTargetSeats.includes(seatIdx) ||
+            (boardPick?.kind === 'proliferate' && boardPick.players.includes(seatIdx)) ||
+            (boardPick?.kind === 'player' && boardPick.seats.includes(seatIdx)))
+        }
+        isSeatPicked={boardPick?.kind === 'proliferate' && pickedPlayers.includes(seatIdx)}
         isAttackCandidate={
           canViewerAct &&
           ((aimingAttack &&
@@ -1946,7 +2367,14 @@ function ActiveGameScreen({
         }}
         playerNames={playerNames}
         hasLeft={player.hasLeft}
-        seatTags={seatTagsOf(currentView, seatIdx, playerNames)}
+        seatTags={seatTagsOf(
+          currentView,
+          seatIdx,
+          playerNames,
+          currentView.battlefield
+            .filter((group) => group.state.attachedToPlayer === seatIdx)
+            .map((group) => getGroupCardInfo(group, cardCache, tokenArt).name),
+        )}
         seatMenu={
           isViewer && !readOnly && pov !== 'sandbox' && seatIdx === pov
             ? {
@@ -1961,11 +2389,7 @@ function ActiveGameScreen({
             : undefined
         }
         playerCount={playerCount}
-        legalAttackerIds={
-          canViewerAct && activeRequest?.kind === 'declareAttackers'
-            ? activeRequest.legalAttackers
-            : undefined
-        }
+        legalAttackerIds={openBand === null ? legalAttackers : [...bandCandidates.keys()]}
         pendingParts={pendingParts}
         legalBlockerIds={
           canViewerAct && activeRequest?.kind === 'declareBlockers'
@@ -2081,10 +2505,26 @@ function ActiveGameScreen({
                     onPlayLand={handlePlayLand}
                     onCastSpell={handleCastSpell}
                     onSpecialAction={handleSpecialAction}
+                    onActivateAbility={(groupId, abilityIndex) => {
+                      sendDecision({
+                        action: 'activateAbility',
+                        groupId,
+                        abilityIndex,
+                        qty: '1',
+                        colorChoices: null,
+                      });
+                    }}
+                    abilityTexts={currentView.abilityTexts}
                     onMulliganExileAndDraw={handleMulliganExileAndDraw}
                     onOpeningHandAction={handleOpeningHandAction}
                     onConfirmBottom={handleConfirmBottom}
                     onConfirmDiscard={handleConfirmDiscard}
+                    onConfirmHandCards={(choices) => {
+                      sendDecision({ action: 'chooseHandCards', choices });
+                    }}
+                    onBehold={(groupId) => {
+                      sendDecision({ action: 'chooseBehold', choice: groupId });
+                    }}
                     onNotice={notify}
                     {...makeZoomHandlers(handSeat, true)}
                   />
@@ -2098,6 +2538,7 @@ function ActiveGameScreen({
                   onPlayLand={handlePlayLand}
                   onCastSpell={handleCastSpell}
                   onTakeCompanion={handleTakeCompanion}
+                  onSpecialAction={handleSpecialAction}
                   onActivateAbility={(groupId, abilityIndex) => {
                     sendDecision({
                       action: 'activateAbility',
@@ -2130,6 +2571,7 @@ function ActiveGameScreen({
                 <StackPanel
                   stack={currentView.stack}
                   texts={currentView.stackTexts}
+                  splitSecond={currentView.splitSecond}
                   battlefield={currentView.battlefield}
                   tokenArt={tokenArt}
                   cardCache={cardCache}
@@ -2210,8 +2652,15 @@ function ActiveGameScreen({
                   isPayMana={canViewerAct && activeRequest?.kind === 'payMana'}
                   payCost={activeRequest?.kind === 'payMana' ? activeRequest.remaining : undefined}
                   payPool={activeRequest?.kind === 'payMana' ? activeRequest.manaPool : undefined}
+                  canConvoke={activeRequest?.kind === 'payMana' && activeRequest.convoke.length > 0}
                   canAutoPay={activeRequest?.kind === 'payMana' ? activeRequest.canAutoPay : false}
                   onAutoPay={handleAutoPay}
+                  payableWithLife={
+                    activeRequest?.kind === 'payMana' ? activeRequest.payableWithLife : undefined
+                  }
+                  onPayWithLife={(color) => {
+                    sendDecision({ action: 'paySymbolWithLife', color });
+                  }}
                   confirmPick={handPick ?? undefined}
                   mulligan={
                     activeRequest?.kind === 'mulligan' && canViewerAct
@@ -2238,6 +2687,13 @@ function ActiveGameScreen({
                     .reduce((sum, a) => sum + BigInt(a.qty), 0n)
                     .toString()}
                   onConfirmAttackers={handleConfirmAttackers}
+                  onDoneBanding={
+                    openBand === null
+                      ? undefined
+                      : () => {
+                          closeBand();
+                        }
+                  }
                   isDeclareBlockers={canViewerAct && activeRequest?.kind === 'declareBlockers'}
                   blockCount={pendingBlocks
                     .reduce((sum, b) => sum + BigInt(b.blockers), 0n)
@@ -2251,13 +2707,18 @@ function ActiveGameScreen({
                   onConfirmBlockers={handleConfirmBlockers}
                   isTargeting={canViewerAct && activeRequest?.kind === 'chooseTargets'}
                   onDoneTargets={canEndTargets ? handleDoneTargets : undefined}
-                  targetCount={chosenTargets.length}
+                  targetCount={targetsComplete ? chosenCount(chosenTargets) : 0}
                   totalTargets={
                     activeRequest?.kind === 'chooseTargets' ? activeRequest.targets.length : 1
                   }
                   targetText={
                     activeRequest?.kind === 'chooseTargets'
-                      ? targetRequestText(activeRequest, chosenTargets.length, playerNames)
+                      ? targetRequestText(
+                          activeRequest,
+                          openTargetSlots,
+                          chosenTargets,
+                          playerNames,
+                        )
                       : undefined
                   }
                   targetAbility={targetAbility}
@@ -2289,11 +2750,14 @@ function ActiveGameScreen({
 
         {pickPile && boardPick && (
           <PileQuantityDialog
-            verb={boardPick.kind === 'crew' ? 'Crew' : 'Sacrifice'}
+            verb={boardPickConfirmLabel}
             groupName={pickPile.name}
-            {...(boardPick.kind === 'sacrifice'
-              ? { objectName: pickPile.name, confirmLabel: (n: string) => `Sacrifice ${n}` }
-              : {})}
+            {...(boardPick.kind === 'crew' || boardPick.kind === 'waterbend'
+              ? {}
+              : {
+                  objectName: pickPile.name,
+                  confirmLabel: (n: string) => `${boardPickConfirmLabel} ${n}`,
+                })}
             maxQty={pickPile.max}
             initialQty={pickPile.initial}
             onConfirm={(qty) => {
@@ -2320,6 +2784,21 @@ function ActiveGameScreen({
               const next = new Map(pendingAttacks);
               next.set(pileDialog.groupId, { qty, defender });
               setPendingAttacks(next);
+              setPileDialog(null);
+            }}
+            onCancel={() => {
+              setPileDialog(null);
+            }}
+          />
+        )}
+
+        {pileDialog?.kind === 'band' && (
+          <PileQuantityDialog
+            verb="Band"
+            groupName={pileDialog.groupName}
+            maxQty={pileDialog.maxQty}
+            onConfirm={(qty) => {
+              joinOpenBand(pileDialog.band, pileDialog.groupId, BigInt(qty));
               setPileDialog(null);
             }}
             onCancel={() => {
@@ -2411,6 +2890,13 @@ function ActiveGameScreen({
             onConfirm={(sticker) => {
               sendDecision({ action: 'chooseSticker', sticker });
             }}
+            onDecline={
+              activeRequest.mayDecline
+                ? () => {
+                    sendDecision({ action: 'chooseSticker', sticker: null });
+                  }
+                : undefined
+            }
           />
         )}
 
@@ -2429,6 +2915,7 @@ function ActiveGameScreen({
           <RevealDrawnDialog
             key={currentView.decisionIndex}
             cardName={nameOfGroup(activeRequest.group) ?? 'a card'}
+            miracle={activeRequest.miracle}
             onAnswer={(reveal) => {
               sendDecision({ action: 'revealDrawnCard', reveal });
             }}
@@ -2451,7 +2938,7 @@ function ActiveGameScreen({
           canViewerAct &&
           offBoardTargetIds.length > 0 && (
             <CardTargetDialog
-              key={`${currentView.decisionIndex.toString()}-${chosenTargets.length.toString()}`}
+              key={`${currentView.decisionIndex.toString()}-${chosenCount(chosenTargets).toString()}-${closedTargetSlots.toString()}`}
               options={offBoardTargetIds.map((id) => {
                 const holder = currentView.players.findIndex((p) =>
                   p.graveyard.some((g) => g.id === id),
@@ -2467,7 +2954,7 @@ function ActiveGameScreen({
                     : {}),
                 };
               })}
-              prompt={targetRequestText(activeRequest, chosenTargets.length, playerNames)}
+              prompt={targetRequestText(activeRequest, openTargetSlots, chosenTargets, playerNames)}
               ability={targetAbility}
               current={activeRequest.current.flatMap((c) => (c.kind === 'object' ? [c.value] : []))}
               onConfirm={(id) => {
@@ -2481,6 +2968,8 @@ function ActiveGameScreen({
           <PayUnlessDialog
             key={currentView.decisionIndex}
             cost={activeRequest.cost}
+            ifPaid={activeRequest.ifPaid}
+            orSacrificeSource={activeRequest.orSacrificeSource}
             sourceName={asker?.name ?? nameOfGroup(activeRequest.source)}
             ability={asker}
             onAnswer={(pay) => {
@@ -2510,7 +2999,7 @@ function ActiveGameScreen({
         {activeRequest?.kind === 'chooseGraveyardCards' && canViewerAct && (
           <GraveyardCardsDialog
             key={currentView.decisionIndex}
-            options={activeRequest.options.map((id) => {
+            options={activeRequest.options.map((id, place) => {
               const found = currentView.players
                 .reduce<(GroupView | Group)[]>((all, p) => all.concat(p.graveyard), [])
                 .find((g) => g.id === id);
@@ -2519,11 +3008,26 @@ function ActiveGameScreen({
                 name: nameOfGroup(id) ?? 'Card',
                 imageUrl: pictureOfGroup(id),
                 qty: found ? Number(found.qty) : 1,
+                dredge:
+                  typeof activeRequest.purpose === 'object'
+                    ? activeRequest.purpose.dredge.mills[place]
+                    : undefined,
+                manaValue:
+                  found && found.state.kind?.kind === 'card'
+                    ? (cardCache[found.state.kind.value]?.cmc ?? 0)
+                    : 0,
               };
             })}
-            sourceName={asker?.name ?? nameOfGroup(activeRequest.object)}
-            ability={asker}
+            sourceName={
+              typeof activeRequest.purpose === 'object'
+                ? undefined
+                : (asker?.name ?? nameOfGroup(activeRequest.object))
+            }
+            ability={typeof activeRequest.purpose === 'object' ? undefined : asker}
+            delves={activeRequest.purpose === 'delve'}
             max={activeRequest.max ?? undefined}
+            minCards={activeRequest.minCards}
+            minManaValue={activeRequest.minManaValue}
             onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
             onConfirm={(choices) => {
               sendDecision({ action: 'chooseGraveyardCards', choices });
@@ -2567,6 +3071,7 @@ function ActiveGameScreen({
                 pawprintBudget={activeRequest.pawprintBudget}
                 modePawprints={activeRequest.modePawprints}
                 modeCosts={activeRequest.modeCosts}
+                escalate={activeRequest.escalate}
                 chooserNote={chooserNote}
                 onConfirm={(modes) => {
                   sendDecision({ action: 'chooseModes', modes });
@@ -2600,6 +3105,11 @@ function ActiveGameScreen({
         )}
 
         <RandomResultsOverlay results={currentView.randomResults} playerNames={playerNames} />
+        <RevealedCardsOverlay
+          cards={currentView.revealedCards}
+          playerNames={playerNames}
+          pictureOf={(cardId) => cardPicture(cardId, cardCache)}
+        />
 
         {activeRequest?.kind === 'callCoinFlip' && canViewerAct && (
           <CoinCallDialog
@@ -2651,6 +3161,22 @@ function ActiveGameScreen({
           />
         )}
 
+        {activeRequest?.kind === 'chooseOptionalCosts' && canViewerAct && (
+          <OptionalCostsDialog
+            key={currentView.decisionIndex}
+            mana={activeRequest.mana}
+            options={activeRequest.options}
+            mayDecline={activeRequest.mayDecline}
+            oneOnly={activeRequest.oneOnly}
+            sourceName={asker?.name ?? printedNameOfGroup(activeRequest.spellGroupId)}
+            ability={asker}
+            onConfirm={(times) => {
+              sendDecision({ action: 'chooseOptionalCosts', times });
+            }}
+            onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
+          />
+        )}
+
         {activeRequest?.kind === 'chooseX' && canViewerAct && (
           <XValueDialog
             key={currentView.decisionIndex}
@@ -2659,6 +3185,9 @@ function ActiveGameScreen({
             sourceName={asker?.name ?? nameOfGroup(activeRequest.spellGroupId)}
             ability={asker}
             paysLife={activeRequest.paysLife}
+            assists={
+              activeRequest.assists === null ? undefined : playerNames[activeRequest.assists]
+            }
             onConfirm={(xValue) => {
               sendDecision({ action: 'chooseX', xValue });
             }}
@@ -2679,15 +3208,58 @@ function ActiveGameScreen({
         )}
 
         {activeRequest?.kind === 'orderLibraryCards' && canViewerAct && (
-          <LibraryOrderDialog
+          <LibraryArrangeDialog
             key={currentView.decisionIndex}
+            kind="place"
             cards={activeRequest.cards.map((id, index) => ({
-              id,
+              groupId: id,
+              cardId: activeRequest.cardIds[index] ?? '',
               name: cardCache[activeRequest.cardIds[index] ?? '']?.name ?? 'Card',
               imageUrl: cardPicture(activeRequest.cardIds[index], cardCache),
             }))}
             onAnswer={(order) => {
               sendDecision({ action: 'orderLibraryCards', order });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'arrangeLibraryTop' && canViewerAct && (
+          <LibraryArrangeDialog
+            key={currentView.decisionIndex}
+            kind={activeRequest.arrangeKind}
+            ownerName={
+              activeRequest.libraryOwner === activeRequest.seat
+                ? undefined
+                : playerNames[activeRequest.libraryOwner]
+            }
+            cards={activeRequest.cards.map((card) => ({
+              groupId: card.groupId,
+              cardId: card.cardId,
+              name: cardCache[card.cardId]?.name ?? card.name,
+              imageUrl: cardPicture(card.cardId, cardCache),
+            }))}
+            onAnswer={(top, other) => {
+              sendDecision({ action: 'arrangeLibraryTop', top, other });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'chooseLibraryCards' && canViewerAct && (
+          <LibraryPickDialog
+            key={currentView.decisionIndex}
+            purpose={activeRequest.purpose}
+            min={activeRequest.min}
+            max={activeRequest.max}
+            description={activeRequest.description}
+            cards={activeRequest.cards.map((card) => ({
+              groupId: card.groupId,
+              cardId: card.cardId,
+              name: cardCache[card.cardId]?.name ?? card.name,
+              selectable: card.selectable,
+              imageUrl: cardPicture(card.cardId, cardCache),
+            }))}
+            onAnswer={(chosen) => {
+              sendDecision({ action: 'chooseLibraryCards', chosen });
             }}
           />
         )}
@@ -2703,6 +3275,64 @@ function ActiveGameScreen({
             onAnswer={(cardId) => {
               sendDecision({ action: 'chooseDungeon', cardId });
             }}
+          />
+        )}
+
+        {activeRequest?.kind === 'chooseVote' && canViewerAct && (
+          <VoteDialog
+            key={currentView.decisionIndex}
+            sourceName={activeRequest.sourceName}
+            text={activeRequest.text}
+            options={activeRequest.options}
+            optional={activeRequest.optional}
+            votesSoFar={activeRequest.votesSoFar}
+            seatName={(seat) => playerNames[seat] ?? `Seat ${(seat + 1).toString()}`}
+            onAnswer={(choice) => {
+              sendDecision({ action: 'chooseVote', choice });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'chooseEffectOption' && canViewerAct && (
+          <ChoiceOptionDialog
+            key={currentView.decisionIndex}
+            title={activeRequest.title}
+            sourceName={activeRequest.sourceName}
+            text={activeRequest.text}
+            options={activeRequest.options}
+            onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
+            onAnswer={(choice) => {
+              sendDecision({ action: 'chooseEffectOption', choice });
+            }}
+          />
+        )}
+
+        {timeTravel.exiled.length > 0 && canViewerAct && (
+          <TimeTravelDialog
+            key={currentView.decisionIndex}
+            sourceName={asker?.name ?? ''}
+            options={timeTravel.exiled.map((id) => {
+              const found = currentView.exile.find((g) => g.id === id);
+              return {
+                id,
+                name: nameOfGroup(id) ?? 'Card',
+                imageUrl: pictureOfGroup(id),
+                copies: Number(found?.qty ?? '1'),
+                counters: Number(found?.state.counters.time ?? '0'),
+              };
+            })}
+            onConfirm={timeTravel.confirmExiled}
+          />
+        )}
+
+        {timeTravel.pile && (
+          <TimePileDialog
+            key={timeTravel.pile.id}
+            name={nameOfGroup(timeTravel.pile.id) ?? 'permanents'}
+            copies={timeTravel.pile.qty}
+            initial={timeTravel.changes.get(timeTravel.pile.id)}
+            onConfirm={timeTravel.setPile}
+            onCancel={timeTravel.closePile}
           />
         )}
 

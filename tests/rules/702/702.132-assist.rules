@@ -1,0 +1,103 @@
+rule 702.132a
+title Another player may pay generic mana of a spell with assist
+
+card "Test Colossus" {4}{R} Creature - Giant 6/6: Assist
+card "Test Mountain" Land - Mountain
+card "Test Swamp" Land - Swamp
+card "Test Red" {R}{R} Creature - Giant 6/6: Assist
+card "Test Plain" {4}{R} Creature - Giant 6/6
+card "Test Trinket" {0} Artifact
+card "Test Meter" {5}{W} Artifact: Whenever you expend 2, you gain 9 life.
+card "Test Burst" {X}{R} Sorcery: ~ deals X damage to target player.\nAssist
+
+test "the chosen player pays a part and the caster the rest"
+    given seat 1 battlefield: Test Mountain x4
+    and seat 1 hand: Test Colossus x1
+    and seat 3 battlefield: Test Swamp x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Colossus
+    then seat 1 is asked to choose a player
+    when seat 1 chooses the player seat 3
+    then seat 3 is asked to choose x
+    when seat 3 chooses X 2
+    then seat 3 battlefield has Test Swamp tapped x2
+    when all pass
+    then seat 1 battlefield has Test Mountain tapped x3
+    and seat 1 battlefield has Test Colossus x1
+
+test "the caster may pay it alone"
+    given seat 1 battlefield: Test Mountain x5
+    and seat 1 hand: Test Colossus x1
+    and seat 2 battlefield: Test Swamp x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Colossus
+    and seat 1 chooses the player seat 1
+    and all pass
+    then seat 1 battlefield has Test Mountain tapped x5
+    and seat 1 battlefield has Test Colossus x1
+
+test "only the generic part can be paid by another player"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Red x1, Test Plain x1
+    and seat 2 battlefield: Test Mountain x5
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Red
+    and seat 1 cannot cast Test Plain
+
+test "the spell goes back when the other player pays too little"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Colossus x1, Test Trinket x1
+    and seat 2 battlefield: Test Swamp x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Colossus
+    and seat 1 chooses the player seat 2
+    and seat 2 chooses X 3
+    then seat 1 hand has Test Colossus x1
+    and seat 1 battlefield has Test Mountain x1
+    and seat 2 battlefield has Test Swamp x4
+    and seat 1 cannot cast Test Colossus
+    when seat 1 casts Test Trinket
+    and all pass
+    then seat 1 battlefield has Test Trinket x1
+
+test "the helper spends the mana"
+    given seat 1 battlefield: Test Mountain x3, Test Meter x1
+    and seat 1 hand: Test Colossus x1
+    and seat 2 battlefield: Test Swamp x2, Test Meter x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Colossus
+    and seat 1 chooses the player seat 2
+    and seat 2 chooses X 2
+    and all pass
+    and all pass
+    then seat 1 life is 29
+    and seat 2 life is 29
+
+test "help from one player is not enough when two would be needed"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Colossus x1
+    and seat 2 battlefield: Test Swamp x2
+    and seat 3 battlefield: Test Swamp x2
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Colossus
+
+test "with no help to get nothing is asked"
+    given seat 1 battlefield: Test Mountain x5
+    and seat 1 hand: Test Colossus x1
+    and seat 2 battlefield: Test Swamp x1 tapped
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Colossus
+    and all pass
+    then seat 1 battlefield has Test Colossus x1
+
+test "the mana of X is generic too"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Burst x1
+    and seat 2 battlefield: Test Swamp x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Burst targeting seat 3 with x 4
+    and seat 1 chooses the player seat 2
+    and seat 2 chooses X 3
+    and all pass
+    then seat 3 life is 16
+    and seat 1 battlefield has Test Mountain tapped x2

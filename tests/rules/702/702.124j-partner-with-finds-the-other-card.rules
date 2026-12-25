@@ -1,0 +1,33 @@
+rule 702.124j
+title A permanent with partner with a name lets a player find that card
+
+card "Test Erin" {0} Creature - Human 3/3: Partner with Test Finn
+card "Test Finn" {2}{W} Creature - Human 3/3: Partner with Test Erin
+card "Test Junk" {5} Artifact
+
+test "the chosen player searches for the named card"
+    given seat 1 hand: Test Erin x1
+    and seat 1 library: Test Junk x2
+    and seat 2 library: Test Junk x2, Test Finn x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Erin
+    and all pass
+    and seat 1 targets seat 2
+    and all pass
+    and seat 2 chooses library cards Test Finn
+    then seat 2 hand has Test Finn x1
+    and seat 2 has 2 cards in library
+    and seat 1 log says: Test Finn
+    and seat 3 log says: Test Finn
+
+test "the player may decline"
+    given seat 1 hand: Test Erin x1
+    and seat 1 library: Test Finn x1
+    and seat 2 library: Test Junk x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Erin
+    and all pass
+    and seat 1 targets seat 1
+    and all pass
+    and seat 1 chooses library cards none
+    then seat 1 hand is empty

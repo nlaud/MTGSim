@@ -1,0 +1,26 @@
+rule 707.2
+rule 608.2h
+title "A copy of that creature" copies the object that the trigger names
+
+card "Test Sovereign" {0} Creature - Dryad 4/4: Whenever another nontoken creature you control enters, you may pay {0}. If you do, create three tokens that are copies of that creature.
+card "Test Mourner" {0} Creature - Spirit 1/1: Whenever another nontoken creature you control dies, create three tokens that are copies of that creature.
+card "Test Altar" {0} Artifact: Sacrifice a creature: You gain 1 life.
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "the creature that entered is copied"
+    given seat 1 hand: Test Bear x1
+    and seat 1 battlefield: Test Sovereign x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and all pass
+    and seat 1 pays the cost
+    and all pass
+    then seat 1 battlefield has Test Bear x4
+
+test "a creature that left is copied as it last existed"
+    given seat 1 battlefield: Test Mourner x1, Test Altar x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Altar sacrificing "Test Bear"
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+    and seat 1 battlefield has Test Bear x3

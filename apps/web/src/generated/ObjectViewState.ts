@@ -5,6 +5,7 @@ import type { AttackTarget } from "./AttackTarget";
 import type { CardType } from "./CardType";
 import type { Color } from "./Color";
 import type { CommanderId } from "./CommanderId";
+import type { Cost } from "./Cost";
 import type { CounterKind } from "./CounterKind";
 import type { DoorView } from "./DoorView";
 import type { EffectId } from "./EffectId";
@@ -14,6 +15,8 @@ import type { LayerTraceStep } from "./LayerTraceStep";
 import type { ManaColor } from "./ManaColor";
 import type { ManaCost } from "./ManaCost";
 import type { ObjectKind } from "./ObjectKind";
+import type { PaidCost } from "./PaidCost";
+import type { Paired } from "./Paired";
 import type { PlacedSticker } from "./PlacedSticker";
 import type { Qty } from "./Qty";
 import type { SuperType } from "./SuperType";
@@ -24,7 +27,7 @@ export type ObjectViewState = { kind: ObjectKind | null, owner: number, controll
  * The name the object has now, when it is not the printed one: a copy has the name it
  * copied (rule 707.2), and stickers and other effects change names (rule 613.1c).
  */
-currentName: string | null, markedDamage: number, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, sector: number | null, 
+currentName: string | null, markedDamage: number, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, band: number | null, blocking: GroupId | null, attachedTo: GroupId | null, attachedToPlayer: number | null, protector: number | null, sector: number | null, 
 /**
  * Die roll results stored on this permanent, as `(sides, result)` pairs (rule 706.8a).
  */
@@ -39,7 +42,7 @@ typesInPlay: boolean, supertypes: Array<SuperType>, subtypes: Array<string>, col
  * The object whose art the permanent shows when it is a copy of something (rule 707.2).
  * None for a permanent that shows its own art, and for a face-down one.
  */
-artSource?: ArtSource, currentFace: number, xValue: Qty | null, chosenModes: Array<number>, kickerPaid: boolean, castWithFlashback: boolean, commander: CommanderId | null, 
+artSource?: ArtSource, currentFace: number, xValue: Qty | null, chosenModes: Array<number>, optionalCostsPaid: Array<PaidCost>, spliced: Array<string>, isCopy: boolean, isFused: boolean, castFor: KeywordId | null, foretold: boolean, plotted: boolean, warped: boolean, commander: CommanderId | null, 
 /**
  * For a Room: which halves are unlocked, bit 0 for the left half and bit 1 for the right
  * (rule 709.5c).
@@ -53,7 +56,7 @@ classLevel: number, solved: boolean, prepared: boolean,
  * For a face-down permanent its controller sees: what turning it face up costs
  * (rules 708.5 and 708.7).
  */
-turnUpCost?: ManaCost, endAuraEffectCost?: ManaCost, chosenText?: string, 
+turnUpCosts: Array<Array<Cost>>, endAuraEffectCost?: ManaCost, chosenText?: string, 
 /**
  * The color the permanent chose as it entered, or its circled colors.
  */
@@ -66,4 +69,4 @@ faceDownWard: boolean, flipped: boolean, doors: Array<DoorView>,
  * The components of a merged permanent below the topmost one, top first (rule 731.2).
  * Empty when the permanent is face down.
  */
-merged: Array<ObjectKind>, attractionLights?: Array<number>, };
+merged: Array<ObjectKind>, attractionLights?: Array<number>, goadedBy: Array<number>, detained: boolean, monstrous: boolean, renowned: boolean, paired: Paired | null, exertedBy: Array<number>, ringBearer: boolean, suspected: boolean, unearthed: boolean, harnessed: boolean, saddled: boolean, hauntedBy: Array<GroupId>, encodedBy: Array<GroupId>, regenerationShields: number, };

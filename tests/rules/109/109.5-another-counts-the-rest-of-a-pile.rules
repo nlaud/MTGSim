@@ -1,0 +1,78 @@
+rule 109.5
+rule 611.3a
+rule 608.2h
+title "Another" and "other" count the other permanents of the pile of the source
+
+card "Test Pack Cat" {0} Creature - Cat 1/1: ~ gets +1/+1 for each other Cat you control.
+card "Test Caller" {0} Creature - Druid 1/1: {T}: You gain 2 life for each other creature you control.
+card "Test Scout" {0} Creature - Scout 2/2: At the beginning of your upkeep, if you control another creature, you gain 3 life.
+card "Test Mime" {0} Creature - Shapeshifter 0/1: You may have ~ enter as a copy of another creature you control.
+card "Test Giant" {0} Creature - Giant 5/5
+card "Test Trainer" {0} Creature - Human 1/1: {T}: Put a +1/+1 counter on another target creature.
+card "Test Mentor" {0} Creature - Human 1/1: When ~ enters, put a +1/+1 counter on another target creature.
+card "Test Twins" {0} Sorcery: Create two tokens that are copies of target creature.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Masks" {0} Instant: Each other creature becomes a copy of target creature until end of turn.
+
+test "each cat of a pile counts the others"
+    given seat 1 battlefield: Test Pack Cat x3
+    given turn 1 main1, seat 1
+    then Test Pack Cat is 3/3
+
+test "a cat alone counts nothing"
+    given seat 1 battlefield: Test Pack Cat x1
+    given turn 1 main1, seat 1
+    then Test Pack Cat is 1/1
+
+test "an ability of one creature of a pile counts the others"
+    given seat 1 battlefield: Test Caller x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Caller
+    and all pass
+    then seat 1 life is 24
+
+test "each creature of a pile sees another creature"
+    given seat 1 battlefield: Test Scout x2
+    given turn 2 main1, seat 2
+    when the game reaches turn 3 upkeep
+    and all pass
+    then seat 1 life is 26
+
+test "a creature alone sees no other creature"
+    given seat 1 battlefield: Test Scout x1
+    given turn 2 main1, seat 2
+    when the game reaches turn 3 upkeep
+    and all pass
+    then seat 1 life is 20
+
+test "all creatures of a pile become a copy"
+    given seat 1 battlefield: Test Giant x1
+    and seat 2 battlefield: Test Bear x3
+    and seat 1 hand: Test Masks x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Masks targeting seat 1 "Test Giant"
+    and all pass
+    then Test Bear is 5/5
+    and seat 2 has 1 piles of Test Bear
+
+test "an ability of one creature of a pile targets another of the pile"
+    given seat 1 battlefield: Test Trainer x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Trainer targeting seat 1 "Test Trainer"
+    and all pass
+    then seat 1 has 2 piles of Test Trainer
+    and Test Trainer has 0 p1p1 counters
+    and Test Trainer #2 has 1 p1p1 counters
+
+test "a creature alone has no other creature to target"
+    given seat 1 battlefield: Test Trainer x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Trainer
+
+test "two copies that enter together each help the other"
+    given seat 1 battlefield: Test Mentor x1
+    and seat 1 hand: Test Twins x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twins targeting seat 1 "Test Mentor"
+    and all pass
+    then seat 1 battlefield has Test Mentor x3

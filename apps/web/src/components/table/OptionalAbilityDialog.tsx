@@ -1,5 +1,6 @@
 import { TableDialog } from './TableDialog';
 import type { AskerText } from './askerText';
+import { KEYWORD_NAMES } from './keywordNames';
 
 interface OptionalAbilityDialogProps {
   sourceName?: string | undefined;
@@ -8,9 +9,15 @@ interface OptionalAbilityDialogProps {
   onAnswer: (accept: boolean) => void;
 }
 
-function question(sourceName: string | undefined, skipsStep: boolean): string {
+function question(
+  sourceName: string | undefined,
+  abilityText: string | undefined,
+  skipsStep: boolean,
+): string {
   if (skipsStep) return 'Skip the step?';
-  return sourceName ? `Do what ${sourceName} says?` : 'Do it?';
+  if (!sourceName) return 'Do it?';
+  if (abilityText === KEYWORD_NAMES.soulbond) return `Pair ${sourceName} with another creature?`;
+  return `Do what ${sourceName} says?`;
 }
 
 export function OptionalAbilityDialog({
@@ -19,21 +26,24 @@ export function OptionalAbilityDialog({
   skipsStep = false,
   onAnswer,
 }: OptionalAbilityDialogProps) {
+  const asked = ability?.text.endsWith('?') ? ability.text : undefined;
   return (
     <TableDialog
       title={sourceName ? `Optional: ${sourceName}` : 'Optional ability'}
       subtitle={
         skipsStep
           ? 'You may skip this step before it begins.'
-          : 'You may do this when the ability resolves.'
+          : (asked ?? 'You may do this when the ability resolves.')
       }
-      ability={ability}
+      ability={asked ? undefined : ability}
       className="optional-ability-dialog"
     >
       <div className="modal-foot">
-        <span className="modal-hint modal-note" role="status">
-          {question(sourceName, skipsStep)}
-        </span>
+        {!asked && (
+          <span className="modal-hint modal-note" role="status">
+            {question(sourceName, ability?.text, skipsStep)}
+          </span>
+        )}
         <span className="table-dialog-buttons">
           <button
             type="button"

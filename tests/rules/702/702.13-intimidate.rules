@@ -1,0 +1,47 @@
+rule 702.13b
+rule 702.13c
+title Intimidate restricts blockers to artifact creatures or creatures sharing a color
+
+card "Test Swamp" Land - Swamp
+card "Test Shade" {2}{B} Creature - Shade 2/2: Intimidate.
+card "Test Twin Shade" {2}{B} Creature - Shade 2/2: Intimidate. Intimidate.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Zombie" {1}{B} Creature - Zombie 2/2
+card "Test Golem" {2} Artifact Creature - Golem 2/2
+card "Test Strip" {B} Instant: Target creature loses intimidate until end of turn.
+
+test "intimidate cannot be blocked by a creature that shares no color and is not an artifact"
+    given seat 1 battlefield: Test Shade x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Shade against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Shade with Test Bear
+
+test "intimidate can be blocked by a creature sharing a color or an artifact creature"
+    given seat 1 battlefield: Test Shade x2
+    and seat 2 battlefield: Test Zombie x1, Test Golem x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Shade x2 against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Shade with Test Zombie and Test Shade with Test Golem
+    and all pass
+    then seat 2 life is 20
+
+test "multiple instances of intimidate are redundant"
+    given seat 1 battlefield: Test Twin Shade x1, Test Swamp x1
+    and seat 1 hand: Test Strip x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Strip targeting seat 1 "Test Twin Shade"
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Twin Shade against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Twin Shade with Test Bear
+    and all pass
+    then seat 2 life is 20

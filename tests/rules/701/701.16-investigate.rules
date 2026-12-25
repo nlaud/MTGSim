@@ -1,0 +1,28 @@
+rule 701.16a
+title Investigating creates a Clue token
+
+card "Test Island" Land - Island
+card "Test Draw" {0} Instant: Draw a card.
+card "Test Probe" {0} Sorcery: Investigate.
+card "Test Double Probe" {0} Sorcery: Investigate twice.
+
+test "investigating creates a Clue token that can be sacrificed to draw"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Probe x1
+    and seat 1 library: Test Draw x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Probe
+    and all pass
+    then seat 1 battlefield has Clue x1
+    when seat 1 activates Clue ability 0
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Draw x1
+    and seat 1 battlefield has Test Island x2
+
+test "investigating twice creates two Clue tokens"
+    given seat 1 hand: Test Double Probe x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Double Probe
+    and all pass
+    then seat 1 battlefield has Clue x2

@@ -1,0 +1,57 @@
+rule 702.107a
+title Outlast taps a creature to give it a +1/+1 counter
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Warden" {0} Creature - Human Soldier 1/3: Outlast {1}
+card "Test Banner" {0} Creature - Human Soldier 1/3: Outlast {1}\nWhenever you activate this creature's outlast ability, you gain 2 life.
+card "Test Teacher" {0} Creature - Human Monk 1/1: Each other creature you control without a +1/+1 counter on it has outlast {2}.
+card "Test Mouse" {0} Creature - Mouse 1/1: Vigilance
+
+test "the creature taps and gets a counter"
+    given seat 1 battlefield: Test Warden x1, Test Wastes x1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Warden
+    then Test Warden is tapped
+    when all pass
+    then Test Warden has 1 +1/+1 counters
+
+test "outlast is a sorcery speed ability"
+    given seat 1 battlefield: Test Warden x1, Test Wastes x1
+    given turn 3 upkeep, seat 1
+    then seat 1 cannot activate Test Warden
+
+test "a creature that came this turn cannot tap for it"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Warden x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Warden
+    and all pass
+    then seat 1 cannot activate Test Warden
+
+test "an ability sees only its own creature"
+    given seat 1 battlefield: Test Banner x1, Test Warden x1, Test Wastes x2
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Warden
+    and all pass
+    and seat 1 activates Test Banner
+    and all pass
+    then seat 1 life is 22
+    when all pass
+    then Test Banner has 1 +1/+1 counters
+
+test "one creature of a pile uses it"
+    given seat 1 battlefield: Test Banner x3, Test Wastes x1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Banner
+    and all pass
+    then the stack is empty
+    and seat 1 life is 22
+    and seat 1 has 2 piles of Test Banner
+
+test "another permanent can give outlast"
+    given seat 1 battlefield: Test Teacher x1, Test Mouse x1, Test Wastes x4
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Mouse ability 1
+    and all pass
+    then Test Mouse has 1 +1/+1 counters
+    and seat 1 cannot activate Test Mouse ability 1

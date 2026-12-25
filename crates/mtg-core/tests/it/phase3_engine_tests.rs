@@ -35,6 +35,7 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                     count: 1,
                     chooser: Default::default(),
                     up_to: false,
+                    differs_from: 0,
                 }),
                 amount: Value::Fixed(Qty::from(3)),
             }])],
@@ -75,6 +76,7 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                 }],
                 is_mana_ability: true,
                 restrictions: vec![],
+                keyword: None,
             }],
             ..Default::default()
         },
@@ -97,6 +99,7 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                 }],
                 is_mana_ability: true,
                 restrictions: vec![],
+                keyword: None,
             }],
             ..Default::default()
         },
@@ -159,6 +162,7 @@ fn test_combat_damage_assignment_trample_and_deathtouch() {
         keywords: vec![KeywordId::Trample, KeywordId::Deathtouch],
         marked_damage: 0,
         struck_first: false,
+        withers_for: None,
     };
 
     let blocker = CombatantInfo {
@@ -169,6 +173,7 @@ fn test_combat_damage_assignment_trample_and_deathtouch() {
         keywords: Vec::new(),
         marked_damage: 0,
         struck_first: false,
+        withers_for: None,
     };
 
     let events = assign_combat_damage(
@@ -178,8 +183,12 @@ fn test_combat_damage_assignment_trample_and_deathtouch() {
             defender_seat: 1,
             blocked: true,
             blockers: vec![blocker],
+            banded: false,
+            defender_divides: false,
             assignment: None,
+            target_loyalty: None,
         }],
+        &[],
         false,
     )
     .events;
@@ -211,6 +220,7 @@ fn test_trample_damage_events_follow_assignment_order() {
         keywords,
         marked_damage: 0,
         struck_first: false,
+        withers_for: None,
     };
     let events = assign_combat_damage(
         &[AttackerInCombat {
@@ -219,8 +229,12 @@ fn test_trample_damage_events_follow_assignment_order() {
             defender_seat: 1,
             blocked: true,
             blockers: vec![combatant(2, 0, 2, vec![]), combatant(3, 0, 3, vec![])],
+            banded: false,
+            defender_divides: false,
             assignment: None,
+            target_loyalty: None,
         }],
+        &[],
         false,
     )
     .events;
@@ -246,6 +260,7 @@ fn test_first_strike_blocker_hits_in_the_first_step_only() {
         power,
         toughness,
         struck_first: keywords.contains(&KeywordId::FirstStrike),
+        withers_for: None,
         keywords,
         marked_damage: 0,
     };
@@ -257,8 +272,12 @@ fn test_first_strike_blocker_hits_in_the_first_step_only() {
                 defender_seat: 1,
                 blocked: true,
                 blockers: vec![combatant(2, 2, 1, vec![KeywordId::FirstStrike])],
+                banded: false,
+                defender_divides: false,
                 assignment: None,
+                target_loyalty: None,
             }],
+            &[],
             is_first_strike,
         )
         .events
@@ -284,19 +303,23 @@ fn test_blocked_attacker_without_blockers_deals_no_damage_without_trample() {
             keywords,
             marked_damage: 0,
             struck_first: false,
+            withers_for: None,
         },
         target: AttackTarget::Player(1),
         defender_seat: 1,
         blocked: true,
         blockers: vec![],
+        banded: false,
+        defender_divides: false,
         assignment: None,
+        target_loyalty: None,
     };
     assert!(
-        assign_combat_damage(&[attacker(vec![])], false)
+        assign_combat_damage(&[attacker(vec![])], &[], false)
             .events
             .is_empty()
     );
-    let trample = assign_combat_damage(&[attacker(vec![KeywordId::Trample])], false).events;
+    let trample = assign_combat_damage(&[attacker(vec![KeywordId::Trample])], &[], false).events;
     assert_eq!(trample[0].target, CombatDamageTarget::Player(1));
     assert_eq!(trample[0].amount, Qty::from(6));
 }
@@ -374,6 +397,7 @@ fn test_damage_choice_suggests_lethal_in_order_and_checks_divisions() {
             keywords,
             marked_damage: 0,
             struck_first: false,
+            withers_for: None,
         };
     let huge: Qty = "1000000000000".parse().unwrap();
     let attacker = AttackerInCombat {
@@ -382,7 +406,10 @@ fn test_damage_choice_suggests_lethal_in_order_and_checks_divisions() {
         defender_seat: 1,
         blocked: true,
         blockers: vec![combatant(2, huge.clone(), 0, 1, vec![])],
+        banded: false,
+        defender_divides: false,
         assignment: None,
+        target_loyalty: None,
     };
     let choice = damage_choice(&attacker, false).expect("a trampler has a choice");
     assert_eq!(choice.blockers[0].copies, huge);
@@ -416,7 +443,10 @@ fn test_damage_choice_suggests_lethal_in_order_and_checks_divisions() {
         defender_seat: 1,
         blocked: true,
         blockers: vec![combatant(2, Qty::ONE, 0, 1, vec![])],
+        banded: false,
+        defender_divides: false,
         assignment: None,
+        target_loyalty: None,
     };
     assert!(damage_choice(&single, false).is_none());
 }

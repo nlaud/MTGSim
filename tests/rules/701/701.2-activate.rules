@@ -1,0 +1,26 @@
+rule 701.2a
+title Activating an activated ability puts it on the stack, pays its costs, and is restricted to the controller
+
+card "Test Island" Land - Island
+card "Test Wand" {0} Artifact: {1}, {T}: Draw a card.
+card "Test Draw" {0} Instant: Draw a card.
+
+test "activating an ability pays its costs and puts it on the stack"
+    given seat 1 battlefield: Test Island x1, Test Wand x1
+    and seat 1 library: Test Draw x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Wand ability 0
+    and seat 1 pays automatically
+    then Test Wand is tapped
+    and seat 1 has 0 blue mana
+    and the stack has Test Wand
+    when all pass
+    then the stack is empty
+    and seat 1 hand has Test Draw x1
+
+test "a player cannot activate another player's permanent ability"
+    given seat 1 battlefield: Test Island x1, Test Wand x1
+    and seat 2 battlefield: Test Island x1
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    then seat 2 cannot activate Test Wand

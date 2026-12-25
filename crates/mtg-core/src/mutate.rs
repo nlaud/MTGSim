@@ -56,7 +56,7 @@ impl Game {
             is_land: false,
             is_fused: false,
             is_prototyped: false,
-            is_kicked: false,
+            keyword_cast: None,
             is_alternative: false,
             is_face_down: false,
             is_mutate: false,
@@ -64,6 +64,7 @@ impl Game {
             is_timestamp_order: false,
             is_sticker_keeper: false,
             cost_now: None,
+            unaffordable: false,
         };
         self.pending_mutate = Some(spell.id);
         self.pending_request = Some(DecisionRequest::ChooseFace {
@@ -94,7 +95,7 @@ impl Game {
             return Ok(());
         };
         self.stack.retain(|r| r.id != spell_id);
-        self.merge_into(spell.state, target, choice_index == 0);
+        self.merge_into(spell, target, choice_index == 0);
         self.consecutive_passes = 0;
         self.priority_player = Some(self.active_player);
         self.decision_log
@@ -102,7 +103,14 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn merge_into(&mut self, object: ObjectState, target: GroupId, over: bool) {
+    pub(crate) fn merge_into(&mut self, spell: Group, target: GroupId, over: bool) {
+        let spell_id = spell.id;
+        let object = if spell.state.is_copy {
+            self.token_from_spell_copy(&spell.state)
+                .unwrap_or(spell.state)
+        } else {
+            spell.state
+        };
         let new_gid = self.modify_battlefield_state(target, &Qty::ONE, |state| {
             let spell_part = MergedComponent {
                 kind: object.kind,
@@ -111,6 +119,7 @@ impl Game {
                 commander: object.commander,
             };
             state.add_stickers(object.stickers);
+            state.applied_effects.extend(object.applied_effects);
             if over {
                 let old = MergedComponent {
                     kind: std::mem::replace(&mut state.kind, spell_part.kind),
@@ -131,6 +140,7 @@ impl Game {
         let Some(new_gid) = new_gid else {
             return;
         };
+        self.transfer_spell_effects_to_permanent(spell_id, new_gid);
         self.game_events.push(GameEvent {
             kind: GameEventKind::Mutated { object: new_gid },
             qty: Qty::ONE,
@@ -254,7 +264,7 @@ impl Game {
                     is_land: false,
                     is_fused: false,
                     is_prototyped: false,
-                    is_kicked: false,
+                    keyword_cast: None,
                     is_alternative: false,
                     is_face_down: false,
                     is_mutate: false,
@@ -262,6 +272,7 @@ impl Game {
                     is_timestamp_order: timestamps,
                     is_sticker_keeper: false,
                     cost_now: None,
+                    unaffordable: false,
                 });
             }
             let chooser = job.chooser;
@@ -324,18 +335,21 @@ impl Game {
             }
             return;
         }
-        for (_, state) in order.into_iter().rev() {
-            let gid = self.gen_group_id();
+        let mut used: Vec<GroupId> = Vec::new();
+        for (before, state) in order.into_iter().rev() {
+            let gid = if used.contains(&before) {
+                self.gen_group_id()
+            } else {
+                before
+            };
+            used.push(before);
             let group = Group::new(gid, Qty::ONE, state);
-            match job.zone {
-                ZoneId::Graveyard(s) => {
-                    self.players[s].graveyard.push_top(group);
-                }
-                ZoneId::Library(s) => {
-                    self.players[s].library.push_top(group);
-                }
-                _ => {}
-            }
+            let placed = match job.zone {
+                ZoneId::Graveyard(s) => self.players[s].graveyard.push_top(group),
+                ZoneId::Library(s) => self.players[s].library.push_top(group),
+                _ => continue,
+            };
+            self.lki.rename_moved(job.zone, before, placed);
         }
     }
 
@@ -361,7 +375,8 @@ impl Game {
         to: ZoneId,
         top_is_token: bool,
         top: Option<GroupId>,
-    ) {
+    ) -> Vec<(ZoneId, GroupId)> {
+        let mut all_placed = Vec::new();
         let mut zones: Vec<(ZoneId, Vec<MergedComponent>)> = Vec::new();
         for part in components {
             let dest = match (&part.kind, top_is_token) {
@@ -374,9 +389,10 @@ impl Game {
             }
         }
         for (zone, parts) in zones {
-            let mut placed = self.place_merged_components(&parts, owner, zone);
+            let parts_placed = self.place_merged_components(&parts, owner, zone);
             self.schedule_arrangement(&parts, owner, zone);
             if zone == ZoneId::Exile {
+                let mut placed: Vec<GroupId> = parts_placed.iter().map(|(_, id)| *id).collect();
                 if let Some(top) = top.filter(|gid| {
                     self.exile
                         .find(*gid)
@@ -386,7 +402,9 @@ impl Game {
                 }
                 self.schedule_exile_order(&placed, owner);
             }
+            all_placed.extend(parts_placed);
         }
+        all_placed
     }
 
     fn component_destination(&mut self, card: &str, owner: usize, to: ZoneId) -> ZoneId {
@@ -414,46 +432,17 @@ impl Game {
         components: &[MergedComponent],
         owner: usize,
         to: ZoneId,
-    ) -> Vec<GroupId> {
-        let mut placed = Vec::new();
-        for part in components {
-            let ObjectKind::Card(card) = &part.kind else {
-                continue;
-            };
-            let mut state = ObjectState::new_card(card.clone(), PlayerId(owner));
-            state.commander = part.commander;
-            let gid = self.gen_group_id();
-            match to {
-                ZoneId::Graveyard(s) => {
-                    self.note_graveyard_entry(s, &state, &Qty::ONE);
-                    self.players[s]
-                        .graveyard
-                        .push_top(Group::new(gid, Qty::ONE, state));
-                }
-                ZoneId::Hand(s) => {
-                    self.players[s]
-                        .hand
-                        .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
-                }
-                ZoneId::Library(s) => {
-                    self.players[s]
-                        .library
-                        .push_top(Group::new(gid, Qty::ONE, state));
-                }
-                ZoneId::Exile => {
-                    let stamp = crate::object::Stamp(self.gen_timestamp());
-                    placed.push(self.exile.insert_group(
-                        Group::new(gid, Qty::ONE, state).with_timestamp(stamp),
-                        crate::PilePin::Unpinned,
-                    ));
-                }
-                ZoneId::Command => {
-                    self.command
-                        .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
-                }
-                ZoneId::Battlefield | ZoneId::Stack => {}
-            }
-        }
-        placed
+    ) -> Vec<(ZoneId, GroupId)> {
+        components
+            .iter()
+            .filter_map(|part| {
+                let ObjectKind::Card(card) = &part.kind else {
+                    return None;
+                };
+                let mut state = ObjectState::new_card(card.clone(), PlayerId(owner));
+                state.commander = part.commander;
+                self.place_part(state, to)
+            })
+            .collect()
     }
 }

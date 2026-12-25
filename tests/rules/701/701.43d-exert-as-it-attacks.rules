@@ -1,0 +1,51 @@
+rule 701.43d
+title Exerting a creature as it attacks is an optional cost, and only paying it sets off the linked ability
+
+card "Test Charger" {0} Creature - Human 2/2: You may exert this creature as it attacks. When you do, you gain 4 life.
+card "Test Veteran" {0} Creature - Human 1/3: You may exert this creature as it attacks.\nWhenever you exert a creature, you gain 1 life.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Filler" Land
+
+test "exerting the attacker sets off its linked ability and keeps it tapped"
+    given seat 1 battlefield: Test Charger x1
+    and seat 1 library: Test Filler x5
+    and seat 2 library: Test Filler x5
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Charger against seat 2
+    then seat 1 is asked to exert
+    when seat 1 exerts Test Charger
+    and all pass
+    then seat 1 life is 24
+    given turn 5 untap, seat 1
+    when all pass
+    then Test Charger is tapped
+
+test "declining to exert the attacker gives nothing and lets it untap"
+    given seat 1 battlefield: Test Charger x1
+    and seat 1 library: Test Filler x5
+    and seat 2 library: Test Filler x5
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Charger against seat 2
+    and seat 1 exerts nothing
+    then the stack is empty
+    given turn 5 untap, seat 1
+    when all pass
+    then Test Charger is untapped
+    and seat 1 life is 20
+
+test "an attacker without the ability is not offered"
+    given seat 1 battlefield: Test Bear x1, Test Charger x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    then seat 1 is asked to priority
+
+test "an ability that looks at every exerted creature triggers for each of them, and the linked one only for its own"
+    given seat 1 battlefield: Test Charger x2, Test Veteran x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Charger x2 against seat 2 and Test Veteran against seat 2
+    and seat 1 exerts Test Charger x1 and Test Veteran
+    and a bot answers
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 26

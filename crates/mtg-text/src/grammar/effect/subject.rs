@@ -18,6 +18,13 @@ pub fn try_parse_subject(stream: &mut TokenStream) -> (SubjectAst, bool) {
     }
     stream.restore(cp_tp);
 
+    if stream.match_word("enchanted")
+        && (stream.match_word("player") || stream.match_word("opponent"))
+    {
+        return (SubjectAst::EnchantedPlayer, true);
+    }
+    stream.restore(cp_tp);
+
     let cp_dp = stream.checkpoint();
     let _ = stream.match_word("the");
     if stream.match_word("defending") && stream.match_word("player") {

@@ -9,6 +9,7 @@ pub mod effect;
 pub mod filter;
 pub mod interchangeable;
 pub mod keyword;
+pub mod keyword_action;
 pub mod layout;
 pub mod mana;
 pub mod mana_production;
@@ -18,6 +19,7 @@ pub mod obj_ref;
 pub mod player_stat;
 pub mod qty;
 pub mod replacement;
+pub mod sector;
 pub mod sticker;
 pub mod target;
 pub mod trigger;
@@ -34,9 +36,15 @@ pub use card_type::{
 pub use continuous::{ContinuousModification, EffectDuration, Layer};
 pub use copiable::CopiableValues;
 pub use cost::Cost;
-pub use effect::{Affected, CoinSide, DieResultRow, DieRollModifier, Effect};
+pub use effect::{
+    Affected, CoinSide, DieResultRow, DieRollModifier, Effect, LibraryCardDest, LibraryRestDest,
+    PlayWindow, RevealZone,
+};
 pub use filter::{Filter, SubtypeBatchKind, TargetController};
-pub use keyword::{KeywordId, is_deckbuilding_keyword};
+pub use keyword::{
+    Gift, KeywordAbility, KeywordForm, KeywordId, KeywordQuality, is_deckbuilding_keyword,
+};
+pub use keyword_action::KeywordAction;
 pub use layout::CardLayout;
 pub use mana::{Color, ManaColor, ManaCost};
 pub use mana_production::ManaProduction;
@@ -49,6 +57,7 @@ pub use replacement::{
     EnterCharacteristicOption, LifeGainModification, NamedChoiceKind, ReplacementEffect,
     ReplacementKind,
 };
+pub use sector::Sector;
 pub use target::{TargetFilter, TargetSpec};
 pub use trigger::{
     AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,

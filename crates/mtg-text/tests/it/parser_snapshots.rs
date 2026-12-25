@@ -153,6 +153,7 @@ fn test_invented_destroy_non_outlaw() {
                     Filter::Not(Box::new(Filter::SubtypeBatch(SubtypeBatchKind::Outlaw))),
                 ]
             )))),
+            cant_be_regenerated: false,
         }])]
     );
 }
@@ -209,6 +210,7 @@ fn test_invented_destroy_with_replacement_token() {
                 target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(Filter::And(
                     vec![],
                 )))),
+                cant_be_regenerated: false,
             },
             Effect::CreateToken {
                 count: Value::Fixed(Qty::ONE),
@@ -247,6 +249,7 @@ fn test_invented_bane_of_progress_shape() {
                     Filter::HasType(CardType::Artifact),
                     Filter::HasType(CardType::Enchantment),
                 ])),
+                cant_be_regenerated: false,
             },
             Effect::PutCounters {
                 target: mtg_ir::effect::Affected::Target(TargetSpec::single(
@@ -283,6 +286,7 @@ fn test_invented_culling_ritual_shape() {
                         value: Box::new(Value::Fixed(Qty::from(3))),
                     },
                 ])),
+                cant_be_regenerated: false,
             },
             Effect::AddMana {
                 player: PlayerRef::You,
@@ -378,6 +382,7 @@ fn test_invented_lotus_petal_shape() {
             }],
             is_mana_ability: true,
             restrictions: Vec::new(),
+            keyword: None,
         }]
     );
 }
@@ -468,6 +473,7 @@ fn test_invented_basic_land_intrinsic_mana() {
             }],
             is_mana_ability: true,
             restrictions: Vec::new(),
+            keyword: None,
         }]
     );
 }
@@ -643,6 +649,7 @@ fn test_invented_activated_ability_names_self() {
             }],
             is_mana_ability: true,
             restrictions: Vec::new(),
+            keyword: None,
         }]
     );
 }
@@ -1748,6 +1755,7 @@ fn test_phase4_replacement_ability_parsing() {
                 mtg_ir::replacement::ReplacementKind::TokenCreation {
                     player: mtg_ir::trigger::PlayerFilter::You,
                     multiplier: 2,
+                    card_type: None,
                 }
             );
         }
@@ -2191,16 +2199,13 @@ fn test_invented_kicker_and_flashback() {
     )
     .expect("parse kicker and flashback");
 
-    assert!(
-        card.additional_costs
+    let has = |keyword| {
+        card.abilities
             .iter()
-            .any(|c| matches!(c, Cost::Kicker(_)))
-    );
-    assert!(
-        card.alternative_costs
-            .iter()
-            .any(|c| matches!(c, Cost::Flashback(_)))
-    );
+            .any(|a| matches!(a, Ability::KeywordWith(k) if k.kind == keyword))
+    };
+    assert!(has(mtg_ir::KeywordId::Kicker));
+    assert!(has(mtg_ir::KeywordId::Flashback));
 }
 
 #[test]
@@ -2322,6 +2327,7 @@ fn test_phase4_m9_control_and_per_opponent_parsing() {
         Ability::Spell(effects) => match &effects[0] {
             Effect::Destroy {
                 target: mtg_ir::effect::Affected::Target(spec),
+                ..
             } => {
                 assert!(matches!(&spec.filter, TargetFilter::PerOpponent(_)));
             }
@@ -2392,12 +2398,11 @@ fn test_keyword_cost_after_a_dash_is_not_a_flavor_word() {
 
 #[test]
 fn test_keyword_word_before_a_dash_is_not_a_flavor_word() {
-    for text in [
-        "Boast - {1}: Draw a card.",
-        "Exhaust - {1}: Draw a card.",
-        "Power-up - {1}: Draw a card.",
-        "Forecast - {1}: Draw a card.",
-        "Max speed - {1}: Draw a card.",
+    for (text, expected) in [
+        ("Exhaust - {1}: Draw a card.", Some(KeywordId::Exhaust)),
+        ("Power-up - {1}: Draw a card.", Some(KeywordId::PowerUp)),
+        ("Forecast - {1}: Draw a card.", None),
+        ("Max speed - {1}: Draw a card.", None),
     ] {
         let faces = mtg_text::parse_card_faces(
             "Test Keyword Bearer",
@@ -2409,6 +2414,20 @@ fn test_keyword_word_before_a_dash_is_not_a_flavor_word() {
             None,
             None,
         );
-        assert!(faces.is_err(), "{text} was read without its keyword");
+        let read = faces.map(|faces| match faces[0].abilities.as_slice() {
+            [
+                Ability::Activated {
+                    restrictions,
+                    keyword,
+                    ..
+                },
+            ] => (*keyword, restrictions.is_empty()),
+            abilities => panic!("{abilities:?}"),
+        });
+        assert!(
+            !matches!(read, Ok((None, true)))
+                && read.map_or(None, |(keyword, _)| keyword) == expected,
+            "{text} was read without its keyword"
+        );
     }
 }

@@ -1,0 +1,63 @@
+rule 702.153a
+rule 702.153b
+title Casualty copies a spell for a creature of enough power
+
+card "Test Hit" {0} Sorcery: Casualty 2\n~ deals 2 damage to target player.
+card "Test Twin Hit" {0} Sorcery: Casualty 1, casualty 3\n~ deals 1 damage to target player.
+card "Test Word" {0} Instant: You gain 1 life.
+card "Test Fixer" {0} Enchantment: Each instant and sorcery spell you cast has casualty 2.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Cub" {0} Creature - Bear 1/1
+
+test "a sacrificed creature copies the spell, and the copy can have a new target"
+    given seat 1 battlefield: Test Bear x1, Test Cub x1
+    and seat 1 hand: Test Hit x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Hit (Paying 1)" targeting seat 2 sacrificing "Test Bear"
+    then seat 1 graveyard has Test Bear x1
+    when all pass
+    and seat 1 targets seat 1
+    and all pass
+    and all pass
+    then seat 1 life is 18
+    and seat 2 life is 18
+
+test "a creature with too little power cannot pay"
+    given seat 1 battlefield: Test Cub x1
+    and seat 1 hand: Test Hit x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast "Test Hit (Paying 1)"
+    when seat 1 casts Test Hit targeting seat 2
+    and all pass
+    then seat 1 battlefield has Test Cub x1
+    and seat 2 life is 18
+
+test "it is optional"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Hit x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Hit (Paying 0)" targeting seat 2
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 2 life is 18
+
+test "another permanent can give casualty"
+    given seat 1 battlefield: Test Bear x2, Test Fixer x1
+    and seat 1 hand: Test Word x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Word (Paying 1)" sacrificing "Test Bear"
+    and all pass
+    then seat 1 life is 22
+    and seat 1 battlefield has Test Bear x1
+
+test "each instance is paid on its own"
+    given seat 1 battlefield: Test Fixer x1, Test Cub x1
+    and seat 1 hand: Test Twin Hit x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Twin Hit (Paying 1,0,0)" targeting seat 2 sacrificing "Test Cub"
+    and all pass
+    and seat 1 targets seat 1
+    and all pass
+    then seat 2 life is 19
+    and seat 1 life is 19
+    and the stack is empty

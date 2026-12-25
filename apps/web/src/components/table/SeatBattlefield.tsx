@@ -10,6 +10,7 @@ import type { Qty } from '../../generated/Qty';
 import type { GroupId } from '../../generated/GroupId';
 import type { ManaPool } from '../../generated/ManaPool';
 import { formatQty } from '../cardStackUtils';
+import type { TimeChanges } from './timeTravelPick';
 import { BattlefieldTile } from './BattlefieldTile';
 import type { DoorAction } from './BattlefieldTile';
 import { usePartReturn } from './usePartReturn';
@@ -32,7 +33,16 @@ import { DivisionStepper } from './DivisionStepper';
 import type { DivisionControl } from './DivisionStepper';
 
 export interface SeatTag {
-  kind: 'controlled' | 'monarch' | 'initiative';
+  kind:
+    | 'controlled'
+    | 'monarch'
+    | 'initiative'
+    | 'epic'
+    | 'citys-blessing'
+    | 'enduring-story'
+    | 'speed'
+    | 'keyword'
+    | 'enchanted';
   text: string;
   title: string;
 }
@@ -48,13 +58,17 @@ interface SeatBattlefieldProps {
   isViewer: boolean;
   isSandbox: boolean;
   battlefield: (GroupView | Group)[];
+  phasedOut?: GroupView[] | undefined;
   libraryCount: Qty;
+  libraryShuffles?: number | undefined;
   libraryTop?: GroupView | Group | null | undefined;
   graveyard: (GroupView | Group)[];
+  exile?: (GroupView | Group)[] | undefined;
   cardCache: Record<string, CardDetail>;
   tokenArt?: Record<string, string | null> | undefined;
   legalTargetIds?: GroupId[] | undefined;
   isSeatTargetCandidate?: boolean | undefined;
+  isSeatPicked?: boolean | undefined;
   isAttackCandidate?: boolean | undefined;
   isActivePlayer?: boolean | undefined;
   playerCount?: number | undefined;
@@ -63,6 +77,7 @@ interface SeatBattlefieldProps {
   legalBlockerIds?: GroupId[] | undefined;
   selectedBlockerId?: GroupId | null | undefined;
   pickedQty?: ReadonlyMap<GroupId, Qty> | undefined;
+  timeChanges?: TimeChanges | undefined;
   boardPickKind?: BoardPick['kind'] | undefined;
   clickableManaSourceIds?: GroupId[] | undefined;
   divisionByGroup?: ReadonlyMap<GroupId, DivisionControl> | undefined;
@@ -109,13 +124,17 @@ export function SeatBattlefield({
   isViewer,
   isSandbox,
   battlefield,
+  phasedOut = [],
   libraryCount,
+  libraryShuffles,
   libraryTop,
   graveyard,
+  exile = [],
   cardCache,
   tokenArt,
   legalTargetIds,
   isSeatTargetCandidate = false,
+  isSeatPicked = false,
   isAttackCandidate = false,
   isActivePlayer = false,
   playerCount = 2,
@@ -124,6 +143,7 @@ export function SeatBattlefield({
   legalBlockerIds,
   selectedBlockerId,
   pickedQty,
+  timeChanges,
   divisionByGroup,
   seatDivision,
   boardPickKind,
@@ -158,9 +178,11 @@ export function SeatBattlefield({
   const seatRef = useRef<HTMLDivElement>(null);
   usePartReturn(seatRef);
   const rowRef = useRowScroll();
-  const attachments = attachmentsByHost(battlefield);
+  const phasedOutIds = new Set(phasedOut.map((g) => g.id));
+  const permanents = [...battlefield, ...phasedOut];
+  const attachments = attachmentsByHost(permanents);
   const tucked = tuckedIds(attachments);
-  const seatPermanents = battlefield.filter(
+  const seatPermanents = permanents.filter(
     (g) => g.state.controller === seatIndex && !tucked.has(g.id),
   );
 
@@ -200,7 +222,7 @@ export function SeatBattlefield({
   const whoHeaderClass = isAttackCandidate
     ? 'who target-legal attack-target'
     : isSeatTargetCandidate
-      ? 'who target-legal'
+      ? `who target-legal${isSeatPicked ? ' picked' : ''}`
       : 'who';
 
   const lifeDisplay =
@@ -323,7 +345,7 @@ export function SeatBattlefield({
     </span>
   );
   const tagBadges = seatTags.map((tag) => (
-    <span key={tag.kind} className={`seat-tag ${tag.kind}`} title={tag.title}>
+    <span key={`${tag.kind}-${tag.text}`} className={`seat-tag ${tag.kind}`} title={tag.title}>
       {tag.text}
     </span>
   ));
@@ -369,6 +391,7 @@ export function SeatBattlefield({
     'seat-header',
     'who',
     isAttackCandidate ? 'target-legal attack-target' : isSeatTargetCandidate ? 'target-legal' : '',
+    isSeatPicked ? 'picked' : '',
     isActivePlayer ? 'active-player' : '',
     hasLeft ? 'left' : '',
   ]
@@ -412,8 +435,10 @@ export function SeatBattlefield({
           <LibraryGraveyardPiles
             seatName={seatName}
             libraryCount={libraryCount}
+            libraryShuffles={libraryShuffles}
             libraryTop={libraryTop}
             graveyard={graveyard}
+            exile={exile}
             cardCache={cardCache}
             onHoverCard={onHoverCard}
             onLeaveCard={onLeaveCard}
@@ -439,6 +464,7 @@ export function SeatBattlefield({
       isLegalBlocker={legalBlockerIds?.includes(g.id)}
       isSelectedBlocker={selectedBlockerId === g.id && part === null}
       pickedQty={part === null ? pickedQty?.get(g.id) : undefined}
+      timeChange={part === null ? timeChanges?.get(g.id) : undefined}
       boardPickKind={boardPickKind}
       isManaClickable={clickableManaSourceIds?.includes(g.id)}
       division={part === null ? divisionByGroup?.get(g.id) : undefined}
@@ -450,6 +476,7 @@ export function SeatBattlefield({
       doorAction={doorAction}
       onDoorClick={onDoorClick}
       isAttackTarget={attackTargetIds?.includes(g.id)}
+      phasedOutIds={phasedOutIds}
       attachments={key === g.id.toString() ? attachments.get(g.id) : undefined}
       legalTargetIds={legalTargetIds}
       onTileClick={onTileClick}
@@ -596,8 +623,10 @@ export function SeatBattlefield({
       <LibraryGraveyardPiles
         seatName={seatName}
         libraryCount={libraryCount}
+        libraryShuffles={libraryShuffles}
         libraryTop={libraryTop}
         graveyard={graveyard}
+        exile={exile}
         cardCache={cardCache}
         onHoverCard={onHoverCard}
         onLeaveCard={onLeaveCard}

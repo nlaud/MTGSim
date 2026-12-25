@@ -77,6 +77,26 @@ describe('BattlefieldTile attachments', () => {
   });
 });
 
+describe('BattlefieldTile zoom', () => {
+  it('shows the new notes when the permanent changes under the pointer', () => {
+    const onHoverCard = vi.fn();
+    const tile = (markedDamage: number) => (
+      <BattlefieldTile
+        group={permanent(1, 'host', { markedDamage })}
+        cardCache={cache}
+        isSandbox={false}
+        onHoverCard={onHoverCard}
+      />
+    );
+    const { container, rerender } = render(tile(2));
+    fireEvent.mouseEnter(container.querySelector('.bf-tile') ?? container);
+    expect(onHoverCard.mock.lastCall?.[2]).toEqual(['2 damage marked']);
+    rerender(tile(0));
+    expect(onHoverCard).toHaveBeenCalledTimes(2);
+    expect(onHoverCard.mock.lastCall?.[2]).toEqual([]);
+  });
+});
+
 describe('BattlefieldTile badges', () => {
   it('shows defense and the protector on a battle', () => {
     render(
@@ -153,16 +173,25 @@ describe('castNotes', () => {
     const spell = permanent(1, 'host', {
       xValue: '12000000000000',
       chosenModes: [0, 2],
-      kickerPaid: true,
-      castWithFlashback: true,
+      optionalCostsPaid: [{ keyword: 'kicker', cost: [], times: 1 }],
+      isFused: true,
+      castFor: 'flashback',
     });
     expect(castNotes(spell)).toEqual([
       'X = 12,000,000,000,000',
       'Modes 1, 3',
       'Kicked',
+      'Fused',
       'Flashback',
     ]);
     expect(castNotes(permanent(1, 'host'))).toEqual([]);
+  });
+
+  it('names the opponent who gets the gift of a spell', () => {
+    const optionalCostsPaid = [{ keyword: 'gift' as const, cost: [], times: 1 }];
+    const state = makeObjectViewState({ optionalCostsPaid, chosenText: 'Seat 3' });
+    expect(castNotes(makeGroupView(1, { state }))).toEqual(['Gift for Seat 3']);
+    expect(castNotes(permanent(1, 'host', { optionalCostsPaid }))).toEqual(['Gift promised']);
   });
 });
 

@@ -1,0 +1,45 @@
+rule 702.122c
+title A Vehicle knows the creatures that crewed it this turn
+
+card "Test Rig" {2} Artifact - Vehicle 6/6: Whenever this Vehicle attacks, put three +1/+1 counters on target creature that crewed it this turn.\nCrew 2
+card "Test Mate" {1}{W} Creature - Human 2/2
+card "Test Other" {1}{W} Creature - Elf 2/2
+card "Test Bus" {2} Artifact - Vehicle 5/5: Whenever this Vehicle attacks, you gain 3 life for each creature that crewed it this turn.\nCrew 4
+
+test "only the crew is a legal target"
+    given seat 1 battlefield: Test Rig x1, Test Mate x1, Test Other x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rig
+    and all pass
+    and the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Rig against seat 2
+    and all pass
+    then Test Mate has 3 +1/+1 counters
+    and Test Other has 0 +1/+1 counters
+
+test "a second Vehicle has another crew"
+    given seat 1 battlefield: Test Bus x1, Test Mate x3, Test Rig x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rig
+    and all pass
+    and seat 1 activates Test Bus
+    and all pass
+    and the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Bus against seat 2
+    and all pass
+    then seat 1 life is 26
+
+test "the crew of an earlier turn does not count"
+    given seat 1 battlefield: Test Bus x1, Test Mate x4
+    and seat 1 library: Test Mate x5
+    and seat 2 library: Test Mate x5
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Bus
+    and all pass
+    and the game reaches turn 3 main1
+    and seat 1 activates Test Bus
+    and all pass
+    and the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Bus against seat 2
+    and all pass
+    then seat 1 life is 26

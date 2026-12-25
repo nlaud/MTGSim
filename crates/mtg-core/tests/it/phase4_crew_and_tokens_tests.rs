@@ -64,6 +64,7 @@ fn crew_ability(power: u32) -> Ability {
         }],
         is_mana_ability: false,
         restrictions: Vec::new(),
+        keyword: None,
     }
 }
 
@@ -104,6 +105,7 @@ fn crew_asks_which_creatures_to_tap() {
         b_id,
     );
     game.advance();
+    let decisions = game.decision_log.len();
     game.submit(Decision::ActivateAbility {
         group_id: rig_id,
         ability_index: 0,
@@ -120,6 +122,7 @@ fn crew_asks_which_creatures_to_tap() {
     assert_eq!(options.len(), 2);
 
     game.submit(Decision::CancelCast).expect("cancel");
+    assert_eq!(game.decision_log.len(), decisions);
     assert!(matches!(
         game.pending_request,
         Some(DecisionRequest::Priority { .. })
@@ -225,4 +228,73 @@ fn a_token_has_the_abilities_it_is_created_with() {
             |a| matches!(a, Ability::Activated { costs, .. } if costs == &vec![Cost::Crew(2)])
         )
     );
+}
+
+#[test]
+fn a_sandbox_token_brings_a_keyword_that_no_card_of_the_game_has() {
+    let mut game = make_game(Vec::new());
+    game.advance();
+    game.submit(Decision::CreateTokens {
+        seat: 0,
+        definition: serde_json::from_value(serde_json::json!({
+            "name": "Test Racer",
+            "cardTypes": ["artifact"],
+            "supertypes": [],
+            "subtypes": [],
+            "colors": [],
+            "power": null,
+            "toughness": null,
+            "keywords": [],
+            "abilities": [{ "keyword": "startYourEngines" }]
+        }))
+        .unwrap(),
+        qty: Qty::ONE,
+    })
+    .unwrap();
+    game.advance();
+    assert_eq!(game.players[0].speed, Some(1));
+}
+
+fn sandbox_creature(
+    game: &mut Game,
+    keywords: serde_json::Value,
+) -> Result<(), mtg_core::DecisionError> {
+    game.submit(Decision::CreateTokens {
+        seat: 0,
+        definition: serde_json::from_value(serde_json::json!({
+            "name": "Test Herald",
+            "cardTypes": ["creature"],
+            "supertypes": [],
+            "subtypes": [],
+            "colors": [],
+            "power": 2,
+            "toughness": 2,
+            "keywords": keywords
+        }))
+        .unwrap(),
+        qty: Qty::ONE,
+    })
+}
+
+#[test]
+fn a_keyword_named_alone_works_on_a_sandbox_token() {
+    let mut game = make_game(Vec::new());
+    game.advance();
+    sandbox_creature(&mut game, serde_json::json!(["flying", "exalted"])).unwrap();
+    let token = game.battlefield.groups.last().unwrap();
+    let computed = game.compute_characteristics(token);
+    assert!(computed.keywords.contains(&mtg_ir::KeywordId::Flying));
+    assert_eq!(
+        mtg_core::keywords::keyword_abilities(&computed.abilities, mtg_ir::KeywordId::Exalted)
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_sandbox_token_is_refused_a_keyword_without_its_number() {
+    let mut game = make_game(Vec::new());
+    game.advance();
+    assert!(sandbox_creature(&mut game, serde_json::json!(["afflict"])).is_err());
+    assert!(game.battlefield.groups.is_empty());
 }

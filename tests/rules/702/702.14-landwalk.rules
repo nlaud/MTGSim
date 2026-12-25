@@ -1,0 +1,112 @@
+rule 702.14c
+rule 702.14d
+rule 702.14e
+title Landwalk variants prevent blocking when the defending player controls a matching land
+
+card "Test Swamp" Land - Swamp
+card "Test Snow Swamp" Snow Land - Swamp
+card "Test Nonbasic" Land - Desert
+card "Test Artifact Land" Artifact Land
+card "Test Legendary Land" Legendary Land
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Walker" {1}{B} Creature - Rogue 2/2: Swampwalk.
+card "Test Snow Walker" {1}{B} Creature - Rogue 2/2: Snow swampwalk.
+card "Test Nonbasic Walker" {1}{R} Creature - Rogue 2/2: Nonbasic landwalk.
+card "Test Artifact Walker" {1}{U} Creature - Rogue 2/2: Artifact landwalk.
+card "Test Legend Walker" {1}{W} Creature - Rogue 2/2: Legendary landwalk.
+card "Test Twin Walker" {1}{B} Creature - Rogue 2/2: Swampwalk. Swampwalk.
+card "Test Two Walker" {1}{B} Creature - Rogue 2/2: Swampwalk, nonbasic landwalk
+card "Test Bridge" {1} Enchantment: Creatures with nonbasic landwalk can be blocked as though they didn't have nonbasic landwalk.
+card "Test Net" {1} Enchantment: Creatures with landwalk can be blocked as though they didn't have those abilities.
+card "Test Path" {0} Artifact: {0}: Target Bear gains swampwalk until end of turn.
+
+test "swampwalk prevents blocking when defender controls a Swamp and allows it otherwise"
+    given seat 1 battlefield: Test Walker x1
+    and seat 2 battlefield: Test Swamp x1, Test Bear x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Walker against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Walker with Test Bear
+
+test "snow swampwalk matches a snow Swamp and not a regular Swamp"
+    given seat 1 battlefield: Test Snow Walker x1
+    and seat 2 battlefield: Test Swamp x1, Test Bear x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Snow Walker against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Snow Walker with Test Bear
+    and all pass
+    then seat 2 graveyard has Test Bear x1
+
+test "snow swampwalk prevents blocking when defender controls a snow Swamp"
+    given seat 1 battlefield: Test Snow Walker x1
+    and seat 2 battlefield: Test Snow Swamp x1, Test Bear x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Snow Walker against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Snow Walker with Test Bear
+
+test "nonbasic, artifact, and legendary landwalk match their respective lands"
+    given seat 1 battlefield: Test Nonbasic Walker x1, Test Artifact Walker x1, Test Legend Walker x1
+    and seat 2 battlefield: Test Nonbasic x1, Test Artifact Land x1, Test Legendary Land x1, Test Bear x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Nonbasic Walker against seat 2 and Test Artifact Walker against seat 2 and Test Legend Walker against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Nonbasic Walker with Test Bear
+    and seat 2 is refused blocking Test Artifact Walker with Test Bear
+    and seat 2 is refused blocking Test Legend Walker with Test Bear
+
+test "landwalk abilities do not cancel each other"
+    given seat 1 battlefield: Test Snow Walker x1
+    and seat 2 battlefield: Test Snow Swamp x1, Test Snow Walker x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Snow Walker against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Snow Walker with Test Snow Walker
+
+test "multiple instances of the same landwalk are redundant"
+    given seat 1 battlefield: Test Twin Walker x1
+    and seat 2 battlefield: Test Swamp x1, Test Bear x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Twin Walker against seat 2
+    and all pass
+    then seat 2 life is 18
+
+test "one of two landwalk abilities is enough"
+    given seat 1 battlefield: Test Two Walker x1
+    and seat 2 battlefield: Test Swamp x1, Test Bear x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Two Walker against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Two Walker with Test Bear
+
+test "a creature can be blocked as though it didn't have one landwalk ability"
+    given seat 1 battlefield: Test Two Walker x1, Test Nonbasic Walker x1
+    and seat 2 battlefield: Test Swamp x1, Test Nonbasic x1, Test Bear x1, Test Bridge x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Two Walker against seat 2 and Test Nonbasic Walker against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Two Walker with Test Bear
+    when seat 2 blocks Test Nonbasic Walker with Test Bear
+    then Test Bear is blocking
+
+test "a creature can be blocked as though it had no landwalk abilities"
+    given seat 1 battlefield: Test Two Walker x1
+    and seat 2 battlefield: Test Swamp x1, Test Nonbasic x1, Test Bear x1, Test Net x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Two Walker against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Two Walker with Test Bear
+    then Test Bear is blocking
+
+test "an effect gives landwalk until end of turn"
+    given seat 1 battlefield: Test Path x1, Test Bear x1
+    and seat 2 battlefield: Test Swamp x1, Test Walker x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Path targeting seat 1 "Test Bear"
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Bear with Test Walker

@@ -94,6 +94,7 @@ fn play_headless_game(player_count: usize, target_turns: u32) {
             DecisionRequest::DeclareAttackers { .. } => {
                 game.submit(Decision::DeclareAttackers {
                     attacks: Vec::new(),
+                    bands: Vec::new(),
                 })
                 .expect("declare attackers");
             }
@@ -431,7 +432,7 @@ fn test_controlled_player_face_down_visibility() {
 
     let mut exiled = mtg_core::ObjectState::new_card("test-exile-secret", mtg_core::PlayerId(1));
     exiled.face_down = true;
-    exiled.face_down_viewer = Some(mtg_core::PlayerId(1));
+    exiled.face_down_viewers = vec![mtg_core::PlayerId(1)];
     let exiled_gid = game.gen_group_id();
     game.exile
         .insert(exiled, Qty::ONE, mtg_core::PilePin::Unpinned, exiled_gid);

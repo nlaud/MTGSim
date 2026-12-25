@@ -70,7 +70,10 @@ describe('abilitySummary', () => {
     ).toBe('Deal 3 damage');
     expect(
       summarizeEffect({
-        destroy: { target: { target: { filter: 'anyTarget', count: 1, chooser: 'controller' } } },
+        destroy: {
+          target: { target: { filter: 'anyTarget', count: 1, chooser: 'controller' } },
+          cant_be_regenerated: false,
+        },
       }),
     ).toBe('Destroy target');
     expect(summarizeEffect('unattach')).toBe('Unattach');
@@ -113,22 +116,41 @@ describe('abilitySummary', () => {
           effects: [],
           is_mana_ability: false,
           restrictions: [],
+          keyword: null,
         },
       }),
     ).toBe('Loyalty');
     expect(
       activatedAbilityLabel({
-        activated: { costs: ['tap'], effects: [], is_mana_ability: true, restrictions: [] },
+        activated: {
+          costs: ['tap'],
+          effects: [],
+          is_mana_ability: true,
+          restrictions: [],
+          keyword: null,
+        },
       }),
     ).toBe('Mana');
     expect(
       activatedAbilityLabel({
-        activated: { costs: ['tap'], effects: [], is_mana_ability: false, restrictions: [] },
+        activated: {
+          costs: ['tap'],
+          effects: [],
+          is_mana_ability: false,
+          restrictions: [],
+          keyword: null,
+        },
       }),
     ).toBe('Activated');
     expect(
       activatedAbilityLabel({
-        activated: { costs: [{ crew: 2 }], effects: [], is_mana_ability: false, restrictions: [] },
+        activated: {
+          costs: [{ crew: 2 }],
+          effects: [],
+          is_mana_ability: false,
+          restrictions: [],
+          keyword: null,
+        },
       }),
     ).toBe('Crew');
     expect(
@@ -138,6 +160,7 @@ describe('abilitySummary', () => {
           effects: [{ attach: { target: {} as never } }],
           is_mana_ability: false,
           restrictions: [],
+          keyword: null,
         },
       }),
     ).toBe('Equip');

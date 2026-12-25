@@ -1,0 +1,97 @@
+rule 702.96a
+rule 702.96b
+rule 702.96c
+title Overload changes each target into the word each
+
+card "Test Burst" {R} Instant: Destroy target creature you don't control.\nOverload {2}{R}
+card "Test Rally" {R} Instant: Target creature you control gets +1/+0 and gains shadow until end of turn.\nOverload {1}{R}
+card "Test Blast" {X}{R} Sorcery: ~ deals X damage to target creature you don't control.\nOverload {X}{X}{R}
+card "Test Dispute" {R} Instant: Counter target spell you don't control.\nOverload {2}{R}
+card "Test Hum" {0} Instant: You gain 1 life.
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Shade" {1}{B} Creature - Shade 2/2: Shroud
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Ward" {0} Enchantment: Whenever a creature you control becomes the target of a spell or ability, you gain 5 life.
+
+test "for its mana cost it has one target"
+    given seat 1 battlefield: Test Mountain x3, Test Bear x1
+    and seat 2 battlefield: Test Bear x1, Test Cub x1, Test Ward x1
+    and seat 1 hand: Test Burst x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Burst targeting seat 2 "Test Bear"
+    and all pass
+    then seat 2 graveyard has Test Bear x1
+    and seat 2 battlefield has Test Cub x1
+    and seat 2 life is 25
+
+test "for its overload cost it has no targets and counts for each of them"
+    given seat 1 battlefield: Test Mountain x3, Test Bear x1
+    and seat 2 battlefield: Test Bear x2, Test Cub x1, Test Shade x1, Test Ward x1
+    and seat 1 hand: Test Burst x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Burst (Overload)"
+    then seat 1 battlefield has Test Mountain tapped x3
+    when all pass
+    then seat 2 graveyard has Test Bear x2
+    and seat 2 graveyard has Test Cub x1
+    and seat 2 graveyard has Test Shade x1
+    and seat 1 battlefield has Test Bear x1
+    and seat 2 life is 20
+
+test "it can be overloaded when nothing can be a target"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 2 battlefield: Test Shade x1
+    and seat 1 hand: Test Burst x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Burst (Overload)"
+    and all pass
+    then seat 2 graveyard has Test Shade x1
+
+test "without the mana for overload and without a target it cannot be cast"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 2 battlefield: Test Shade x1
+    and seat 1 hand: Test Burst x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Burst
+
+test "every part of the text about the target counts for each creature"
+    given seat 1 battlefield: Test Mountain x2, Test Bear x2, Test Cub x1
+    and seat 2 battlefield: Test Cub x1
+    and seat 1 hand: Test Rally x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Rally (Overload)"
+    and all pass
+    then seat 1 "Test Bear" is 3/2
+    and seat 1 "Test Bear" has the keyword shadow
+    and seat 1 "Test Cub" is 2/1
+    and seat 2 "Test Cub" is 1/1
+
+test "X is paid twice in this overload cost"
+    given seat 1 battlefield: Test Mountain x5
+    and seat 2 battlefield: Test Bear x2, Test Cub x1
+    and seat 1 hand: Test Blast x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Blast (Overload)"
+    and seat 1 chooses X 2
+    and seat 1 pays automatically
+    then seat 1 battlefield has Test Mountain tapped x5
+    when all pass
+    then seat 2 battlefield is empty
+
+test "countering each spell leaves the own spells alone"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 hand: Test Dispute x1, Test Hum x1
+    and seat 2 hand: Test Hum x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hum
+    and seat 1 passes priority
+    and seat 2 casts Test Hum
+    and seat 2 casts Test Hum
+    and seat 2 passes priority
+    and seat 1 casts "Test Dispute (Overload)"
+    and all pass
+    then the stack is empty
+    and seat 2 graveyard has Test Hum x2
+    and seat 2 life is 20
+    and seat 1 life is 21

@@ -1,0 +1,114 @@
+rule 702.1c
+title Keywords read from other objects, with "the same is true for" a list of keywords
+
+card "Test Swamp" Land - Swamp
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Forest" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Bird" {1}{U} Creature - Bird 1/1: Flying.
+card "Test Paragon" {1}{W} Creature - Human 2/2: Protection from red.
+card "Test Templar" {1}{W} Creature - Human 2/2: Protection from green.
+card "Test Wader" {1}{U} Creature - Human 2/2: Islandwalk.
+card "Test Sworn" {1}{U} Creature - Human 2/2: Hexproof from black.
+card "Test Idol" {1} Artifact: Protection from black.
+card "Test Echo" {2} Creature - Spirit 3/3: As long as a creature card with flying is in a graveyard, ~ has flying. The same is true for landwalk, protection, and trample.
+card "Test Heir" {2} Creature - Spirit 3/3: ~ has flying as long as a card in your graveyard has flying. The same is true for hexproof and protection.
+card "Test Keep" {2} Creature - Spirit 3/3: When ~ enters, exile target creature.\n~ has flying as long as a card exiled with it has flying. The same is true for hexproof and protection.
+card "Test Marshal" {2} Creature - Human 1/1: At the beginning of combat on your turn, creatures you control gain flying until end of turn if a creature you control has flying. The same is true for hexproof and protection.
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Zap" {R} Instant: ~ deals 5 damage to target creature.
+card "Test Smash" {G} Instant: Destroy target creature.
+card "Test Sweep" {U} Instant: Exile target Bird card from your graveyard.
+card "Test Net" {R} Instant: Destroy target creature with flying.
+
+test "a creature has every protection of the cards in graveyards"
+    given seat 1 battlefield: Test Echo x1
+    and seat 1 graveyard: Test Paragon x1, Test Idol x1
+    and seat 2 graveyard: Test Templar x1
+    and seat 2 battlefield: Test Swamp x1, Test Mountain x1, Test Forest x1
+    and seat 2 hand: Test Doom x1, Test Zap x1, Test Smash x1
+    given turn 2 main1, seat 2
+    then seat 2 cannot cast "Test Zap"
+    and seat 2 cannot cast "Test Smash"
+    and seat 2 can cast Test Doom
+
+test "a creature has the landwalk of a card in a graveyard"
+    given seat 1 battlefield: Test Echo x1
+    and seat 1 graveyard: Test Wader x1
+    and seat 2 battlefield: Test Island x1, Test Bear x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Echo against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Echo with Test Bear
+
+test "only the cards of your own graveyard count when the ability says so"
+    given seat 1 battlefield: Test Heir x1
+    and seat 1 graveyard: Test Sworn x1
+    and seat 2 graveyard: Test Paragon x1
+    and seat 2 battlefield: Test Swamp x1, Test Mountain x1
+    and seat 2 hand: Test Doom x1, Test Zap x1
+    given turn 2 main1, seat 2
+    then seat 2 cannot cast "Test Doom"
+    and seat 2 can cast Test Zap
+
+test "a creature gains the keyword as a card enters the graveyard"
+    given seat 1 battlefield: Test Heir x1, Test Bird x1
+    and seat 2 battlefield: Test Swamp x1, Test Mountain x1
+    and seat 2 hand: Test Net x1, Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Net
+    then the legal targets for target 1 are seat 1 "Test Bird"
+    when seat 2 cancels the cast
+    and seat 2 casts Test Doom targeting seat 1 "Test Bird"
+    and seat 2 pays automatically
+    and all pass
+    and seat 2 casts Test Net
+    then the legal targets for target 1 are seat 1 "Test Heir"
+
+test "a creature loses the keyword as the card leaves the graveyard"
+    given seat 1 battlefield: Test Heir x1, Test Island x1
+    and seat 1 graveyard: Test Bird x1
+    and seat 1 hand: Test Sweep x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Net x1
+    given turn 2 main1, seat 2
+    then seat 2 can cast Test Net
+    when seat 2 passes priority
+    and seat 1 casts Test Sweep targeting seat 1 "Test Bird"
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 cannot cast "Test Net"
+
+test "a creature has the keywords of the card exiled with it"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Keep x1
+    and seat 2 battlefield: Test Paragon x1, Test Mountain x2, Test Swamp x1
+    and seat 2 hand: Test Zap x1, Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Keep
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 2 "Test Paragon"
+    and all pass
+    then seat 2 exile has Test Paragon x1
+    when seat 1 passes priority
+    then seat 2 cannot cast "Test Zap"
+    and seat 2 can cast Test Doom
+
+test "creatures gain every protection that one of them has as the ability resolves"
+    given seat 1 battlefield: Test Marshal x1, Test Paragon x1, Test Bird x1, Test Bear x1
+    and seat 2 battlefield: Test Mountain x1, Test Swamp x1, Test Sworn x1
+    and seat 2 hand: Test Zap x1, Test Doom x1
+    given turn 1 main1, seat 1
+    when all pass
+    then the stack has Test Marshal
+    when all pass
+    and seat 1 passes priority
+    and seat 2 casts Test Zap
+    then the legal targets for target 1 are seat 2 "Test Sworn"
+    when seat 2 cancels the cast
+    and seat 2 casts Test Doom
+    then the legal targets for target 1 are seat 1 "Test Marshal", seat 1 "Test Paragon", seat 1 "Test Bird", seat 1 "Test Bear", seat 2 "Test Sworn"

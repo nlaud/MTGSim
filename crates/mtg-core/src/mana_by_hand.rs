@@ -4,7 +4,7 @@ use crate::mana_payment::{PHYREXIAN_LIFE, Pip, fixed_mana_units, pips_of};
 use crate::mana_pool::ManaPool;
 use crate::object::{Group, GroupId, ObjectState};
 use crate::qty::Qty;
-use mtg_ir::ability::Ability;
+use mtg_ir::ability::{Ability, ActivationRestriction};
 use mtg_ir::cost::Cost;
 use mtg_ir::mana::{ManaColor, ManaCost};
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
@@ -358,7 +358,9 @@ impl Game {
     }
 
     pub fn next_mana_decision(&self) -> Option<Decision> {
-        let step = self.next_mana_step()?;
+        let Some(step) = self.next_mana_step() else {
+            return self.next_convoke_decision();
+        };
         Some(Decision::ActivateAbility {
             group_id: step.group,
             ability_index: step.ability_index,
@@ -504,7 +506,9 @@ impl Game {
         spell: Option<GroupId>,
         without: Option<GroupId>,
     ) -> Stock {
-        let spell_in_hand = spell.is_some_and(|card| self.players[seat].hand.find(card).is_some());
+        let spell_in_hand = spell.is_some_and(|card| {
+            self.players[seat].hand.find(card).is_some() && !self.is_being_cast(card)
+        });
         let mut stock = Stock {
             permanents: Vec::new(),
             cards: self
@@ -573,13 +577,20 @@ impl Game {
                 let Ability::Activated {
                     costs,
                     effects,
+                    restrictions,
                     is_mana_ability: true,
-                    ..
+                    keyword,
                 } = ability
                 else {
                     continue;
                 };
-                let costs = self.activation_costs(group, costs, true);
+                if self
+                    .restriction_blocker(seat, group, index, restrictions, *keyword)
+                    .is_some()
+                {
+                    continue;
+                }
+                let costs = self.activation_costs(group, costs, true, None);
                 let Some((input, life, wants)) = self.cost_by_hand(seat, group, &costs) else {
                     continue;
                 };
@@ -626,6 +637,12 @@ impl Game {
                         }
                     })
                     .collect();
+                let once_each = restrictions.iter().any(|r| {
+                    matches!(
+                        r,
+                        ActivationRestriction::OncePerTurn | ActivationRestriction::OnlyOnce
+                    )
+                });
                 let uses_up = costs
                     .iter()
                     .any(|c| matches!(c, Cost::Tap | Cost::SacrificeSelf));
@@ -636,7 +653,9 @@ impl Game {
                 } else if !new.is_empty() && uses > 0 {
                     sources.push(Source {
                         group: group.id,
-                        uses: if wants.is_empty() {
+                        uses: if once_each {
+                            uses
+                        } else if wants.is_empty() {
                             MOST_USES_OF_A_FREE_UNTAPPED_ABILITY
                         } else {
                             MOST_USES_OF_A_TAKING_UNTAPPED_ABILITY
@@ -795,11 +814,10 @@ impl Game {
                 "The cost cannot be paid".to_string(),
             ));
         }
-        let mut checkpoint = self.clone();
-        checkpoint.cast_checkpoint = None;
-        checkpoint.decision_log = Vec::new();
-        checkpoint.declaring_attackers.clear();
-        self.cast_checkpoint = Some(Box::new(checkpoint));
+        self.keep_cast_checkpoint();
+        if let Some(checkpoint) = self.cast_checkpoint.as_mut() {
+            checkpoint.declaring_attackers.clear();
+        }
         self.pending_cast = Some(PendingCast {
             action: Some(Box::new(PaidAction {
                 decision: action.clone(),
@@ -819,7 +837,7 @@ impl Game {
         &mut self,
         paid: PaidAction,
     ) -> Result<crate::game::DecisionOutcome, DecisionError> {
-        self.pending_cast = None;
+        self.paid_x = self.pending_cast.take().and_then(|cast| cast.x_value);
         self.pending_request.clone_from(&paid.request);
         self.cost_prepaid = true;
         let logged = self.decision_log.len();

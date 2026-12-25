@@ -1,0 +1,37 @@
+rule 702.122e
+title A Vehicle becomes crewed when its crew ability resolves
+
+card "Test Rig" {2} Artifact - Vehicle 6/6: Whenever this Vehicle becomes crewed, you gain 3 life.\nCrew 2
+card "Test Duo" {2} Artifact - Vehicle 6/6: Whenever this Vehicle becomes crewed, if it was crewed by exactly two creatures, you gain 5 life.\nCrew 2
+card "Test Mate" {1}{W} Creature - Human 1/1
+card "Test Big" {1}{W} Creature - Human 2/2
+
+test "it triggers at the resolution, each time"
+    given seat 1 battlefield: Test Rig x2, Test Big x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rig
+    then seat 1 life is 20
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 20
+    when all pass
+    then seat 1 life is 23
+    when seat 1 activates Test Rig
+    and all pass
+    then seat 1 life is 26
+
+test "two creatures crewed it"
+    given seat 1 battlefield: Test Duo x1, Test Mate x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Duo
+    and all pass
+    then seat 1 life is 25
+
+test "the condition counts only the crew of the ability that resolved"
+    given seat 1 battlefield: Test Duo x1, Test Big x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Duo
+    and all pass
+    and seat 1 activates Test Duo
+    and all pass
+    then seat 1 life is 20

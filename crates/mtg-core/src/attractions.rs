@@ -38,11 +38,20 @@ impl Game {
         if self.attraction_decks[seat].is_empty() {
             return;
         }
+        let candidate = crate::object::Group::new(
+            crate::object::GroupId(0),
+            Qty::ONE,
+            self.attraction_decks[seat][0].clone(),
+        );
+        if self.cant_enter_battlefield(&candidate, seat) {
+            return;
+        }
         let state: ObjectState = self.attraction_decks[seat].remove(0);
         let new_gid = self.gen_group_id();
         let gid = self
             .command
             .insert(state, Qty::ONE, crate::PilePin::Unpinned, new_gid);
+        let prev_events = self.game_events.len();
         self.apply_and_execute_event(PendingEvent::ZoneChange {
             under: None,
             object: gid,
@@ -50,6 +59,20 @@ impl Game {
             to: ZoneId::Battlefield,
             qty: Qty::ONE,
         });
+        let entered_battlefield =
+            self.game_events[prev_events..]
+                .iter()
+                .find_map(|ev| match ev.kind {
+                    crate::events::GameEventKind::ZoneChange {
+                        object,
+                        from: ZoneId::Command,
+                        to: ZoneId::Battlefield,
+                    } => Some(object),
+                    _ => None,
+                });
+        if let Some(object) = entered_battlefield {
+            self.keyword_action_done(mtg_ir::KeywordAction::OpenAttraction, seat, Some(object));
+        }
     }
 
     pub(crate) fn astrotorium_redirect(&self, event: PendingEvent) -> PendingEvent {

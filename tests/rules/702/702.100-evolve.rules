@@ -1,0 +1,127 @@
+rule 702.100a
+rule 702.100b
+rule 702.100c
+rule 702.100d
+title Evolve gives a +1/+1 counter when a bigger creature enters
+
+card "Test Newt" {0} Creature - Salamander 1/2: Evolve
+card "Test Twin Newt" {0} Creature - Salamander 1/2: Evolve\nEvolve
+card "Test Herald Newt" {0} Creature - Salamander 1/2: Evolve\nWhenever this creature evolves, you gain 3 life.
+card "Test Frozen Newt" {0} Creature - Salamander 1/2: Evolve\nThis creature can't have counters put on it.\nWhenever this creature evolves, you gain 3 life.
+card "Test Tall" {0} Creature - Giant 2/1: Trample
+card "Test Broad" {0} Creature - Wall 0/3: Defender
+card "Test Equal" {0} Creature - Bear 1/2: Vigilance
+card "Test Shrink" {0} Instant: Target creature gets -9/-0 until end of turn.
+card "Test Mentor" {0} Enchantment: Creature tokens you control have evolve.
+card "Test Brood" {0} Sorcery: Create two 1/1 green Insect creature tokens.
+card "Test Statue" {0} Artifact - Vehicle 1/1: Evolve\nCrew 1
+
+test "a creature with greater power gives a counter"
+    given seat 1 battlefield: Test Newt x1
+    and seat 1 hand: Test Tall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tall
+    and all pass
+    then Test Newt has 1 +1/+1 counters
+    and Test Newt is 2/3
+
+test "a creature with greater toughness gives a counter"
+    given seat 1 battlefield: Test Newt x1
+    and seat 1 hand: Test Broad x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Broad
+    and all pass
+    then Test Newt has 1 +1/+1 counters
+
+test "a creature that is no greater gives none"
+    given seat 1 battlefield: Test Newt x1
+    and seat 1 hand: Test Equal x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Equal
+    and all pass
+    then the stack is empty
+    and Test Newt has 0 +1/+1 counters
+
+test "a creature of an opponent gives none"
+    given seat 2 battlefield: Test Newt x1
+    and seat 1 hand: Test Tall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tall
+    and all pass
+    then the stack is empty
+    and Test Newt has 0 +1/+1 counters
+
+test "the comparison is made again when the ability resolves"
+    given seat 1 battlefield: Test Newt x1
+    and seat 1 hand: Test Tall x1, Test Shrink x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tall
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 casts Test Shrink targeting seat 1 "Test Tall"
+    and all pass
+    then the stack is empty
+    and Test Newt has 0 +1/+1 counters
+
+test "each creature of a pile evolves"
+    given seat 1 battlefield: Test Newt x3
+    and seat 1 hand: Test Tall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tall
+    and all pass
+    then the stack is empty
+    and seat 1 has 1 pile of Test Newt
+    and Test Newt is 2/3
+
+test "each instance triggers separately"
+    given seat 1 battlefield: Test Twin Newt x1
+    and seat 1 hand: Test Broad x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Broad
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Twin Newt has 1 +1/+1 counters
+    when all pass
+    then the stack is empty
+    and Test Twin Newt has 1 +1/+1 counters
+
+test "an ability sees that the creature evolved"
+    given seat 1 battlefield: Test Herald Newt x2
+    and seat 1 hand: Test Tall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tall
+    and all pass
+    then the stack is empty
+    and seat 1 life is 26
+
+test "a creature that gets no counter did not evolve"
+    given seat 1 battlefield: Test Frozen Newt x1
+    and seat 1 hand: Test Tall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tall
+    and all pass
+    then the stack is empty
+    and seat 1 life is 20
+    and Test Frozen Newt has 0 +1/+1 counters
+
+test "a permanent that is not a creature does not evolve"
+    given seat 1 battlefield: Test Statue x1
+    and seat 1 hand: Test Tall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tall
+    and all pass
+    then the stack is empty
+    and Test Statue has 0 +1/+1 counters
+
+test "a token that has evolve from another permanent evolves"
+    given seat 1 battlefield: Test Mentor x1
+    and seat 1 hand: Test Brood x1, Test Broad x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brood
+    and all pass
+    and seat 1 casts Test Broad
+    and all pass
+    then the stack is empty
+    and Insect is 2/2

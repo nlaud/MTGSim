@@ -1,4 +1,4 @@
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test as base, expect } from '@playwright/test';
@@ -54,16 +54,8 @@ function hasEnded(server: ChildProcess): boolean {
 async function stop(server: ChildProcess): Promise<void> {
   if (hasEnded(server) || server.pid === undefined) return;
   const exited = new Promise<void>((resolve) => server.once('exit', resolve));
-  try {
-    if (process.platform === 'win32') {
-      execFileSync('taskkill', ['/pid', server.pid.toString(), '/t', '/f'], { stdio: 'ignore' });
-    } else {
-      process.kill(-server.pid, 'SIGTERM');
-    }
-  } catch (error) {
-    if (!hasEnded(server)) throw error;
-    return;
-  }
+  if (process.platform === 'win32') server.kill();
+  else process.kill(-server.pid, 'SIGTERM');
   await exited;
 }
 

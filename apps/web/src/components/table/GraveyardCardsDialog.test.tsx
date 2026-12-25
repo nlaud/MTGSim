@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { GraveyardCardsDialog } from './GraveyardCardsDialog';
-import { exileLabel } from './graveyardCards';
+import { exileLabel, limitHint } from './graveyardCards';
 
 function box(boxes: HTMLElement[], index: number): HTMLElement {
   const found = boxes[index];
@@ -10,10 +10,30 @@ function box(boxes: HTMLElement[], index: number): HTMLElement {
 }
 
 describe('GraveyardCardsDialog', () => {
+  it('draws without a pick and dredges the picked card', () => {
+    const onConfirm = vi.fn();
+    const options = [{ id: 7, name: 'Test Mole', qty: 1, dredge: 2 }];
+    render(<GraveyardCardsDialog options={options} max={1} onConfirm={onConfirm} />);
+    fireEvent.click(screen.getByRole('button', { name: /Draw a card/ }));
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: /Dredge: mill 2 cards/ }));
+    expect(onConfirm.mock.calls).toEqual([[[]], [[7]]]);
+  });
+
   it('labels the answer by how many cards go', () => {
     expect(exileLabel(0)).toBe('Exile none');
+    expect(exileLabel(0, true)).toBe('Exile');
+    expect(limitHint(3, 3)).toBe('Selected: 0 / 3 cards');
+    expect(limitHint(undefined, 2, 0, 1)).toBe('Selected: 1 / 2+ cards');
     expect(exileLabel(1)).toBe('Exile 1 card');
     expect(exileLabel(3)).toBe('Exile 3 cards');
+  });
+
+  it('names what each card pays for with delve', () => {
+    const options = [{ id: 7, name: 'Test Bear', qty: 3 }];
+    render(<GraveyardCardsDialog options={options} delves max={2} onConfirm={vi.fn()} />);
+    expect(screen.getByRole('dialog', { name: /Delve/ })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('Each card pays for {1}. Up to 2 cards.');
   });
 
   it('exiles nothing when no card is chosen', () => {

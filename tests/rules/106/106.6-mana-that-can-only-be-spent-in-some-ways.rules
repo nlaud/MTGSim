@@ -5,6 +5,7 @@ card "Test Spring" Artifact: {T}: Add {G}{G}. Spend this mana only to cast Bear 
 card "Test Cub" {G}{G} Creature - Bear 2/2
 card "Test Tonic" {1}{G} Sorcery: You gain 3 life.
 card "Test Fountain" Artifact: {G}: You gain 1 life.
+card "Test Filter" Artifact: {1}, {T}: Add {R}{R}.
 card "Test Forest" Land - Forest
 
 test "restricted mana is mana of its type in the pool"
@@ -36,6 +37,16 @@ test "restricted mana cannot pay an activation cost"
     given turn 1 main1, seat 1
     when seat 1 activates Test Spring
     then seat 1 cannot activate Test Fountain
+
+test "restricted mana cannot pay for another mana ability"
+    given seat 1 battlefield: Test Spring x1, Test Filter x1, Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Spring
+    then seat 1 cannot activate Test Filter
+    when seat 1 activates Test Forest
+    and seat 1 activates Test Filter
+    then seat 1 has 2 green mana
+    and seat 1 has 2 red mana
 
 test "only the mana without a limit counts toward a spell the limit does not allow"
     given seat 1 battlefield: Test Spring x1, Test Forest x1

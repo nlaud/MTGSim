@@ -1,0 +1,170 @@
+rule 701.50a
+rule 701.50b
+rule 701.50c
+rule 701.50d
+rule 701.50e
+rule 701.50f
+title Conniving draws and discards, adds +1/+1 counters for nonlands, uses LKI, orders multiple connivers, skips 0, and triggers when impossible
+
+card "Test Scout" {0} Creature - Bird 1/1: When this creature enters, it connives.
+card "Test Twin" {0} Creature - Rogue 1/1
+card "Test Order" {0} Sorcery: Each creature you control connives.
+card "Test Deep" {0} Instant: Target creature connives 2.
+card "Test Zero" {0} Instant: Target creature connives 0.
+card "Test Watch" {0} Enchantment: Whenever a creature you control connives, you gain 3 life.
+card "Test Trio" {0} Sorcery: Create three 1/1 colorless Thopter artifact creature tokens.
+card "Test Kill" {0} Instant: Destroy target creature.
+card "Test Draw" {0} Instant: Target creature connives.
+card "Test Spell" {0} Instant: You gain 1 life.
+card "Test Shield" {0} Enchantment: If you would draw a card, exile the top card of your library instead.
+card "Test Plains" Land - Plains
+card "Test Everyone" {0} Sorcery: Each creature connives.
+card "Test Loner" {0} Creature - Rogue 1/1: Whenever ~ connives, you gain 5 life.
+
+test "conniving discards a nonland to add a +1/+1 counter and triggers"
+    given seat 1 library: Test Spell x1
+    and seat 1 battlefield: Test Watch x1
+    and seat 1 hand: Test Scout x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scout
+    and all pass
+    then Test Scout has 1 +1/+1 counters
+    and Test Scout is 2/2
+    and seat 1 graveyard has Test Spell x1
+    and seat 1 life is 23
+
+test "conniving discards a land and adds no counter"
+    given seat 1 library: Test Plains x1
+    and seat 1 battlefield: Test Watch x1
+    and seat 1 hand: Test Scout x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scout
+    and all pass
+    then Test Scout has 0 +1/+1 counters
+    and Test Scout is 1/1
+    and seat 1 graveyard has Test Plains x1
+    and seat 1 life is 23
+
+test "a creature that leaves before it connives still makes its controller draw and discard"
+    given seat 1 library: Test Spell x1
+    and seat 1 hand: Test Scout x1
+    and seat 2 hand: Test Kill x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scout
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then the stack has Test Scout
+    when seat 1 passes priority
+    and seat 2 casts Test Kill targeting seat 1 "Test Scout"
+    and all pass
+    then seat 1 graveyard has Test Scout x1
+    and seat 1 graveyard has Test Spell x1
+
+test "multiple creatures conniving at once let their controller choose the order"
+    given seat 1 library: Test Plains x1, Test Spell x1
+    and seat 1 battlefield: Test Twin x1, Test Scout x1
+    and seat 1 hand: Test Order x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Order
+    and all pass
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test Twin"
+    then Test Twin has 1 +1/+1 counters
+    and Test Scout has 0 +1/+1 counters
+
+test "connive N draws N, discards N, and counts nonland discards"
+    given seat 1 library: Test Plains x1, Test Spell x1
+    and seat 1 battlefield: Test Twin x1
+    and seat 1 hand: Test Deep x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Deep targeting seat 1 "Test Twin"
+    and all pass
+    then Test Twin has 1 +1/+1 counters
+    and seat 1 graveyard has Test Plains x1
+    and seat 1 graveyard has Test Spell x1
+
+test "connive 0 does nothing and does not trigger connive watchers"
+    given seat 1 library: Test Spell x1
+    and seat 1 battlefield: Test Twin x1, Test Watch x1
+    and seat 1 hand: Test Zero x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zero targeting seat 1 "Test Twin"
+    and all pass
+    then Test Twin has 0 +1/+1 counters
+    and seat 1 life is 20
+    and seat 1 library has Test Spell x1
+
+test "conniving triggers even when library and hand are empty"
+    given seat 1 battlefield: Test Watch x1, Test Shield x1
+    and seat 1 hand: Test Scout x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scout
+    and all pass
+    then Test Scout has 0 +1/+1 counters
+    and seat 1 life is 23
+
+test "each creature of a pile of identical tokens connives for itself"
+    given seat 1 library: Test Spell x3
+    and seat 1 hand: Test Order x1, Test Trio x1
+    and seat 1 battlefield: Test Watch x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Trio
+    and all pass
+    and seat 1 casts Test Order
+    and all pass
+    then seat 1 graveyard has Test Spell x3
+    and seat 1 life is 29
+    and Thopter has 1 +1/+1 counters
+
+test "a creature of another player connives with the library of its controller"
+    given seat 2 library: Test Spell x1
+    and seat 2 battlefield: Test Twin x1
+    and seat 1 library: Test Spell x1
+    and seat 1 hand: Test Draw x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Draw targeting seat 2 "Test Twin"
+    and all pass
+    then Test Twin has 1 +1/+1 counters
+    and seat 2 graveyard has Test Spell x1
+    and seat 1 library has Test Spell x1
+
+test "conniving more than one puts a counter for each nonland card discarded"
+    given seat 1 library: Test Spell x2
+    and seat 1 battlefield: Test Twin x1
+    and seat 1 hand: Test Deep x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Deep targeting seat 1 "Test Twin"
+    and all pass
+    then Test Twin has 2 +1/+1 counters
+
+test "the active player connives first when several players have a conniving creature"
+    given seat 1 battlefield: Test Twin x1
+    and seat 1 library: Test Spell x1
+    and seat 2 battlefield: Test Scout x1
+    and seat 2 library: Test Spell x1
+    and seat 2 hand: Test Everyone x1, Test Plains x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Everyone
+    and all pass
+    then seat 2 is asked to discard
+    and seat 1 library has Test Spell x1
+
+test "an ability of a creature that connives ignores other creatures"
+    given seat 1 battlefield: Test Loner x1, Test Twin x1
+    and seat 1 library: Test Spell x2
+    and seat 1 hand: Test Draw x2
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Draw targeting seat 1 "Test Twin"
+    and all pass
+    and seat 1 discards Test Spell
+    and all pass
+    then seat 1 life is 20
+    when seat 1 casts Test Draw targeting seat 1 "Test Loner"
+    and all pass
+    then seat 1 life is 25

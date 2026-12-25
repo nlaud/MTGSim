@@ -1,19 +1,35 @@
+pub(crate) mod activated_keywords;
+pub(crate) mod as_though;
+pub(crate) mod cards_have;
 pub mod condition;
 pub mod cost;
+pub(crate) mod counted;
+pub(crate) mod crews;
+mod cycling;
+pub(crate) mod daybound;
 pub mod effect;
+pub(crate) mod escapes_with;
+pub(crate) mod exert;
+pub(crate) mod keyword_ability;
+pub mod keyword_cost;
+mod keyword_events;
+pub(crate) mod keywords_among;
+pub(crate) mod kicker;
 pub mod layout;
 pub mod object_phrase;
 pub mod replacement;
 pub mod sentence;
 pub mod static_ability;
 pub mod stream;
+pub(crate) mod transform;
 pub mod trigger;
+pub(crate) mod vote;
 
 pub use cost::parse_costs;
 pub use effect::clause::parse_verb_clause;
 pub use effect::{parse_sentence, parse_sentences};
 pub use object_phrase::{parse_noun_phrase, parse_value, parse_value_expression};
-pub use sentence::{parse_line, try_parse_keyword_line};
+pub use sentence::{parse_line, try_parse_keyword_line, try_parse_keyword_line_full};
 pub use stream::TokenStream;
 
 pub const GRAMMAR_MODULES: &[&str] = &[

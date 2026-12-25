@@ -78,10 +78,9 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await sitDown(page, me);
 
     await clickHandCard(page, 'Synthetic Inscription');
-    const face = page.getByRole('dialog', { name: /Choose face/i });
-    await expect(face).toBeVisible();
-    await face.getByRole('radio', { name: 'Synthetic Inscription (Kicked)' }).click();
-    await face.getByRole('button', { name: 'Confirm' }).click();
+    const costs = page.getByRole('dialog', { name: /Additional costs/ });
+    await costs.getByRole('checkbox', { name: /Kicker/ }).click();
+    await costs.getByRole('button', { name: 'Cast and pay' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Modes: Synthetic Inscription' });
     await expect(dialog.getByText('Choose any number', { exact: true })).toBeVisible();
@@ -214,7 +213,7 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await expect(page.locator('.outside-hand')).toHaveCount(0);
   });
 
-  test('a sacrifice cost takes a quantity from a pile', async ({ page }) => {
+  test('a sacrifice cost takes one creature from a pile with one click', async ({ page }) => {
     const { me } = await startSandboxGame(page, [SACRIFICE_DECK, SACRIFICE_DECK], {
       needs: [CARD.altar],
     });
@@ -230,10 +229,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     const squires = tile(page, 'viewer', 'Synthetic Squire');
     await expect(squires).toHaveClass(/target-legal/);
     await squires.click();
-    const howMany = page.getByRole('dialog', { name: 'Sacrifice Synthetic Squire' });
-    await expect(howMany.getByLabel('How many Synthetic Squire')).toHaveValue('1');
-    await takeScreenshot(page, 'phase4-sacrifice-pile.png');
-    await howMany.getByRole('button', { name: 'Sacrifice 1' }).click();
     await expect(status).toHaveText('Sacrifice 1: creature (1/1 chosen)');
     await expect(squires.locator('.badge-picked')).toHaveText('1 chosen');
     await expect(squires).toHaveClass(/picked/);

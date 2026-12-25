@@ -1,0 +1,67 @@
+rule 702.81a
+title Retrace casts a card from the graveyard for a land card from the hand
+
+card "Test Growth" {R} Sorcery: You gain 2 life.\nRetrace
+card "Test Sprout" {R} Creature - Elemental 1/1
+card "Test Orchard" {0} Enchantment: During your turn, each creature card in your graveyard has retrace.
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "it costs its mana cost and a land card, again and again"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 graveyard: Test Growth
+    and seat 1 hand: Test Mountain x2, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Growth
+    then seat 1 graveyard has Test Mountain x1
+    and seat 1 hand has Test Mountain x1
+    and seat 1 hand has Test Bear x1
+    when all pass
+    then seat 1 graveyard has Test Growth x1
+    when seat 1 casts Test Growth
+    and all pass
+    then seat 1 life is 24
+    and seat 1 graveyard has Test Growth x1
+    and seat 1 battlefield has Test Mountain tapped x2
+
+test "without a land card it cannot be cast"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 graveyard: Test Growth
+    and seat 1 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Growth
+
+test "without the mana it cannot be cast"
+    given seat 1 graveyard: Test Growth
+    and seat 1 hand: Test Mountain x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Growth
+
+test "from the hand it costs only its mana cost"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Growth x1, Test Mountain x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Growth
+    and all pass
+    then seat 1 hand has Test Mountain x1
+    and seat 1 life is 22
+
+test "it keeps the timing of the card, and only its owner can use it"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 1 graveyard: Test Growth
+    and seat 1 hand: Test Mountain x1
+    and seat 2 hand: Test Mountain x1
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    then seat 1 cannot cast Test Growth
+
+test "a permanent gives retrace to creature cards"
+    given seat 1 battlefield: Test Mountain x1, Test Orchard x1
+    and seat 1 graveyard: Test Sprout
+    and seat 1 hand: Test Mountain x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sprout
+    and all pass
+    then seat 1 battlefield has Test Sprout x1
+    and seat 1 graveyard has Test Mountain x1

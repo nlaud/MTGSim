@@ -1,0 +1,161 @@
+rule 301.5c
+rule 702.151a
+rule 702.151b
+title Reconfigure attaches an Equipment creature to another creature, and it is not a creature while attached
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Rat" {2} Artifact Creature - Equipment Rat 1/1: Trample\nEquipped creature gets +2/+5 and has trample.\nReconfigure {2}
+card "Test Fox" {2} Artifact Creature - Equipment Fox 2/1: Whenever ~ or equipped creature attacks, you gain 3 life.\nReconfigure {1}
+card "Test Crow" {2} Artifact Creature - Equipment Bird 1/1: As long as ~ is attached to a creature, creatures you control get +3/+0.\nReconfigure {1}
+card "Test Elk" {2}{G} Creature - Elk 3/3
+card "Test Club" {2} Artifact Creature - Equipment Golem 1/1: Equip {1}
+card "Test Doom" {0} Instant: Destroy target creature.
+card "Test Blank" {0} Instant: Target artifact loses all abilities until end of turn.
+card "Test Spark" {0} Instant: Target artifact becomes an artifact creature until end of turn.
+
+test "it attaches to another creature and stops being a creature"
+    given seat 1 battlefield: Test Wastes x4, Test Rat x1, Test Bear x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rat targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test Rat is attached to Test Bear
+    and Test Bear is 4/7
+    and seat 1 "Test Bear" has the keyword trample
+    then seat 1 is refused casting Test Doom targeting seat 1 "Test Rat"
+
+test "only another creature of the same player is a target"
+    given seat 1 battlefield: Test Wastes x4, Test Rat x1, Test Bear x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rat
+    then the legal targets for target 1 are seat 1 "Test Bear"
+
+test "it can be unattached only while it is attached, and is a creature again"
+    given seat 1 battlefield: Test Wastes x4, Test Rat x1, Test Bear x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Rat ability 3
+    when seat 1 activates Test Rat targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 activates Test Rat ability 3
+    and seat 1 pays automatically
+    and all pass
+    then Test Rat is not attached
+    and Test Rat is 1/1
+    and Test Bear is 2/2
+    when seat 1 casts Test Doom targeting seat 1 "Test Rat"
+    and all pass
+    then seat 1 graveyard has Test Rat x1
+
+test "its two abilities say what they do"
+    given seat 1 battlefield: Test Rat x1
+    given turn 1 main1, seat 1
+    then an ability of "Test Rat" says: {2}: Attach ~ to another creature you control.
+    and an ability of "Test Rat" says: {2}: Unattach ~.
+
+test "it moves from one creature to another"
+    given seat 1 battlefield: Test Wastes x4, Test Rat x1, Test Bear x1, Test Elk x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rat targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 activates Test Rat targeting seat 1 "Test Elk"
+    and seat 1 pays automatically
+    and all pass
+    then Test Rat is attached to Test Elk
+    and Test Bear is 2/2
+    and Test Elk is 5/8
+
+test "when its creature dies it stays and is a creature again"
+    given seat 1 battlefield: Test Wastes x4, Test Rat x1, Test Bear x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rat targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    then Test Rat is not attached
+    and Test Rat is 1/1
+
+test "one of a pile attaches and the others stay creatures"
+    given seat 1 battlefield: Test Wastes x2, Test Rat x3, Test Bear x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rat targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has 2 piles of Test Rat
+    and seat 1 has 2 piles of Test Bear
+    and seat 1 battlefield has Test Rat x3
+
+test "losing its abilities while attached does not make it a creature"
+    given seat 1 battlefield: Test Wastes x2, Test Rat x1, Test Bear x1
+    and seat 1 hand: Test Blank x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rat targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Blank targeting seat 1 "Test Rat"
+    and all pass
+    then Test Rat is attached to Test Bear
+    and Test Bear is 2/2
+
+test "an effect that makes it a creature while attached unattaches it"
+    given seat 1 battlefield: Test Wastes x2, Test Rat x1, Test Bear x1
+    and seat 1 hand: Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rat targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Spark targeting seat 1 "Test Rat"
+    and all pass
+    then Test Rat is not attached
+    and Test Rat is 1/1
+
+test "it is activated only at sorcery speed"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 2 battlefield: Test Wastes x4, Test Rat x1, Test Bear x1
+    given turn 1 main1, seat 1
+    then seat 2 cannot activate Test Rat
+
+test "a creature Equipment without reconfigure does not attach"
+    given seat 1 battlefield: Test Wastes x4, Test Club x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Club targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test Club is not attached
+
+test "a trigger of it or the equipped creature works for both"
+    given seat 1 battlefield: Test Wastes x4, Test Fox x1, Test Bear x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Fox against seat 2
+    and all pass
+    then seat 1 life is 13
+
+test "the equipped creature attacks and the trigger counts once"
+    given seat 1 battlefield: Test Wastes x4, Test Fox x1, Test Bear x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Fox targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then seat 1 life is 13
+
+test "a condition sees whether it is attached"
+    given seat 1 battlefield: Test Wastes x4, Test Crow x1, Test Bear x1
+    given turn 1 main1, seat 1
+    then Test Bear is 2/2
+    when seat 1 activates Test Crow targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is 5/2

@@ -12,10 +12,16 @@ fn every_stat() -> Vec<PlayerStat> {
         PlayerStat::DilemmasFacedThisTurn,
         PlayerStat::CrimesCommittedThisTurn,
         PlayerStat::ManaSpentOnSpellsThisTurn,
+        PlayerStat::DamageToOpponentsThisTurn,
         PlayerStat::Speed,
         PlayerStat::Monarch,
         PlayerStat::Initiative,
         PlayerStat::RadCounters,
+        PlayerStat::CitysBlessing,
+        PlayerStat::EnduringStory,
+        PlayerStat::ItIsDay,
+        PlayerStat::ItIsNight,
+        PlayerStat::LifeLostThisTurn,
     ];
     for stat in &stats {
         match stat {
@@ -24,11 +30,19 @@ fn every_stat() -> Vec<PlayerStat> {
             | PlayerStat::DescendedThisTurn
             | PlayerStat::DilemmasFacedThisTurn
             | PlayerStat::CrimesCommittedThisTurn
+            | PlayerStat::ExhaustAbilitiesActivatedThisTurn
+            | PlayerStat::NonlandLeftOrWarpedThisTurn
             | PlayerStat::ManaSpentOnSpellsThisTurn
+            | PlayerStat::DamageToOpponentsThisTurn
             | PlayerStat::Speed
             | PlayerStat::Monarch
             | PlayerStat::Initiative
-            | PlayerStat::RadCounters => {}
+            | PlayerStat::RadCounters
+            | PlayerStat::CitysBlessing
+            | PlayerStat::EnduringStory
+            | PlayerStat::ItIsDay
+            | PlayerStat::ItIsNight
+            | PlayerStat::LifeLostThisTurn => {}
         }
     }
     stats

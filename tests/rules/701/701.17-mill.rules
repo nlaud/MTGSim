@@ -1,0 +1,29 @@
+rule 701.17b
+title A player mills as many cards as they can and cannot pay a mill cost they cannot finish
+
+card "Test Card" {0} Artifact
+card "Test Churn" {0} Sorcery: Target player mills five cards.
+card "Test Millkin" {0} Artifact Creature - Construct 0/1: {T}, Mill a card: Add {C}.
+
+test "milling more cards than are in the library mills as many as possible"
+    given seat 1 hand: Test Churn x1
+    and seat 2 library: Test Card x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Churn targeting seat 2
+    and all pass
+    then seat 2 graveyard has Test Card x2
+    and seat 2 library is empty
+
+test "a player cannot pay a mill cost with an empty library"
+    given seat 1 battlefield: Test Millkin x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Millkin
+
+test "a player pays a mill cost with the top card of their library"
+    given seat 1 battlefield: Test Millkin x1
+    and seat 1 library: Test Card x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Millkin
+    then seat 1 graveyard has Test Card x1
+    and seat 1 library has Test Card x1
+    and seat 1 has 1 colorless mana

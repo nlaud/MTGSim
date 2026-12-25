@@ -1,0 +1,146 @@
+rule 702.113a
+rule 702.113b
+title Awaken turns a land into a creature when its cost was paid, and asks for that land only then
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Isle" Land - Island
+card "Test Sweep" {1} Sorcery: Destroy target creature.\nAwaken 3 - {3}
+card "Test Lesson" {1} Sorcery: You gain 4 life.\nAwaken 2 - {2}
+card "Test Tutor" {0} Sorcery: Return target card with awaken from your graveyard to your hand.
+card "Test Boon" {0} Enchantment: If one or more counters would be put on a permanent you control, twice that many of those counters are put on it instead.
+card "Test Twin" {0} Instant: Copy target sorcery spell you control.
+card "Test Quake" {0} Instant: Destroy target land.
+card "Test Vent" {0} Instant: Destroy target Elemental.
+card "Test Hand" {0} Enchantment: If you would put one or more +1/+1 counters on a permanent, put twice that many instead.
+card "Test Zap" {0} Instant: Destroy target creature.
+card "Test Wall" {0} Creature - Wall 0/9
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "the awakened land is a creature with haste and still a land"
+    given seat 1 battlefield: Test Wastes x3, Test Isle x2
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Sweep x1
+    and seat 2 hand: Test Quake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Sweep (Awaken)" targeting seat 2 "Test Bear" and seat 1 "Test Isle"
+    and all pass
+    then seat 2 graveyard has Test Bear x1
+    and seat 1 has 2 piles of Test Isle
+    when seat 1 passes priority
+    and seat 2 casts Test Quake targeting seat 1 "Test Isle"
+    and all pass
+    then seat 1 graveyard has Test Sweep x1, Test Isle x1
+
+test "a land that was played this turn attacks as soon as it is awakened, and no other land does"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Lesson x1, Test Isle x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Isle
+    and seat 1 casts "Test Lesson (Awaken)" targeting seat 1 "Test Isle"
+    and all pass
+    then seat 1 life is 24
+    when the game reaches turn 1 declareattackers
+    then seat 1 is refused attacking with Test Wastes x1
+    when seat 1 attacks with Test Isle x1
+    and all pass
+    then seat 2 life is 18
+
+test "the awakened land is an Elemental"
+    given seat 1 battlefield: Test Wastes x3, Test Isle x1
+    and seat 1 hand: Test Lesson x1, Test Vent x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Lesson (Awaken)" targeting seat 1 "Test Isle"
+    and all pass
+    and seat 1 casts Test Vent targeting seat 1 "Test Isle"
+    and all pass
+    then seat 1 graveyard has Test Isle x1, Test Lesson x1, Test Vent x1
+
+test "effects that change how many counters a player puts see them"
+    given seat 1 battlefield: Test Wastes x2, Test Isle x1, Test Hand x1
+    and seat 1 hand: Test Lesson x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Lesson (Awaken)" targeting seat 1 "Test Isle"
+    and all pass
+    then Test Isle is 4/4
+
+test "without the awaken cost the spell has no land to target"
+    given seat 1 battlefield: Test Wastes x3, Test Bear x1
+    and seat 1 hand: Test Lesson x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lesson
+    and all pass
+    then seat 1 life is 24
+    when the game reaches turn 1 declareattackers
+    then seat 1 is refused attacking with Test Wastes x1
+
+test "the awaken cost can be chosen only with a land of its caster to target"
+    given seat 2 battlefield: Test Isle x1
+    and seat 1 hand: Test Lesson x1
+    given turn 1 main1, seat 1
+    and seat 1 mana C: 3
+    then seat 1 cannot cast "Test Lesson (Awaken)"
+    when seat 1 casts Test Lesson
+    and all pass
+    then seat 1 life is 24
+    and seat 1 has 2 colorless mana
+
+test "the rest of the spell happens when the land is gone"
+    given seat 1 battlefield: Test Wastes x4, Test Isle x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Sweep x1
+    and seat 2 hand: Test Quake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Sweep (Awaken)" targeting seat 2 "Test Bear" and seat 1 "Test Isle"
+    and seat 1 passes priority
+    and seat 2 casts Test Quake targeting seat 1 "Test Isle"
+    and all pass
+    then seat 2 graveyard has Test Bear x1, Test Quake x1
+    and seat 1 graveyard has Test Isle x1, Test Sweep x1
+
+test "the land is awakened when the other target is gone"
+    given seat 1 battlefield: Test Wastes x4, Test Isle x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Sweep x1, Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Sweep (Awaken)" targeting seat 2 "Test Bear" and seat 1 "Test Isle"
+    and seat 1 casts Test Zap targeting seat 2 "Test Bear"
+    and all pass
+    then Test Isle is 3/3
+
+test "effects that change the number of counters see them"
+    given seat 1 battlefield: Test Wastes x2, Test Isle x1, Test Boon x1
+    and seat 1 hand: Test Lesson x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Lesson (Awaken)" targeting seat 1 "Test Isle"
+    and all pass
+    then Test Isle is 4/4
+
+test "a copy of the spell awakens a land too"
+    given seat 1 battlefield: Test Wastes x2, Test Isle x1
+    and seat 1 hand: Test Lesson x1, Test Twin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Lesson (Awaken)" targeting seat 1 "Test Isle"
+    and seat 1 casts Test Twin targeting seat 1 "Test Lesson"
+    and all pass
+    then seat 1 life is 28
+    and Test Isle is 4/4
+
+test "the land stays a creature in later turns"
+    given seat 1 battlefield: Test Wastes x2, Test Isle x1
+    and seat 1 hand: Test Lesson x1
+    and seat 1 library: Test Wall x5
+    and seat 2 library: Test Wall x5
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Lesson (Awaken)" targeting seat 1 "Test Isle"
+    and all pass
+    given turn 3 main1, seat 1
+    then Test Isle is 2/2
+
+test "a card with awaken can be named by another effect"
+    given seat 1 graveyard: Test Lesson x1, Test Quake x1
+    and seat 1 hand: Test Tutor x1
+    given turn 1 main1, seat 1
+    then seat 1 is refused casting Test Tutor targeting seat 1 "Test Quake"
+    when seat 1 casts Test Tutor targeting seat 1 "Test Lesson"
+    and all pass
+    then seat 1 hand has Test Lesson x1

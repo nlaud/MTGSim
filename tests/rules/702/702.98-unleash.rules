@@ -1,0 +1,97 @@
+rule 702.98a
+title Unleash trades the ability to block for a +1/+1 counter
+
+card "Test Brawler" {0} Creature - Ogre 2/2: Unleash
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Growth" {0} Instant: Put a +1/+1 counter on target creature.
+card "Test Ox" {0} Creature - Ox 3/3
+card "Test Riot" {0} Enchantment: Creatures you control have unleash.
+card "Test Doubler" {0} Enchantment: If you would put one or more +1/+1 counters on a permanent, put twice that many instead.
+card "Test Caller" {0} Sorcery: Create two tokens that are copies of target creature.
+
+test "its controller chooses as it enters"
+    given seat 1 hand: Test Brawler x2
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Brawler
+    and all pass
+    then seat 1 is asked to choose option
+    when seat 1 chooses option 0
+    then Test Brawler is 3/3
+    and Test Brawler has 1 +1/+1 counters
+    when seat 1 casts Test Brawler
+    and all pass
+    and seat 1 chooses option 1
+    then seat 1 has 2 piles of Test Brawler
+
+test "with a +1/+1 counter it cannot block"
+    given seat 2 battlefield: Test Brawler x1 counters +1/+1: 1, Test Ox x1
+    and seat 1 battlefield: Test Bear x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 cannot block with Test Brawler
+
+test "without the counter it can block until it gets one"
+    given seat 2 battlefield: Test Brawler x2
+    and seat 2 hand: Test Growth x1
+    and seat 1 battlefield: Test Bear x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Growth targeting seat 2 "Test Brawler"
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 is refused blocking Test Bear with Test Brawler x2
+    when seat 2 blocks Test Bear with Test Brawler
+    then the stack is empty
+
+test "a creature that is given unleash cannot block with its counter"
+    given seat 2 battlefield: Test Riot x1, Test Ox x1 counters +1/+1: 1, Test Bear x1
+    and seat 1 battlefield: Test Bear x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 cannot block with Test Ox
+
+test "a creature that is given unleash is asked as it enters"
+    given seat 1 battlefield: Test Riot x1
+    and seat 1 hand: Test Bear x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Bear
+    and all pass
+    and seat 1 chooses option 0
+    then Test Bear has 1 +1/+1 counters
+
+test "the counter counts for effects that change the number of counters"
+    given seat 1 battlefield: Test Doubler x1
+    and seat 1 hand: Test Brawler x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Brawler
+    and all pass
+    and seat 1 chooses option 0
+    then Test Brawler has 2 +1/+1 counters
+
+test "each of two tokens asks on its own"
+    given seat 1 battlefield: Test Brawler x1
+    and seat 1 hand: Test Caller x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Caller targeting seat 1 "Test Brawler"
+    and all pass
+    and seat 1 chooses option 0
+    and seat 1 chooses option 1
+    then seat 1 battlefield has Test Brawler x3
+    and seat 1 has 3 piles of Test Brawler
+
+test "a counter of another kind does not stop it from blocking"
+    given seat 2 battlefield: Test Brawler x1 counters charge: 1
+    and seat 1 battlefield: Test Bear x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Bear with Test Brawler
+    then the stack is empty

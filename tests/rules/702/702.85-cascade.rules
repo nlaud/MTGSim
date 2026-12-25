@@ -1,0 +1,196 @@
+rule 702.85a
+rule 702.85b
+rule 702.85c
+title Cascade exiles cards until a nonland card that costs less, and may cast it for free
+
+card "Test Rapids" {3} Sorcery: You gain 1 life.\nCascade
+card "Test Twin Rapids" {3} Sorcery: You gain 1 life.\nCascade, cascade
+card "Test Rill" {X}{X} Sorcery: You gain 1 life.\nCascade
+card "Test Drip" {0} Sorcery: You gain 1 life.\nCascade
+card "Test Flood Gate" {0} Enchantment: Each creature spell you cast has cascade.
+card "Test Shipwright" {0} Creature - Human 1/1: As you cascade, you may put a land card from among those cards onto the battlefield tapped.
+card "Test Field" Land
+card "Test Salmon" {3} Creature - Fish 3/3
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Heavy" {3} Artifact
+card "Test Light" {2} Artifact
+card "Test Mote" {1} Artifact
+card "Test Knight" {1} Creature - Human Knight 2/2
+card "Test Charge" {4} Instant - Adventure: You gain 7 life.
+card "Test Spring" {X} Sorcery: You gain X life.
+card "Test Fork" {2} Instant: Choose one or both -\n• Destroy target artifact.\n• Destroy target enchantment.
+multiface adventure "Test Knight // Test Charge" = "Test Knight" + "Test Charge"
+
+test "lands and cards of the same mana value or more are passed over, and the hit is cast for free"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Rapids x1
+    and seat 1 library: Test Mote x1, Test Light x1, Test Heavy x1, Test Wastes x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rapids
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 is asked to choose optional
+    when seat 1 accepts the optional effect
+    then the stack has Test Light
+    and seat 1 exile is empty
+    when all pass
+    then the stack is empty
+    and seat 1 battlefield has Test Light x1
+    and seat 1 life is 21
+    and seat 1 library has Test Heavy x1
+    and seat 1 library has Test Wastes x1
+    and seat 1 library starts with Test Mote
+
+test "a card that is not cast goes to the bottom with the others"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Rapids x1
+    and seat 1 library: Test Mote x1, Test Light x1, Test Wastes x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rapids
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 declines the optional effect
+    then seat 1 library starts with Test Mote
+    and seat 1 library has Test Light x1
+    and seat 1 library has Test Wastes x1
+    and seat 1 exile is empty
+
+test "each instance triggers on its own"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Twin Rapids x1
+    and seat 1 library: Test Mote x1, Test Light x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Rapids
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and all pass
+    then the stack is empty
+    and seat 1 battlefield has Test Light x1
+    and seat 1 battlefield has Test Mote x1
+
+test "X counts for the mana value of the spell with cascade"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Rill x1
+    and seat 1 library: Test Heavy x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rill
+    and seat 1 chooses X 2
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 battlefield has Test Heavy x1
+
+test "a spell with mana value zero finds nothing and turns the whole library over"
+    given seat 1 hand: Test Drip x1
+    and seat 1 library: Test Mote x2, Test Wastes x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Drip
+    and all pass
+    then the stack is empty
+    and seat 1 exile is empty
+    and seat 1 library has Test Mote x2
+    and seat 1 life is 21
+
+test "only the part that costs less may be cast"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Rapids x1
+    and seat 1 library: Test Knight // Test Charge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rapids
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 battlefield has Test Knight x1
+    and seat 1 life is 21
+
+test "X is zero in a spell cast for free"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Rapids x1
+    and seat 1 library: Test Spring x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rapids
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    then seat 1 is refused choosing X 1
+    when seat 1 chooses X 0
+    and all pass
+    then the stack is empty
+    and seat 1 life is 21
+
+test "a permanent gives cascade to creature spells"
+    given seat 1 battlefield: Test Wastes x3, Test Flood Gate x1
+    and seat 1 hand: Test Salmon x1
+    and seat 1 library: Test Light x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Salmon
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 battlefield has Test Light x1
+    and seat 1 battlefield has Test Salmon x1
+
+test "a permanent lets its controller put a land on the battlefield before the choice to cast"
+    given seat 1 battlefield: Test Wastes x3, Test Shipwright x1
+    and seat 1 hand: Test Rapids x1
+    and seat 1 library: Test Light x1, Test Heavy x1, Test Field x1, Test Wastes x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rapids
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 is asked to choose option
+    when seat 1 chooses option 1
+    then seat 1 battlefield has Test Field tapped x1
+    and seat 1 is asked to choose optional
+    when seat 1 declines the optional effect
+    then seat 1 library has Test Wastes x1
+    and seat 1 library has Test Light x1
+    and seat 1 exile is empty
+
+test "the land may stay with the exiled cards, and it is also asked when nothing can be cast"
+    given seat 1 battlefield: Test Wastes x3, Test Shipwright x2
+    and seat 1 hand: Test Rapids x1
+    and seat 1 library: Test Heavy x1, Test Field x2, Test Wastes x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rapids
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 chooses option 1
+    and seat 1 chooses option 2
+    then seat 1 battlefield has Test Field x1
+    and seat 1 library has Test Field x1
+    and seat 1 library has Test Wastes x1
+    and seat 1 library has Test Heavy x1
+    and seat 1 exile is empty
+
+test "a modal spell without a legal mode is not cast"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Rapids x1
+    and seat 1 library: Test Fork x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rapids
+    and all pass
+    then the stack is empty
+    and seat 1 life is 21
+    and seat 1 library has Test Fork x1
+
+test "a modal spell with one legal mode can be cast"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 2 battlefield: Test Mote x1
+    and seat 1 hand: Test Rapids x1
+    and seat 1 library: Test Fork x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rapids
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 is asked to choose optional

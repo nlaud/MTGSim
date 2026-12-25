@@ -1,0 +1,110 @@
+rule 702.191a
+rule 702.191b
+title Increment grows a creature when more mana is spent on a spell than its power or its toughness
+
+card "Test Pupil" {0} Creature - Human 1/3: Increment
+card "Test Twin Pupil" {0} Creature - Human 1/1: Increment\nIncrement
+card "Test Brute" {0} Creature - Ogre 4/1: Increment
+card "Test Statue" {0} Artifact: Increment
+card "Test Spell" {1} Instant: You gain 1 life.
+card "Test Big Spell" {2} Instant: You gain 1 life.
+card "Test X Spell" {X}{1} Instant: You gain X life.
+card "Test Growth" {0} Instant: Target creature gets +3/+4 until end of turn.
+card "Test Fine" {1} Creature - Human 1/1: Noncreature spells cost {2} more to cast.
+card "Test Wastes" Land: {T}: Add {C}.
+
+test "more mana than the power is enough"
+    given seat 1 battlefield: Test Pupil x1, Test Wastes x3
+    and seat 1 hand: Test Spell x1, Test Big Spell x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spell
+    and seat 1 pays automatically
+    and all pass
+    then Test Pupil is 1/3
+    when seat 1 casts Test Big Spell
+    and seat 1 pays automatically
+    and all pass
+    then Test Pupil is 2/4
+
+test "the mana spent counts and not the mana value"
+    given seat 1 battlefield: Test Pupil x1, Test Fine x1, Test Wastes x3
+    and seat 1 hand: Test Spell x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spell
+    and seat 1 pays automatically
+    and all pass
+    then Test Pupil is 2/4
+
+test "the mana for X counts"
+    given seat 1 battlefield: Test Pupil x1, Test Wastes x4
+    and seat 1 hand: Test X Spell x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test X Spell x 3
+    and seat 1 pays automatically
+    and all pass
+    then Test Pupil is 2/4
+
+test "a spell cast for free does not count"
+    given seat 1 battlefield: Test Pupil x1
+    and seat 1 hand: Test Growth x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Growth targeting seat 1 "Test Pupil"
+    then the stack has Test Growth
+    when all pass
+    then Test Pupil is 4/7
+
+test "the ability looks again as it resolves"
+    given seat 1 battlefield: Test Pupil x1, Test Wastes x2
+    and seat 1 hand: Test Big Spell x1, Test Growth x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Big Spell
+    and seat 1 pays automatically
+    and seat 1 casts Test Growth targeting seat 1 "Test Pupil"
+    and all pass
+    then Test Pupil has 0 +1/+1 counters
+
+test "each instance triggers on its own"
+    given seat 1 battlefield: Test Twin Pupil x1, Test Wastes x4
+    and seat 1 hand: Test Big Spell x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Big Spell
+    and seat 1 pays automatically
+    and all pass
+    then Test Twin Pupil is 2/2
+    when seat 1 casts Test Big Spell
+    and seat 1 pays automatically
+    and all pass
+    then Test Twin Pupil is 2/2
+
+test "each creature of a pile grows"
+    given seat 1 battlefield: Test Pupil x2, Test Wastes x2
+    and seat 1 hand: Test Big Spell x1
+    and seat 2 battlefield: Test Pupil x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Big Spell
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Pupil x2 counters +1/+1: 1
+    and seat 2 "Test Pupil" is 1/3
+
+test "a permanent that is no creature does not grow"
+    given seat 1 battlefield: Test Statue x1, Test Wastes x2
+    and seat 1 hand: Test Big Spell x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Big Spell
+    and seat 1 pays automatically
+    and all pass
+    then Test Statue has 0 +1/+1 counters
+
+test "more mana than the toughness is enough"
+    given seat 1 battlefield: Test Brute x1, Test Wastes x3
+    and seat 1 hand: Test Spell x1, Test Big Spell x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spell
+    and seat 1 pays automatically
+    and all pass
+    then Test Brute is 4/1
+    when seat 1 casts Test Big Spell
+    and seat 1 pays automatically
+    and all pass
+    then Test Brute is 5/2

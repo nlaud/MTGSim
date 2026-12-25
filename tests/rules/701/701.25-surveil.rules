@@ -1,0 +1,87 @@
+rule 701.25a
+rule 701.25b
+rule 701.25c
+rule 701.25d
+title Surveil puts any number of top cards into the graveyard and the rest on top
+
+card "Test Alpha" {0} Artifact
+card "Test Beta" {0} Artifact
+card "Test Lens" {0} Sorcery: Surveil 2.
+card "Test Zero Lens" {0} Sorcery: Surveil 0.
+card "Test Surveil Watcher" {0} Creature - Spirit 1/1: Whenever you surveil, you gain 1 life.
+card "Test Gamma" {0} Artifact
+card "Test Far Sight" {0} Enchantment: You may look at an additional card each time you surveil.
+card "Test Delta" {0} Artifact
+card "Test Surveil" {0} Sorcery: Surveil 3.
+card "Test Draw" {0} Sorcery: Draw a card.
+
+test "surveil puts chosen cards into the graveyard and keeps the rest on top"
+    given seat 1 battlefield: Test Surveil Watcher x1
+    and seat 1 hand: Test Lens x1
+    and seat 1 library: Test Beta x1, Test Alpha x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lens
+    and all pass
+    then seat 1 is asked to surveil
+    when seat 1 arranges top Test Beta and other Test Alpha
+    and all pass
+    then seat 1 graveyard has Test Alpha x1
+    and the top card of seat 1 library is Test Beta
+    and seat 1 life is 21
+
+test "surveil on an empty library still triggers surveil abilities"
+    given seat 1 battlefield: Test Surveil Watcher x1
+    and seat 1 hand: Test Lens x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lens
+    and all pass
+    then seat 1 life is 21
+
+test "surveil 0 produces no surveil event"
+    given seat 1 battlefield: Test Surveil Watcher x1
+    and seat 1 hand: Test Zero Lens x1
+    and seat 1 library: Test Alpha x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zero Lens
+    and all pass
+    then the top card of seat 1 library is Test Alpha
+    and seat 1 life is 20
+
+test "a static ability adding cards to surveil includes those cards in the choice"
+    given seat 1 battlefield: Test Surveil Watcher x1, Test Far Sight x1
+    and seat 1 hand: Test Lens x1
+    and seat 1 library: Test Gamma x1, Test Beta x1, Test Alpha x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lens
+    and all pass
+    then seat 1 is asked to surveil
+    when seat 1 arranges top Test Gamma, Test Beta and other Test Alpha
+    and all pass
+    then seat 1 graveyard has Test Alpha x1
+    and the top card of seat 1 library is Test Gamma
+    and seat 1 life is 21
+
+test "a static ability adding cards to surveil does not trigger on surveil 0"
+    given seat 1 battlefield: Test Surveil Watcher x1, Test Far Sight x1
+    and seat 1 hand: Test Zero Lens x1
+    and seat 1 library: Test Alpha x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zero Lens
+    and all pass
+    then the top card of seat 1 library is Test Alpha
+    and seat 1 life is 20
+
+test "the player puts the cards that stay back on top in any order"
+    given seat 1 library: Test Delta x1, Test Alpha x1, Test Beta x1, Test Gamma x1
+    and seat 1 hand: Test Surveil x1, Test Draw x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Surveil
+    and all pass
+    and seat 1 arranges top Test Gamma, Test Alpha and other Test Beta
+    then seat 1 graveyard has Test Beta
+    and the top card of seat 1 library is Test Gamma

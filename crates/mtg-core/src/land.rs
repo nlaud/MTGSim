@@ -25,9 +25,17 @@ impl Game {
         seat: usize,
         wanted: &mtg_ir::continuous::ContinuousModification,
     ) -> bool {
+        self.library_top_ability_source(seat, wanted).is_some()
+    }
+
+    pub(crate) fn library_top_ability_source(
+        &self,
+        seat: usize,
+        wanted: &mtg_ir::continuous::ContinuousModification,
+    ) -> Option<GroupId> {
         use mtg_ir::ability::Ability;
         let mut hit = None;
-        let found = self.battlefield.groups.iter().any(|g| {
+        self.battlefield.groups.iter().any(|g| {
             self.effective_controller(g) == seat
                 && self
                     .abilities_in_play(g)
@@ -42,10 +50,9 @@ impl Game {
                         matched
                     })
         });
-        if let Some((gid, ab_idx)) = hit {
-            self.record_static_rule_hit_by_group(gid, ab_idx);
-        }
-        found
+        let (gid, ab_idx) = hit?;
+        self.record_static_rule_hit_by_group(gid, ab_idx);
+        Some(gid)
     }
 
     /// The top card of the library of a seat when it is revealed to everyone (rule 401.5).
@@ -60,6 +67,34 @@ impl Game {
             return None;
         }
         self.players[seat].library.top()
+    }
+
+    pub(crate) fn library_top_seen_by(
+        &self,
+        seat: usize,
+        viewer: usize,
+    ) -> Option<&crate::object::Group> {
+        self.revealed_library_top(seat).or_else(|| {
+            let may_look = viewer == self.deciding_seat(seat) || viewer == seat;
+            (may_look
+                && self.pending_cast.is_none()
+                && self.has_library_top_ability(
+                    seat,
+                    &mtg_ir::continuous::ContinuousModification::LookAtTopOfLibrary,
+                ))
+            .then(|| self.players[seat].library.top())
+            .flatten()
+        })
+    }
+
+    pub(crate) fn castable_cards_seen_by(&self, seat: usize, viewer: usize) -> Vec<GroupId> {
+        let mut cards = self.castable_outside_hand_ids(seat);
+        if self.library_top_seen_by(seat, viewer).is_none()
+            && let Some(top) = self.players[seat].library.top()
+        {
+            cards.retain(|card| *card != top.id);
+        }
+        cards
     }
 
     /// A top card that stops being revealed, even for a moment, is a new object when it is
@@ -88,10 +123,13 @@ impl Game {
     ) -> Result<(), DecisionError> {
         let new_split_id = self.gen_group_id();
         let from_graveyard = self.players[seat].graveyard.find(group_id).is_some();
+        let from_exile = self.exile.find(group_id).is_some();
         let split_group = if from_graveyard {
             self.players[seat]
                 .graveyard
                 .split_off(group_id, &Qty::ONE, new_split_id)
+        } else if from_exile {
+            self.exile.split_off(group_id, &Qty::ONE, new_split_id)
         } else {
             self.players[seat]
                 .hand
@@ -100,6 +138,8 @@ impl Game {
         .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
         let from_zone = if from_graveyard {
             ZoneId::Graveyard(seat)
+        } else if from_exile {
+            ZoneId::Exile
         } else {
             ZoneId::Hand(seat)
         };
@@ -117,6 +157,12 @@ impl Game {
             .record(group_id, split_group.state.clone(), from_zone);
 
         let mut battlefield_state = split_group.state;
+        if from_exile {
+            battlefield_state.become_new_object();
+            battlefield_state.controller = crate::object::PlayerId(seat);
+        }
+        battlefield_state.may_cast_by = None;
+        battlefield_state.may_play = None;
         battlefield_state.current_face = face_index;
 
         let enters_as_creature = self
@@ -196,6 +242,8 @@ impl Game {
                 let face_index = self.players[seat]
                     .hand
                     .find(group_id)
+                    .or_else(|| self.exile.find(group_id))
+                    .or_else(|| self.players[seat].graveyard.find(group_id))
                     .and_then(|g| match &g.state.kind {
                         ObjectKind::Card(id) => self.catalog.peek(id),
                         _ => None,

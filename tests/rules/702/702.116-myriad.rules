@@ -1,0 +1,105 @@
+rule 702.116a
+rule 702.116b
+title Myriad makes attacking copies for the other opponents
+
+card "Test Legion" {0} Creature - Human Soldier 2/2: Myriad
+card "Test Twin Legion" {0} Creature - Human Soldier 2/2: Myriad, myriad
+card "Test Guard" {0} Creature - Human Soldier 2/2: Vigilance\nMyriad
+card "Test Sage" {0} Planeswalker - Sage loyalty 4: +1: You gain 1 life.
+card "Test Zap" {0} Instant: Destroy target creature.
+
+test "each other opponent can get a token"
+    given seat 1 battlefield: Test Legion x1
+    and seat 3 life: 20
+    and seat 4 life: 20
+    given turn 5 declare attackers, seat 1
+    when seat 1 attacks with Test Legion against seat 2
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 accepts the optional effect
+    then seat 1 battlefield has Test Legion x3
+    and Test Legion is tapped
+    when all pass
+    and all pass
+    then seat 2 life is 18
+    and seat 3 life is 18
+    and seat 4 life is 18
+    when all pass
+    and all pass
+    then seat 1 battlefield has Test Legion x1
+
+test "the token enters tapped, whatever the attacker does"
+    given seat 1 battlefield: Test Guard x1
+    and seat 3 life: 20
+    given turn 4 declare attackers, seat 1
+    when seat 1 attacks with Test Guard against seat 2
+    and all pass
+    and seat 1 accepts the optional effect
+    then seat 1 battlefield has Test Guard x1 tapped, Test Guard x1 untapped
+
+test "each token is optional"
+    given seat 1 battlefield: Test Legion x1
+    and seat 3 life: 20
+    and seat 4 life: 20
+    given turn 5 declare attackers, seat 1
+    when seat 1 attacks with Test Legion against seat 2
+    and all pass
+    and seat 1 declines the optional effect
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 3 life is 20
+    and seat 4 life is 18
+
+test "one opponent gives no token"
+    given seat 1 battlefield: Test Legion x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Legion against seat 2
+    and all pass
+    then the stack is empty
+    and seat 1 battlefield has Test Legion x1
+
+test "a token can attack a planeswalker"
+    given seat 1 battlefield: Test Legion x1
+    and seat 3 battlefield: Test Sage x1
+    given turn 4 declare attackers, seat 1
+    when seat 1 attacks with Test Legion against seat 2
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 chooses to attack seat 3 "Test Sage"
+    and all pass
+    then seat 3 life is 20
+    and Test Sage has 2 loyalty counters
+
+test "the copy is made also when the creature has left"
+    given seat 1 battlefield: Test Legion x1
+    and seat 2 hand: Test Zap x1
+    and seat 3 life: 20
+    given turn 4 declare attackers, seat 1
+    when seat 1 attacks with Test Legion against seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Zap targeting seat 1 "Test Legion"
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 3 life is 18
+
+test "each creature of a pile and each instance triggers separately"
+    given seat 1 battlefield: Test Twin Legion x2
+    and seat 3 life: 20
+    given turn 4 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Legion x2 against seat 2
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    and seat 1 declines the optional effect
+    then seat 1 battlefield has Test Twin Legion x5
+    when all pass
+    and all pass
+    then seat 2 life is 16
+    and seat 3 life is 14
+    when the game reaches turn 4 main2
+    then seat 1 battlefield has Test Twin Legion x2

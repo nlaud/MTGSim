@@ -3,6 +3,7 @@ use crate::continuous::{ComputedCharacteristics, EffectFilter};
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
 use crate::object::{Group, GroupId, ObjectKind};
+use crate::qty::Qty;
 use mtg_ir::continuous::ContinuousModification;
 use serde::{Deserialize, Serialize};
 
@@ -73,7 +74,10 @@ impl Game {
     }
 
     pub fn art_source_of_object(&self, group_id: GroupId) -> Option<ArtSource> {
-        let group = self.battlefield.find(group_id)?;
+        self.art_source_of_group(self.battlefield.find(group_id)?)
+    }
+
+    pub(crate) fn art_source_of_group(&self, group: &Group) -> Option<ArtSource> {
         if group.state.face_down {
             return None;
         }
@@ -95,7 +99,11 @@ impl Game {
             return Some(art);
         }
         match &group.state.kind {
-            ObjectKind::Token(token) => token.copy_art.as_deref().cloned(),
+            ObjectKind::Token(token) => token
+                .face_up(group.state.current_face)
+                .copy_art
+                .as_deref()
+                .cloned(),
             _ => None,
         }
     }
@@ -105,6 +113,12 @@ impl Game {
         if group.state.face_down {
             return None;
         }
+        self.latest_copy_effect(group)?
+    }
+
+    /// What the latest copy effect on the permanent copies, whether or not the permanent is face
+    /// down. The inner value is empty when the copied object has no art of its own.
+    pub(crate) fn latest_copy_effect(&self, group: &Group) -> Option<Option<ArtSource>> {
         let from_effect = self
             .continuous_effects
             .iter()
@@ -124,7 +138,7 @@ impl Game {
         from_static
             .chain(from_effect)
             .max_by_key(|(timestamp, _)| *timestamp)
-            .and_then(|(_, art)| art)
+            .map(|(_, art)| art)
     }
 
     pub(crate) fn token_from_spell_copy(
@@ -136,7 +150,9 @@ impl Game {
         };
         let def = self.catalog.peek(oracle_id)?;
         let make = |face_state: &crate::object::ObjectState| {
-            let chars = ComputedCharacteristics::from_base(face_state, self.catalog.as_ref());
+            let mut unbestowed = face_state.clone();
+            unbestowed.bestowed = false;
+            let chars = ComputedCharacteristics::from_base(&unbestowed, self.catalog.as_ref());
             let abilities = chars
                 .abilities
                 .into_iter()
@@ -150,6 +166,8 @@ impl Game {
                 colors: chars.colors,
                 power: chars.power,
                 toughness: chars.toughness,
+                loyalty: chars.loyalty,
+                defense: chars.defense,
                 keywords: chars.keywords,
                 abilities,
                 mana_cost: def.active_face(face_state).mana_cost.clone(),
@@ -189,9 +207,28 @@ impl Game {
         Some(made)
     }
 
+    pub(crate) fn last_copiable_values_of(
+        &self,
+        group_id: GroupId,
+    ) -> Option<mtg_ir::CopiableValues> {
+        self.copiable_values_of_group(&self.permanent_as_it_last_was(group_id)?)
+    }
+
+    pub(crate) fn permanent_as_it_last_was(&self, group_id: GroupId) -> Option<Group> {
+        self.battlefield.find(group_id).cloned().or_else(|| {
+            let state = self.lki.get(group_id)?.state.clone();
+            Some(Group::new(group_id, Qty::ONE, state))
+        })
+    }
+
     pub fn copiable_values_of(&self, group_id: GroupId) -> Option<mtg_ir::CopiableValues> {
-        let group = self.battlefield.find(group_id)?;
-        let mut chars = ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref());
+        self.copiable_values_of_group(self.battlefield.find(group_id)?)
+    }
+
+    pub(crate) fn copiable_values_of_group(&self, group: &Group) -> Option<mtg_ir::CopiableValues> {
+        let mut unbestowed = group.state.clone();
+        unbestowed.bestowed = false;
+        let mut chars = ComputedCharacteristics::from_base(&unbestowed, self.catalog.as_ref());
         struct CopyStep {
             timestamp: u64,
             source: GroupId,
@@ -268,35 +305,57 @@ impl Game {
             ObjectKind::Token(token) => token.mana_cost.clone(),
             _ => None,
         };
-        let granter = chars
-            .abilities
-            .iter()
-            .find_map(|entry| {
-                entry
-                    .granter
-                    .filter(|_| crate::granter::needs_granter(&entry.ability))
-            })
-            .map(|g| g.0);
-        let abilities = chars
-            .abilities
-            .into_iter()
-            .map(|entry| entry.ability)
-            .collect();
-        Some(mtg_ir::CopiableValues {
-            granter,
-            name: chars.name,
-            card_types: chars.card_types,
-            supertypes: chars.supertypes,
-            subtypes: chars.subtypes,
-            colors: chars.colors,
-            power: chars.power,
-            toughness: chars.toughness,
-            keywords: chars.keywords,
-            abilities,
+        Some(copiable_values(chars, mana_cost))
+    }
+
+    pub(crate) fn copiable_values_of_card(
+        &self,
+        card: &crate::object::ObjectState,
+    ) -> mtg_ir::CopiableValues {
+        let mana_cost = self
+            .get_card_def(&card.kind)
+            .and_then(|def| def.active_face(card).mana_cost.clone());
+        copiable_values(
+            ComputedCharacteristics::from_base(card, self.catalog.as_ref()),
             mana_cost,
-            enchant: chars.enchant,
-            interchangeable_key: chars.interchangeable_key,
+        )
+    }
+}
+
+fn copiable_values(
+    chars: ComputedCharacteristics,
+    mana_cost: Option<mtg_ir::ManaCost>,
+) -> mtg_ir::CopiableValues {
+    let granter = chars
+        .abilities
+        .iter()
+        .find_map(|entry| {
+            entry
+                .granter
+                .filter(|_| crate::granter::needs_granter(&entry.ability))
         })
+        .map(|g| g.0);
+    let abilities = chars
+        .abilities
+        .into_iter()
+        .map(|entry| entry.ability)
+        .collect();
+    mtg_ir::CopiableValues {
+        granter,
+        name: chars.name,
+        card_types: chars.card_types,
+        supertypes: chars.supertypes,
+        subtypes: chars.subtypes,
+        colors: chars.colors,
+        power: chars.power,
+        toughness: chars.toughness,
+        loyalty: chars.loyalty,
+        defense: chars.defense,
+        keywords: chars.keywords,
+        abilities,
+        mana_cost,
+        enchant: chars.enchant,
+        interchangeable_key: chars.interchangeable_key,
     }
 }
 

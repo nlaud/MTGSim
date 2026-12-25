@@ -1,0 +1,298 @@
+rule 702.21a
+rule 702.21b
+title Ward asks the opponent for its cost, whatever kind of cost it is
+
+card "Test Swamp" Land - Swamp
+card "Test Mountain" Land - Mountain
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Zap" {R} Instant: ~ deals 1 damage to any target.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Relic" {3} Legendary Artifact
+card "Test Mana Warden" {2} Creature - Human 2/2: Ward {2}
+card "Test Life Warden" {2} Creature - Human 2/2: Ward—Pay 2 life.
+card "Test Both Warden" {2} Creature - Human 2/2: Ward—{1}, Pay 2 life.
+card "Test Discard Warden" {2} Creature - Human 2/2: Ward—Discard a card.
+card "Test Sacrifice Warden" {2} Creature - Human 2/2: Ward—Sacrifice a creature.
+card "Test Greedy Warden" {2} Creature - Human 2/2: Ward—Sacrifice two permanents.
+card "Test Value Warden" {2} Creature - Human 2/2: Ward—Sacrifice a permanent with mana value 2 or greater.
+card "Test Evidence Warden" {2} Creature - Human 2/2: Ward—Collect evidence 2.
+card "Test Blight Warden" {2} Creature - Human 2/2: Ward—Blight 1.
+card "Test Power Warden" {2} Creature - Human 2/2: Ward—Pay life equal to ~'s power.
+card "Test Count Warden" {2} Creature - Human 2/2: Ward {X}, where X is the number of creatures you control.
+card "Test Twice Warden" {2} Creature - Human 2/2: Ward {1}\nWard—Pay 2 life.
+card "Test Lord" {2} Creature - Human 2/2: Other creatures you control have ward—pay 1 life.
+card "Test Grow" {G} Instant: Target creature gets +3/+7 until end of turn.
+card "Test Forest" Land - Forest
+
+test "ward asks for mana and lets the spell resolve when it is paid"
+    given seat 1 battlefield: Test Mana Warden x1
+    and seat 2 battlefield: Test Swamp x3
+    and seat 2 hand: Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Mana Warden"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 pays the cost
+    and all pass
+    then seat 1 graveyard has Test Mana Warden x1
+
+test "ward counters the spell when its controller declines to pay"
+    given seat 1 battlefield: Test Mana Warden x1
+    and seat 2 battlefield: Test Swamp x3
+    and seat 2 hand: Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Mana Warden"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 declines to pay the cost
+    then seat 1 battlefield has Test Mana Warden x1
+    and seat 2 graveyard has Test Doom x1
+
+test "ward does not trigger for a spell of the permanent's own controller"
+    given seat 1 battlefield: Test Mana Warden x1, Test Swamp x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test Mana Warden"
+    and seat 1 pays automatically
+    then the stack has Test Doom
+    when all pass
+    then seat 1 graveyard has Test Mana Warden x1
+
+test "ward can ask for life"
+    given seat 1 battlefield: Test Life Warden x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    and seat 2 life: 20
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Life Warden"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 pays the cost
+    and all pass
+    then seat 2 life is 18
+    and seat 1 graveyard has Test Life Warden x1
+
+test "ward with two costs asks for both of them at once"
+    given seat 1 battlefield: Test Both Warden x1
+    and seat 2 battlefield: Test Swamp x2
+    and seat 2 hand: Test Doom x1
+    and seat 2 life: 20
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Both Warden"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 pays the cost
+    and all pass
+    then seat 2 life is 18
+    and seat 1 graveyard has Test Both Warden x1
+
+test "ward with two costs counters the spell when one of them cannot be paid"
+    given seat 1 battlefield: Test Both Warden x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    and seat 2 life: 20
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Both Warden"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 life is 20
+    and seat 1 battlefield has Test Both Warden x1
+
+test "ward can ask for a discard and the payer chooses the card"
+    given seat 1 battlefield: Test Discard Warden x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1, Test Bear x1, Test Cub x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Discard Warden"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 pays the cost
+    and seat 2 discards Test Cub
+    and all pass
+    then seat 1 graveyard has Test Discard Warden x1
+    and seat 2 graveyard has Test Doom x1, Test Cub x1
+    and seat 2 hand has Test Bear x1
+
+test "ward that asks for a discard counters the spell of a player with an empty hand"
+    given seat 1 battlefield: Test Discard Warden x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Discard Warden"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Discard Warden x1
+    and seat 2 graveyard has Test Doom x1
+
+test "ward can ask for a sacrifice and the payer chooses the creature"
+    given seat 1 battlefield: Test Sacrifice Warden x1
+    and seat 2 battlefield: Test Swamp x1, Test Bear x1, Test Cub x1
+    and seat 2 hand: Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Sacrifice Warden"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 pays the cost
+    and seat 2 sacrifices Test Cub
+    and all pass
+    then seat 1 graveyard has Test Sacrifice Warden x1
+    and seat 2 graveyard has Test Doom x1, Test Cub x1
+    and seat 2 battlefield has Test Swamp x1, Test Bear x1
+
+test "ward that asks for two permanents takes them from one pile"
+    given seat 1 battlefield: Test Greedy Warden x1
+    and seat 2 battlefield: Test Swamp x1, Test Cub x5
+    and seat 2 hand: Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Greedy Warden"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 pays the cost
+    and seat 2 sacrifices Test Cub, Test Cub
+    and all pass
+    then seat 1 graveyard has Test Greedy Warden x1
+    and seat 2 battlefield has Test Swamp x1, Test Cub x3
+
+test "ward that asks for a permanent of a quality counters the spell of a player who has none"
+    given seat 1 battlefield: Test Value Warden x1
+    and seat 2 battlefield: Test Swamp x3
+    and seat 2 hand: Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Value Warden"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Value Warden x1
+    and seat 2 battlefield has Test Swamp x3
+
+test "ward can ask to collect evidence"
+    given seat 1 battlefield: Test Evidence Warden x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    and seat 2 graveyard: Test Bear x2
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Evidence Warden"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 pays the cost
+    and seat 2 exiles graveyard Test Bear
+    and all pass
+    then seat 1 graveyard has Test Evidence Warden x1
+    and seat 2 exile has Test Bear x1
+
+test "ward can ask to blight a creature"
+    given seat 1 battlefield: Test Blight Warden x1
+    and seat 2 battlefield: Test Swamp x1, Test Bear x1, Test Cub x1
+    and seat 2 hand: Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Blight Warden"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 pays the cost
+    and seat 2 chooses permanent seat 2 "Test Bear"
+    and all pass
+    then seat 1 graveyard has Test Blight Warden x1
+    and Test Bear has 1 -1/-1 counters
+
+test "ward works out an amount of life as it resolves"
+    given seat 1 battlefield: Test Power Warden x1, Test Forest x1
+    and seat 1 hand: Test Grow x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    and seat 2 life: 20
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Power Warden"
+    and seat 2 pays automatically
+    and seat 2 passes priority
+    and seat 1 casts Test Grow targeting seat 1 "Test Power Warden"
+    and seat 1 pays automatically
+    and all pass
+    when seat 2 pays the cost
+    and all pass
+    then seat 2 life is 15
+    and seat 1 graveyard has Test Power Warden x1, Test Grow x1
+
+test "ward works out X mana as it resolves"
+    given seat 1 battlefield: Test Count Warden x1, Test Bear x2, Test Mountain x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 battlefield: Test Swamp x3
+    and seat 2 hand: Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Count Warden"
+    and seat 2 pays automatically
+    and seat 2 passes priority
+    and seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Doom x1
+    and seat 1 battlefield has Test Count Warden x1, Test Bear x2, Test Mountain x1
+
+test "ward asks for X mana that the opponent can pay"
+    given seat 1 battlefield: Test Count Warden x1, Test Bear x1
+    and seat 2 battlefield: Test Swamp x3
+    and seat 2 hand: Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Count Warden"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 pays the cost
+    and all pass
+    then seat 1 graveyard has Test Count Warden x1
+    and Test Swamp is tapped
+
+test "each ward ability of a permanent triggers by itself"
+    given seat 1 battlefield: Test Twice Warden x1
+    and seat 2 battlefield: Test Swamp x2
+    and seat 2 hand: Test Doom x1
+    and seat 2 life: 20
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Twice Warden"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 pays the cost
+    and all pass
+    when seat 2 pays the cost
+    and all pass
+    then seat 2 life is 18
+    and seat 1 graveyard has Test Twice Warden x1
+
+test "ward given by another permanent works for each creature that has it"
+    given seat 1 battlefield: Test Lord x1, Test Bear x3
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    and seat 2 life: 20
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 declines to pay the cost
+    then seat 1 battlefield has Test Lord x1, Test Bear x3
+    and seat 2 graveyard has Test Doom x1
+
+test "ward uses the last power of a permanent that left the battlefield"
+    given seat 1 battlefield: Test Power Warden x1, Test Swamp x1
+    and seat 1 hand: Test Doom x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    and seat 2 life: 20
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Power Warden"
+    and seat 2 pays automatically
+    and seat 2 passes priority
+    and seat 1 casts Test Doom targeting seat 1 "Test Power Warden"
+    and seat 1 pays automatically
+    and all pass
+    when seat 2 pays the cost
+    then seat 2 life is 18
+
+test "the trigger says on the stack what it costs and does"
+    given seat 1 battlefield: Test Mana Warden x1, Test Discard Warden x1
+    and seat 2 battlefield: Test Swamp x2
+    and seat 2 hand: Test Doom x2
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Mana Warden"
+    and seat 2 pays automatically
+    then the stack entry from "Test Mana Warden" says: Ward {2}: counter the spell or ability unless its controller pays.
+    when seat 2 casts Test Doom targeting seat 1 "Test Discard Warden"
+    and seat 2 pays automatically
+    then the stack entry from "Test Discard Warden" says: Ward - Discard a card: counter the spell or ability unless its controller pays.

@@ -1,0 +1,68 @@
+rule 702.23a
+rule 702.23b
+rule 702.23c
+title Rampage grows the attacker for each blocker after the first
+
+card "Test Mountain" Land - Mountain
+card "Test Brute" {3}{G} Creature - Beast 3/3: Rampage 2
+card "Test Double Brute" {3}{G} Creature - Beast 3/3: Rampage 2\nRampage 1
+card "Test Wall" {1} Creature - Wall 0/6: Defender
+card "Test Zap" {R} Instant: Destroy target creature.
+
+test "one blocker gives nothing and three blockers count twice"
+    given seat 1 battlefield: Test Brute x1, Test Double Brute x1
+    and seat 2 battlefield: Test Wall x4
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Brute against seat 2 and Test Double Brute against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Brute with Test Wall x3 each 3 and Test Double Brute with Test Wall
+    and seat 1 orders triggers 0, 1, 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Brute is 7/7
+    and Test Double Brute is 3/3
+
+test "the bonus counts the blockers when the ability resolves and stays after that"
+    given seat 1 battlefield: Test Brute x1
+    and seat 2 battlefield: Test Wall x3, Test Mountain x2
+    and seat 2 hand: Test Zap x2
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Brute against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Brute with Test Wall x3 each 3
+    and seat 1 passes priority
+    and seat 2 casts Test Zap targeting seat 2 "Test Wall"
+    and seat 2 pays automatically
+    and seat 2 passes priority
+    and seat 1 passes priority
+    then Test Brute is 3/3
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then Test Brute is 5/5
+    when seat 1 passes priority
+    and seat 2 casts Test Zap targeting seat 2 "Test Wall"
+    and seat 2 pays automatically
+    and seat 2 passes priority
+    and seat 1 passes priority
+    then Test Brute is 5/5
+
+test "two instances of rampage each trigger"
+    given seat 1 battlefield: Test Double Brute x1
+    and seat 2 battlefield: Test Wall x2
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Double Brute against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Double Brute with Test Wall x2 each 2
+    and seat 1 orders triggers 0, 1
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Double Brute is 6/6

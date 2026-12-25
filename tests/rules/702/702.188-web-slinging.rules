@@ -1,0 +1,83 @@
+rule 702.188a
+title A web-slinging spell is cast for less while a tapped creature goes back to its owner's hand
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ogre" {3} Creature - Ogre 4/4
+card "Test Elf" {0} Creature - Elf 1/1: {T}: Add {C}.
+card "Test Spider" {5} Legendary Creature - Spider Hero 3/3: Web-slinging {1}\nWhen ~ enters, if they were cast using web-slinging, you gain 3 life.
+card "Test Webbing" {4} Instant: You gain 2 life.\nWeb-slinging {1}
+card "Test Net" {0} Enchantment: Legendary spells you cast have web-slinging {1}.
+card "Test Theft" {0} Creature - Rogue 1/1: When this creature enters, gain control of target creature an opponent controls for as long as you control this creature.
+card "Test Tapper" {0} Sorcery: Tap target creature.
+card "Test Hero" {4} Legendary Creature - Human Hero 4/4
+
+test "a tapped creature returns and the lower cost is paid"
+    given seat 1 battlefield: Test Wastes x1, Test Bear x1, Test Ogre x1
+    and seat 1 hand: Test Spider x1, Test Tapper x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Spider
+    when seat 1 casts Test Tapper targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts "Test Spider (Web-slinging)"
+    then seat 1 hand has Test Bear x1
+    and seat 1 battlefield has Test Ogre x1
+    when all pass
+    then seat 1 battlefield has Test Spider x1
+    and seat 1 life is 23
+
+test "cast for its mana cost nothing returns"
+    given seat 1 battlefield: Test Wastes x5, Test Bear x1
+    and seat 1 hand: Test Spider x1, Test Tapper x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tapper targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Spider
+    and all pass
+    then seat 1 battlefield has Test Bear x1, Test Spider x1
+    and seat 1 life is 20
+
+test "the player picks which of several tapped creatures returns, one of a pile"
+    given seat 1 battlefield: Test Wastes x1, Test Bear x2, Test Ogre x1
+    and seat 1 hand: Test Webbing x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear x2 against seat 2 and Test Ogre against seat 2
+    and seat 1 casts "Test Webbing (Web-slinging)"
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test Bear"
+    and seat 1 pays automatically
+    then seat 1 hand has Test Bear x1
+    when all pass
+    then seat 1 battlefield has Test Bear x1, Test Ogre x1
+
+test "a creature of an opponent does not count, and a stolen one goes to its owner"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 2 battlefield: Test Ogre x1
+    and seat 1 hand: Test Webbing x1, Test Tapper x1, Test Theft x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tapper targeting seat 2 "Test Ogre"
+    and all pass
+    then seat 1 cannot cast Test Webbing
+    when seat 1 casts Test Theft
+    and all pass
+    and seat 1 casts "Test Webbing (Web-slinging)"
+    and all pass
+    then seat 2 hand has Test Ogre x1
+    and seat 1 life is 22
+
+test "an effect can give web-slinging to other spells"
+    given seat 1 battlefield: Test Wastes x1, Test Bear x1, Test Net x1
+    and seat 1 hand: Test Hero x1, Test Tapper x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tapper targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts "Test Hero (Web-slinging)"
+    and all pass
+    then seat 1 battlefield has Test Hero x1
+    and seat 1 hand has Test Bear x1
+
+test "an untapped creature cannot be returned"
+    given seat 1 battlefield: Test Elf x1
+    and seat 1 hand: Test Webbing x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Webbing

@@ -6,7 +6,8 @@ use crate::qty::Qty;
 use crate::resolution::ResolutionContext;
 use crate::triggers::PendingTrigger;
 use crate::zone::{ObjectSnapshot, ZoneId};
-use mtg_ir::effect::{Effect, ExileUntil};
+use mtg_ir::ability::Ability;
+use mtg_ir::effect::{Effect, ExileUntil, LibraryCardDest};
 use mtg_ir::mentions::{Variant, mentions};
 use mtg_ir::target::{TargetFilter, TargetSpec};
 use mtg_ir::trigger::{Condition, EventPattern, PlayerFilter, Trigger, TriggeredAbility};
@@ -20,11 +21,48 @@ static NAMES_SOURCE: LazyLock<Vec<Variant>> = LazyLock::new(|| {
         Variant::of(&Filter::SelfRef),
         Variant::of(&Filter::AttachedToSelf),
         Variant::of(&Filter::CreatedWithSource),
-        Variant::of(&Effect::Attach { target: any }),
+        Variant::of(&Filter::AssimilatedWithSource),
+        Variant::of(&Filter::HauntedBySource),
+        Variant::of(&Effect::ExileHaunting {
+            target: mtg_ir::effect::Affected::Target(any.clone()),
+        }),
+        Variant::of(&Effect::Attach {
+            target: any.clone(),
+        }),
+        Variant::of(&Effect::BecomeCopy {
+            target: any,
+            duration: EffectDuration::default(),
+            becomers: None,
+        }),
         Variant::of(&Effect::Unattach),
+        Variant::of(&Effect::ReturnCrafted),
+        Variant::of(&Effect::KeywordCounters {
+            keyword: mtg_ir::KeywordId::Evolve,
+            count: Value::X,
+        }),
+        Variant::of(&Effect::Backup {
+            target: TargetSpec::single(TargetFilter::AnyTarget),
+            count: Value::X,
+            abilities: Vec::new(),
+        }),
+        Variant::of(&Effect::Monstrosity { count: Value::X }),
+        Variant::of(&Effect::Adapt { count: Value::X }),
+        Variant::of(&Effect::SetClassLevel { level: 0 }),
+        Variant::of(&Effect::BecomeSolved),
+        Variant::of(&Effect::Fabricate { count: Value::X }),
+        Variant::of(&Effect::Pair(mtg_ir::keyword::SoulbondPartner::Entering)),
+        Variant::of(&Effect::Exploit),
+        Variant::of(&Effect::Encode),
+        Variant::of(&Effect::Myriad),
+        Variant::of(&Effect::AttachToCreatedToken),
+        Variant::of(&Effect::PlayExiled { suspended: true }),
+        Variant::of(&Effect::SwapWithAuraInHand),
+        Variant::of(&LibraryCardDest::ExileFaceDown),
         Variant::of(&Effect::ReturnSource {
             from: ZoneKind::Battlefield,
             to: ZoneKind::Battlefield,
+            with_counter: None,
+            under_owner: false,
         }),
         Variant::of(&ExileUntil::SourceLeaves),
         Variant::of(&EffectDuration::WhileSourceOnBattlefield),
@@ -56,7 +94,13 @@ static MAKES_TOKENS: LazyLock<Vec<Variant>> = LazyLock::new(|| {
             exceptions: Vec::new(),
             player: PlayerRef::You,
         }),
-        Variant::of(&Effect::CreateTokenCopyOfLastTarget {
+        Variant::of(&Effect::CreateTokenCopyOfSource {
+            count: Value::X,
+            exceptions: Vec::new(),
+            player: PlayerRef::You,
+        }),
+        Variant::of(&Effect::CreateTokenCopyOf {
+            object: ObjRef::Source,
             count: Value::X,
             exceptions: Vec::new(),
             player: PlayerRef::You,
@@ -66,6 +110,9 @@ static MAKES_TOKENS: LazyLock<Vec<Variant>> = LazyLock::new(|| {
 
 static NAMES_TRIGGERING_OBJECT: LazyLock<[Variant; 1]> =
     LazyLock::new(|| [Variant::of(&ObjRef::Triggering)]);
+
+static NAMES_EVENT_AMOUNT: LazyLock<[Variant; 1]> =
+    LazyLock::new(|| [Variant::of(&Value::EventAmount)]);
 
 static READS_EVENT: LazyLock<[Variant; 5]> = LazyLock::new(|| {
     [
@@ -87,16 +134,72 @@ fn makes_tokens(effects: &[Effect]) -> bool {
     mentions(effects, &MAKES_TOKENS)
 }
 
-fn makes_linked_tokens(state: &ObjectState) -> bool {
-    matches!(&state.kind, ObjectKind::Ability(ability) if makes_tokens(&ability.effects))
-}
-
 fn names_triggering_object(effects: &[Effect]) -> bool {
     mentions(effects, &*NAMES_TRIGGERING_OBJECT)
 }
 
+fn mentions_in(ability: &TriggeredAbility, variants: &[Variant]) -> bool {
+    mentions(&ability.effects, variants) || mentions(&ability.intervening_if, variants)
+}
+
 fn reads_event(ability: &TriggeredAbility) -> bool {
-    mentions(&ability.effects, &*READS_EVENT) || mentions(&ability.intervening_if, &*READS_EVENT)
+    mentions_in(ability, &*READS_EVENT)
+}
+
+pub(crate) fn as_one_of_equal_abilities(state: &ObjectState) -> ObjectState {
+    const ANY_OF_THE_PILE: GroupId = GroupId(0);
+    let mut state = state.clone();
+    if let ObjectKind::Ability(ability) = &mut state.kind {
+        if !names_triggering_object(&ability.effects)
+            && let Some(object) = ability
+                .trigger_context
+                .as_mut()
+                .and_then(|context| context.triggering_object.as_mut())
+        {
+            object.old_group_id = ANY_OF_THE_PILE;
+        }
+        if !names_source(&ability.effects) {
+            ability.source_group_id = ANY_OF_THE_PILE;
+            if let Some(snapshot) = &mut ability.source_snapshot {
+                snapshot.old_group_id = ANY_OF_THE_PILE;
+                snapshot.state.activations_this_turn.clear();
+            }
+        }
+        if let Some(snapshot) = &mut ability.source_snapshot {
+            snapshot.state.triggers_this_turn.clear();
+        }
+        if let Some(Ability::Triggered(triggered)) = &ability.ability {
+            if !reads_event(triggered) {
+                ability.trigger_context = None;
+            } else if !mentions_in(triggered, &*NAMES_EVENT_AMOUNT)
+                && let Some(context) = &mut ability.trigger_context
+            {
+                context.amount = None;
+            }
+        }
+    }
+    state
+}
+
+pub(crate) fn spread_over_members(
+    state: &mut ObjectState,
+    member_of: impl Fn(GroupId) -> Option<GroupId>,
+) {
+    let ObjectKind::Ability(ability) = &state.kind else {
+        return;
+    };
+    let triggering = ability
+        .trigger_context
+        .as_ref()
+        .and_then(|context| context.triggering_object.as_deref())
+        .map(|object| object.old_group_id);
+    let mut piles = vec![ability.source_group_id];
+    piles.extend(triggering.filter(|id| *id != ability.source_group_id));
+    for pile in piles {
+        if let Some(member) = member_of(pile) {
+            rename_stack_ability(state, pile, member);
+        }
+    }
 }
 
 pub(crate) fn same_event_for(
@@ -299,7 +402,12 @@ impl Game {
         let (context, sources) = if always_itself || *pile <= Qty::ONE {
             (for_itself?, Qty::ONE)
         } else if mentions(pattern, &*SELF_REF) {
-            let others = pile - &Qty::ONE;
+            let each_sees_another = is_one_or_more(ability) && event.qty > Qty::ONE;
+            let others = if each_sees_another {
+                pile.clone()
+            } else {
+                pile - &Qty::ONE
+            };
             match (for_itself, matches(FilterSource::OtherOfPile(source))) {
                 (Some(context), Some(_)) => (context, pile.clone()),
                 (Some(context), None) => (context, Qty::ONE),
@@ -420,6 +528,13 @@ impl Game {
             .collect()
     }
 
+    fn makes_linked_tokens(&self, run: &Group) -> bool {
+        matches!(&run.state.kind, ObjectKind::Ability(ability)
+            if makes_tokens(&ability.effects)
+                && (crate::granter::needs_granter(&ability.effects)
+                    || self.finds_what_it_created(ability.source_group_id)))
+    }
+
     pub(crate) fn ready_top_of_stack(&mut self) -> Option<WholePile> {
         while let Some(top) = self.stack.top().cloned() {
             let piles = self.piles_acted_on(&top);
@@ -429,7 +544,7 @@ impl Game {
             let spread = share(&top.qty, &qty, &qty) == top.qty;
             if piles.len() == 1
                 && spread
-                && !makes_linked_tokens(&top.state)
+                && !self.makes_linked_tokens(&top)
                 && crate::batch::can_batch_effects(self, &top)
             {
                 return Some(WholePile { group: pile, qty });

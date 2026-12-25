@@ -1,0 +1,73 @@
+rule 702.137a
+title Spectacle is another cost after an opponent lost life
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Ping" {0} Instant: ~ deals 1 damage to target player.
+card "Test Drain" {0} Instant: Target player loses 1 life.
+card "Test Clown" {5} Creature - Human 2/2: Spectacle {1}\nWhen this creature enters, if its spectacle cost was paid, you gain 4 life.
+card "Test Tax" {0} Enchantment: Spells cost {1} more to cast.
+card "Test Syringe" {0} Instant: Target player gains 3 life.
+
+test "damage to an opponent opens the cost, and the card knows it"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Clown x1, Test Ping x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Clown
+    when seat 1 casts Test Ping targeting seat 2
+    and all pass
+    and seat 1 casts "Test Clown (Spectacle)"
+    and all pass
+    and all pass
+    then seat 1 life is 24
+
+test "cast for its mana cost it knows that too"
+    given seat 1 battlefield: Test Wastes x5
+    and seat 1 hand: Test Clown x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clown
+    and all pass
+    then the stack is empty
+    and seat 1 life is 20
+
+test "life lost in another way counts, and a later gain does not close it"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Clown x1, Test Drain x1, Test Syringe x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Drain targeting seat 2
+    and all pass
+    and seat 1 casts Test Syringe targeting seat 2
+    and all pass
+    then seat 2 life is 22
+    and seat 1 can cast Test Clown
+
+test "life the player lost does not count"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Clown x1, Test Drain x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Drain targeting seat 1
+    and all pass
+    then seat 1 cannot cast Test Clown
+
+test "one of several opponents is enough, and it ends with the turn"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Clown x1
+    and seat 3 hand: Test Drain x1
+    and seat 1 library: Test Wastes x9
+    and seat 2 library: Test Wastes x9
+    and seat 3 library: Test Wastes x9
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 casts Test Drain targeting seat 3
+    and all pass
+    then seat 1 can cast Test Clown
+    when the game reaches turn 4 main1
+    then seat 1 cannot cast Test Clown
+
+test "a tax counts for the spectacle cost too"
+    given seat 1 battlefield: Test Wastes x2, Test Tax x1
+    and seat 1 hand: Test Clown x1, Test Drain x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Drain targeting seat 2
+    and all pass
+    then seat 1 cannot cast Test Clown

@@ -82,7 +82,7 @@ export function ArrowsOverlay({ hoveredGroupId, stack }: ArrowsOverlayProps) {
             targetEl = document.querySelector<HTMLElement>(
               `.bf-tile[data-group-id="${target.value.toString()}"]`,
             );
-          } else {
+          } else if (target.kind === 'player') {
             targetEl = document.querySelector<HTMLElement>(
               `.seat[data-seat="${target.value.toString()}"] .who`,
             );

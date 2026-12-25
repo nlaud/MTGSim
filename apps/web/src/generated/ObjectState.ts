@@ -5,15 +5,17 @@ import type { CommanderId } from "./CommanderId";
 import type { CounterKind } from "./CounterKind";
 import type { EffectId } from "./EffectId";
 import type { GroupId } from "./GroupId";
+import type { KeywordAction } from "./KeywordAction";
+import type { KeywordId } from "./KeywordId";
 import type { ObjectKind } from "./ObjectKind";
+import type { PaidCost } from "./PaidCost";
+import type { Paired } from "./Paired";
 import type { PlacedSticker } from "./PlacedSticker";
 import type { PlayerId } from "./PlayerId";
 import type { Qty } from "./Qty";
+import type { SplicedCard } from "./SplicedCard";
 import type { TargetChoice } from "./TargetChoice";
 
-/**
- * The full state that decides whether two objects are identical.
- */
 export type ObjectState = { kind: ObjectKind, owner: PlayerId, controller: PlayerId, tapped: boolean, faceDown: boolean, summoningSick: boolean, 
 /**
  * For the full view only: the object whose art this permanent shows when it copies
@@ -23,7 +25,7 @@ artSource?: ArtSource, counters: { [key in CounterKind]?: Qty },
 /**
  * The stickers on this object, in the order they were put on (rule 123).
  */
-stickers: Array<PlacedSticker>, markedDamage: number, deathtouchDamage: boolean, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, sector: number | null, 
+stickers: Array<PlacedSticker>, markedDamage: number, deathtouchDamage: boolean, regenerationShields: number, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, band: number | null, blocking: GroupId | null, attachedTo: GroupId | null, attachedToPlayer: number | null, protector: number | null, sector: number | null, 
 /**
  * A Siege battle whose defeat has been announced and that waits for its triggered
  * abilities to leave the stack (rule 704.5v).
@@ -33,7 +35,7 @@ defeated: boolean, activationsThisTurn: { [key in number]: number }, loyaltyActi
  * How a spell's divided amount is split among its targets, one part per target
  * (rule 601.2d).
  */
-division: Array<number>, castWithFlashback: boolean, kickerPaid: boolean, unlocked: number, 
+division: Array<number>, castFor: KeywordId | null, castFromHand: boolean, optionalCostsPaid: Array<PaidCost>, spliced: Array<SplicedCard>, additionalCostPaid: KeywordAction | null, saddled: boolean, monstrous: boolean, renowned: boolean, paired: Paired | null, exertedBy: Array<number>, ringBearerFor: number | null, suspected: boolean, unearthed: boolean, harnessed: boolean, isFused: boolean, unlocked: number, 
 /**
  * The level of a Class (rule 717.2b). It is not a copiable value. A permanent with no
  * level counts as level 1 (rule 717.2d).
@@ -59,7 +61,7 @@ commander: CommanderId | null,
  * For a dungeon card in the command zone: the room the venture marker is in, as an index
  * into the rooms of the card (rule 309.4).
  */
-ventureRoom: number | null, 
+ventureRoom: number | null, hauntedBy: Array<GroupId>, encodedBy: Array<GroupId>, 
 /**
  * Die roll results stored on this permanent, as `(sides, result)` pairs (rule 706.8a).
  */

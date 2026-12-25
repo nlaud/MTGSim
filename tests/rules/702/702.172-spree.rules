@@ -1,0 +1,60 @@
+rule 702.172a
+rule 702.172b
+title Spree lets the player choose one or more modes and adds the cost of each
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Isle" Land: {T}: Add {U}.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Raid" {1} Instant: Spree\n+ {1} — ~ deals 3 damage to target player.\n+ {2} — Destroy target creature.\n+ {U} — Draw two cards.
+card "Test Deny" {0} Instant: Counter target spell.
+card "Test Swap" {0} Instant: Spree\n+ {1} — Exile target artifact.\n+ {1} — Exile target Horse you control, then return it to the battlefield under its owner's control.
+card "Test Relic" {0} Artifact
+card "Test Mule" {0} Creature - Horse 1/3
+
+test "one mode costs the spell and that mode"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Raid x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raid modes 0 targeting seat 2
+    and all pass
+    then seat 2 life is 17
+    and seat 1 battlefield has Test Wastes x2 tapped, Test Wastes x2 untapped
+
+test "several modes add up and happen in the printed order"
+    given seat 1 battlefield: Test Wastes x4, Test Isle x1
+    and seat 2 battlefield: Test Bear x3
+    and seat 1 hand: Test Raid x1
+    and seat 1 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raid modes 0,1,2 targeting seat 2, seat 2 "Test Bear"
+    and all pass
+    then seat 2 life is 17
+    and seat 2 battlefield has Test Bear x2
+    and seat 1 hand has Test Bear x2
+    and Test Isle is tapped
+
+test "at least one mode is chosen, and only modes that can be paid"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Raid x1
+    given turn 1 main1, seat 1
+    then seat 1 is refused casting Test Raid modes 1 targeting seat 2 "Test Bear"
+    and seat 1 is refused casting Test Raid modes 0,1 targeting seat 2, seat 2 "Test Bear"
+
+test "without the mana for any mode it cannot be cast"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Raid x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Raid
+
+test "a mode speaks of its own object and not of that of another mode"
+    given seat 1 battlefield: Test Wastes x2, Test Mule x1
+    and seat 1 hand: Test Swap x1
+    and seat 2 battlefield: Test Relic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swap modes 0,1 targeting seat 2 "Test Relic", seat 1 "Test Mule"
+    and all pass
+    then seat 2 exile has Test Relic x1
+    and seat 2 battlefield is empty
+    and seat 1 battlefield has Test Mule x1
+    and seat 1 exile is empty

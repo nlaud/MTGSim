@@ -22,7 +22,7 @@ const face: FaceOption = {
   isLand: false,
   isFused: false,
   isPrototyped: false,
-  isKicked: false,
+  keywordCast: null,
   isAlternative: false,
   isFaceDown: false,
   isMutate: false,
@@ -30,6 +30,7 @@ const face: FaceOption = {
   isTimestampOrder: false,
   isStickerKeeper: false,
   costNow: null,
+  unaffordable: false,
 };
 
 const castDialogs: [string, (onCancel: (() => void) | undefined) => React.ReactElement][] = [
@@ -112,7 +113,10 @@ describe('Cancel in the dialogs of mandatory choices', () => {
         onConfirm={vi.fn()}
       />,
     ],
-    ['PayUnlessDialog', <PayUnlessDialog cost={[]} onAnswer={vi.fn()} />],
+    [
+      'PayUnlessDialog',
+      <PayUnlessDialog cost={[]} ifPaid orSacrificeSource={false} onAnswer={vi.fn()} />,
+    ],
     ['WardPayDialog', <WardPayDialog cost={[]} onAnswer={vi.fn()} />],
   ];
 
@@ -126,6 +130,7 @@ describe('Cancel in the priority panel', () => {
   const panel = (props: {
     isTargeting?: boolean;
     isPayMana?: boolean;
+    confirmPick?: { ready: boolean; label: string; confirm: () => void };
     onCancelCast?: () => void;
   }) => <PassPriorityControl priorityPlayerName="Seat 1" canPass onPass={vi.fn()} {...props} />;
 
@@ -135,6 +140,15 @@ describe('Cancel in the priority panel', () => {
     unmount();
     render(panel({ isPayMana: true, onCancelCast: vi.fn() }));
     expect(cancelButton()).toBeInTheDocument();
+  });
+
+  it('shows Cancel while cards of the hand pay for a spell', () => {
+    const confirmPick = { ready: false, label: 'Discard', confirm: vi.fn() };
+    const { unmount } = render(panel({ confirmPick, onCancelCast: vi.fn() }));
+    expect(cancelButton()).toBeInTheDocument();
+    unmount();
+    render(panel({ confirmPick }));
+    expect(cancelButton()).toBeNull();
   });
 
   it('hides Cancel for a mandatory choice of targets', () => {

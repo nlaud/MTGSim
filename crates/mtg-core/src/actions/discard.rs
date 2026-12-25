@@ -14,7 +14,7 @@ impl Game {
         let Effect::Discard { count, player } = eff else {
             return;
         };
-        let total = &self.eval_context_value(count, context) * &context.batch_qty;
+        let total = &self.eval_amount(count, context) * &context.batch_qty;
         let wanted = total.to_usize().unwrap_or(usize::MAX);
         let seats = self.eval_context_player(player, controller, context);
         for seat in self.apnap_order(seats) {

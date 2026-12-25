@@ -1,0 +1,363 @@
+rule 702.62a
+title Suspend exiles a card from the hand with time counters and casts it for free when the last one is removed
+
+card "Test Mote" {0} Artifact
+card "Test Peak" Land - Mountain
+card "Test Bolt" {4}{R} Sorcery: ~ deals 3 damage to target player.\nSuspend 2 - {R}
+card "Test Runner" {6} Creature - Goblin 3/3: Suspend 1 - {R}
+card "Test Surge" {3}{R} Instant: You gain 1 life.\nSuspend 1 - {R}
+card "Test Flood" {7} Creature - Goblin 4/4: Suspend X - {X}{R}. X can't be 0.
+card "Test Snare" {4}{R} Sorcery: Destroy target creature.\nSuspend 1 - {R}
+card "Test Stall" {1} Artifact: Players can't cast spells.
+card "Test Grab" {0} Sorcery: Gain control of target nonland permanent until end of turn. Untap it.
+card "Test Dup" {0} Instant: Copy target spell.
+card "Test Echo" {5}{R} Sorcery: You gain 2 life. Exile ~ with two time counters on it.\nSuspend 2 - {R}
+card "Test Limbo" {0} Sorcery: Exile target artifact or creature and put two time counters on it. If that card doesn't have suspend, it gains suspend.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Maker" {0} Sorcery: Create two 1/3 white Soldier creature tokens.
+card "Test Tick" {5}{R} Creature - Goblin 2/2: Suspend 2 - {R}\nWhenever a time counter is removed from this card while it's exiled, you gain 1 life.
+card "Test Tock" {5}{R} Creature - Goblin 2/2: Suspend 1 - {R}\nWhen the last time counter is removed from this card while it's exiled, you gain 5 life.
+card "Test Ash" {1}{R} Creature - Phoenix 2/2: When this creature dies, exile it with one time counter on it and it gains suspend.
+card "Test Shove" {0} Instant: Destroy target creature.
+card "Test Statue" {6} Artifact 2/2: Test Statue is a Golem creature in addition to its other types as long as you control two or more lands.\nSuspend 1 - {R}
+card "Test Travel" {0} Sorcery: Time travel.
+
+test "a suspended card loses a counter each upkeep of its owner and is then cast for free"
+    given seat 1 battlefield: Test Peak x1
+    and seat 1 hand: Test Bolt x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 suspends Test Bolt
+    then the stack is empty
+    and seat 1 exile has Test Bolt x1
+    and Test Bolt has 2 time counters
+    and seat 1 battlefield has Test Peak tapped x1
+    when the game reaches turn 2 main1
+    then Test Bolt has 2 time counters
+    when the game reaches turn 3 upkeep
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Bolt has 1 time counters
+    when the game reaches turn 4 main1
+    then Test Bolt has 1 time counters
+    when the game reaches turn 5 upkeep
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Bolt has 0 time counters
+    and the stack has Test Bolt
+    when seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 targets seat 2
+    then the stack has Test Bolt
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 life is 17
+    and seat 1 graveyard has Test Bolt x1
+
+test "a card that its player does not cast stays exiled"
+    given seat 1 battlefield: Test Peak x1
+    and seat 1 hand: Test Runner x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 suspends Test Runner
+    and the game reaches turn 3 upkeep
+    and all pass
+    and all pass
+    and seat 1 declines the optional effect
+    then seat 1 exile has Test Runner x1
+    and the stack is empty
+
+test "a creature cast with suspend has haste and can attack in the same turn"
+    given seat 1 battlefield: Test Peak x1
+    and seat 1 hand: Test Runner x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 suspends Test Runner
+    and the game reaches turn 3 upkeep
+    and all pass
+    and all pass
+    and seat 1 accepts the optional effect
+    then the stack has Test Runner
+    when all pass
+    then seat 1 "Test Runner" has the keyword haste
+    when the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Runner against seat 2
+    and the game reaches turn 3 main2
+    then seat 2 life is 17
+
+test "a card that is no creature spell gets no haste"
+    given seat 1 battlefield: Test Peak x2
+    and seat 1 hand: Test Statue x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 suspends Test Statue
+    and the game reaches turn 3 upkeep
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 battlefield has Test Statue x1
+    and seat 1 "Test Statue" does not have the keyword haste
+
+test "the haste ends when another player gains control of the creature"
+    given seat 1 battlefield: Test Peak x1
+    and seat 1 hand: Test Runner x1
+    and seat 2 hand: Test Grab x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 suspends Test Runner
+    and the game reaches turn 3 upkeep
+    and all pass
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 "Test Runner" has the keyword haste
+    when the game reaches turn 4 main1
+    and seat 2 casts Test Grab targeting seat 1 "Test Runner"
+    and all pass
+    then seat 2 battlefield has Test Runner x1
+    and seat 2 "Test Runner" does not have the keyword haste
+    when the game reaches turn 5 main1
+    then seat 1 battlefield has Test Runner x1
+    and seat 1 "Test Runner" does not have the keyword haste
+
+test "a creature cast from the hand has no haste from suspend"
+    given seat 1 battlefield: Test Peak x6
+    and seat 1 hand: Test Runner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Runner
+    and all pass
+    then seat 1 "Test Runner" does not have the keyword haste
+
+test "suspend follows the timing of the card"
+    given seat 1 battlefield: Test Peak x2
+    and seat 1 hand: Test Bolt x1, Test Surge x1
+    given turn 1 upkeep, seat 1
+    then seat 1 cannot suspend Test Bolt
+    when seat 1 suspends Test Surge
+    then seat 1 exile has Test Surge x1
+
+test "suspend needs its cost"
+    given seat 1 battlefield: Test Mote x1
+    and seat 1 hand: Test Bolt x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot suspend Test Bolt
+
+test "the number of counters can be the X of the cost"
+    given seat 1 battlefield: Test Peak x4
+    and seat 1 hand: Test Flood x1
+    given turn 1 main1, seat 1
+    when seat 1 suspends Test Flood
+    then seat 1 is refused choosing X 0
+    when seat 1 chooses X 3
+    then Test Flood has 3 time counters
+    and seat 1 battlefield has Test Peak tapped x4
+
+test "X cannot be zero, so one mana is not enough"
+    given seat 1 battlefield: Test Peak x1
+    and seat 1 hand: Test Flood x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot suspend Test Flood
+
+test "two equal suspended cards keep their own counters and are both cast"
+    given seat 1 battlefield: Test Peak x2
+    and seat 1 hand: Test Runner x2
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 suspends Test Runner
+    and seat 1 suspends Test Runner
+    then seat 1 exile has Test Runner x2
+    when the game reaches turn 3 upkeep
+    and all pass
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 battlefield has Test Runner x2
+
+test "a card can exile itself with time counters and come back"
+    given seat 1 battlefield: Test Peak x6
+    and seat 1 hand: Test Echo x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Echo
+    and all pass
+    then seat 1 life is 22
+    and seat 1 exile has Test Echo x1
+    and Test Echo has 2 time counters
+
+test "an exiled creature gains suspend and its owner casts it"
+    given seat 1 hand: Test Limbo x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Limbo targeting seat 2 "Test Bear"
+    and all pass
+    then Test Bear has 2 time counters
+    when the game reaches turn 2 main1
+    then Test Bear has 1 time counters
+    when the game reaches turn 4 upkeep
+    and all pass
+    and all pass
+    and seat 2 accepts the optional effect
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+    and seat 2 "Test Bear" has the keyword haste
+
+test "a token that would gain suspend ceases to exist"
+    given seat 1 hand: Test Limbo x1, Test Maker x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Maker
+    and all pass
+    and seat 1 casts Test Limbo targeting seat 1 "Soldier"
+    and all pass
+    then seat 1 battlefield has Soldier x1
+    and seat 1 exile is empty
+
+test "a card can watch each counter that leaves it in exile"
+    given seat 1 battlefield: Test Peak x1
+    and seat 1 hand: Test Tick x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 suspends Test Tick
+    and the game reaches turn 3 main1
+    then seat 1 life is 21
+    and Test Tick has 1 time counters
+
+test "a card can watch the last counter that leaves it in exile"
+    given seat 1 battlefield: Test Peak x1
+    and seat 1 hand: Test Tock x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 suspends Test Tock
+    and the game reaches turn 3 upkeep
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 orders triggers 1, 0
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 25
+    and seat 1 battlefield has Test Tock x1
+
+test "a creature can suspend itself when it dies"
+    given seat 1 battlefield: Test Ash x1
+    and seat 1 hand: Test Shove x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shove targeting seat 1 "Test Ash"
+    and all pass
+    and all pass
+    then Test Ash has 1 time counters
+    and seat 1 exile has Test Ash x1
+    when the game reaches turn 3 upkeep
+    and all pass
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 battlefield has Test Ash x1
+
+rule 702.62b
+
+test "a card in exile without suspend is not suspended"
+    given seat 1 exile: Test Mote x1 counters time: 2
+    and seat 1 hand: Test Travel x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Travel
+    and all pass
+    then the stack is empty
+    and Test Mote has 2 time counters
+
+test "a card with suspend and no time counter is not suspended"
+    given seat 1 exile: Test Runner x1
+    and seat 1 hand: Test Travel x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Travel
+    and all pass
+    then the stack is empty
+
+test "time travel changes a suspended card and can remove its last counter"
+    given seat 1 exile: Test Runner x1 counters time: 1
+    and seat 1 hand: Test Travel x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Travel
+    and all pass
+    and seat 1 time travels +Test Runner
+    then Test Runner has 2 time counters
+    when seat 1 casts Test Travel
+    and all pass
+    and seat 1 time travels -Test Runner
+    then Test Runner has 1 time counters
+
+test "removing the last counter with time travel casts the card"
+    given seat 1 exile: Test Runner x1 counters time: 1
+    and seat 1 hand: Test Travel x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Travel
+    and all pass
+    and seat 1 time travels -Test Runner
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 battlefield has Test Runner x1
+
+rule 702.62c
+
+test "an effect that prohibits the spell also stops suspend"
+    given seat 1 battlefield: Test Peak x1, Test Stall x1
+    and seat 1 hand: Test Runner x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot suspend Test Runner
+
+test "a card without a legal target can still be suspended"
+    given seat 1 battlefield: Test Peak x1
+    and seat 1 hand: Test Snare x1
+    given turn 1 main1, seat 1
+    when seat 1 suspends Test Snare
+    then Test Snare has 1 time counters
+
+rule 702.62d
+
+test "a spell without a legal target stays exiled after the last counter"
+    given seat 1 battlefield: Test Peak x1
+    and seat 1 hand: Test Snare x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 suspends Test Snare
+    and the game reaches turn 3 main1
+    then seat 1 exile has Test Snare x1
+    and the stack is empty
+
+test "only the owner has a suspended card next to the hand and everyone sees it in exile"
+    given seat 1 battlefield: Test Peak x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Bolt x1, Test Limbo x1
+    given turn 1 main1, seat 1
+    when seat 1 suspends Test Bolt
+    and seat 1 casts Test Limbo targeting seat 2 "Test Bear"
+    and all pass
+    then seat 1 exile has Test Bolt x1
+    and seat 2 exile has Test Bear x1
+    and seat 1 suspended has Test Bolt x1
+    and seat 1 suspended has Test Bear x0
+    and seat 2 suspended has Test Bear x1
+    and seat 2 suspended has Test Bolt x0

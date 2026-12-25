@@ -69,7 +69,7 @@ test.describe('M5 table UI: Cases and stations', () => {
     await scout.click();
     await takeScreenshot(page, 'm5-station-pick.png');
     await page
-      .getByRole('button', { name: /^(crew|confirm|tap)/i })
+      .getByRole('button', { name: /^station/i })
       .first()
       .click();
     await passOnce(page);

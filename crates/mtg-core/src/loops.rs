@@ -50,6 +50,11 @@ fn group_states(game: &Game) -> Vec<(GroupId, ObjectState)> {
                 .map(|g| (g.id, g.state.clone())),
         );
     }
+    all.extend(
+        game.phased_out
+            .iter()
+            .map(|p| (p.group.id, p.group.state.clone())),
+    );
     all.extend(game.exile.groups.iter().map(|g| (g.id, g.state.clone())));
     all
 }
@@ -63,6 +68,10 @@ fn map_groups(
         s.activations_this_turn.clear();
         s.triggers_this_turn.clear();
         s.loyalty_activated_this_turn = false;
+        s.attacked_this_turn = false;
+        s.crewed.clear();
+        s.crewed_as.clear();
+        s.saddled_as.clear();
         s
     };
     let now: Vec<(GroupId, ObjectState)> = group_states(game)
@@ -159,6 +168,9 @@ fn remap_decision(
             Decision::ChooseDamageSource { source: id(source) }
         }
         Decision::ChooseGraveyardCards { choices } => Decision::ChooseGraveyardCards {
+            choices: choices.iter().map(id).collect(),
+        },
+        Decision::ChooseHandCards { choices } => Decision::ChooseHandCards {
             choices: choices.iter().map(id).collect(),
         },
         Decision::ChooseStickerTarget { target } => {
@@ -321,7 +333,15 @@ impl Census {
             game.pending_resolution.is_some() as u8 + 2 * game.pending_cast.is_some() as u8,
         );
         for p in &game.players {
-            let _ = write!(shape, "|{}{}", p.lost as u8, p.drew_from_empty as u8);
+            let _ = write!(
+                shape,
+                "|{}{}{}{}{}",
+                p.lost as u8,
+                p.drew_from_empty as u8,
+                p.casts_no_more_spells as u8,
+                p.citys_blessing as u8,
+                p.enduring_story as u8
+            );
         }
         Self {
             life: game.players.iter().map(|p| p.life.clone()).collect(),
@@ -1009,11 +1029,14 @@ pub fn state_hash(game: &Game) -> u64 {
     for p in &game.players {
         let _ = write!(
             text,
-            "|{}:{:?}:{}:{}:{}:{}",
+            "|{}:{:?}:{}:{}:{}:{}:{}:{}:{}",
             p.life,
             p.mana_pool,
             p.lost,
             p.drew_from_empty,
+            p.casts_no_more_spells,
+            p.citys_blessing,
+            p.enduring_story,
             p.spells_cast_this_turn,
             p.cards_drawn_this_turn
         );

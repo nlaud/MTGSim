@@ -1,0 +1,177 @@
+rule 702.29a
+rule 702.29b
+rule 702.29c
+rule 702.29d
+rule 702.29e
+rule 702.29f
+title Cycling works from the hand, triggers once, and finds a card of its type
+
+card "Test Forest" Basic Land - Forest
+card "Test Grove" Land - Forest
+card "Test Harbor" Land - Island
+card "Test Card" {5} Sorcery: Draw a card.
+card "Test Wheel" {4}{G} Creature - Bear 4/4: Cycling {1}
+card "Test Scout" {4}{G} Creature - Bear 4/4: Forestcycling {1}
+card "Test Basic Scout" {4}{G} Creature - Bear 4/4: Basic landcycling {1}
+card "Test Two Scouts" {4}{G} Creature - Bear 4/4: Forestcycling {1}, islandcycling {1}
+card "Test Hungry Wheel" {4}{G} Creature - Bear 4/4: Cycling—Sacrifice a land.
+card "Test Bloody Wheel" {4}{G} Creature - Bear 4/4: Cycling—Pay 2 life.
+card "Test X Wheel" {4}{G} Creature - Bear 4/4: Cycling {X}{G}\nWhen you cycle this card, you gain X life.
+card "Test Parting Bear" {4}{G} Creature - Bear 4/4: Cycling {1}\nWhen you cycle this card and when Test Parting Bear dies, you gain 3 life.
+card "Test Rider" {0} Creature - Bear 1/1: Whenever you cycle a card, you gain 1 life.
+card "Test Counter" {0} Creature - Bear 1/1: Whenever you cycle or discard another card, you gain 1 life.
+card "Test Onlooker" {0} Creature - Bear 1/1: Whenever a player cycles a card, you gain 10 life.
+card "Test Cheap Wheels" {0} Artifact: Cycling abilities you activate cost {1} less to activate.
+card "Test Stopped Wheels" {0} Artifact: Players can't cycle cards.
+card "Test Wheel Finder" {0} Sorcery: Search your library for a card with cycling, reveal it, put it into your hand, then shuffle.
+card "Test Kill" {0} Instant: Destroy target creature.
+card "Test Toss" {0} Sorcery: Discard a card.
+card "Test Exile Rain" {0} Enchantment: If a card would be put into a graveyard from anywhere, exile it instead.
+
+test "cycling discards the card and draws one"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Wheel x2
+    and seat 1 library: Test Card x2
+    given turn 1 main1, seat 2
+    when seat 2 passes
+    and seat 1 activates Test Wheel
+    and seat 1 pays automatically
+    then seat 1 graveyard has Test Wheel x1
+    and the stack has Test Wheel
+    when all pass
+    then seat 1 hand has Test Card x1
+    and seat 1 hand has Test Wheel x1
+
+test "cycling does not work from the battlefield"
+    given seat 1 battlefield: Test Forest x1, Test Wheel x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Wheel
+
+test "typecycling finds a card of the type and a basic land card"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Scout x1, Test Basic Scout x1
+    and seat 1 library: Test Grove x1, Test Harbor x1, Test Forest x1, Test Card x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Scout
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses library cards Test Grove
+    and seat 1 activates Test Basic Scout
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses library cards Test Forest
+    then seat 1 hand has Test Grove x1
+    and seat 1 hand has Test Forest x1
+    and seat 1 library has Test Harbor x1
+
+test "a card with two typecycling abilities uses the one its player picks"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Two Scouts x1
+    and seat 1 library: Test Grove x1, Test Harbor x1, Test Card x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Two Scouts ability 1
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses library cards Test Harbor
+    then seat 1 hand has Test Harbor x1
+
+test "a cycling cost can be a sacrifice"
+    given seat 1 battlefield: Test Forest x2, Test Grove x1
+    and seat 1 hand: Test Hungry Wheel x1
+    and seat 1 library: Test Card x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hungry Wheel sacrificing "Test Grove"
+    and all pass
+    then seat 1 hand has Test Card x1
+    and seat 1 graveyard has Test Grove x1
+    and seat 1 battlefield has Test Forest x2
+
+test "a cycling cost can be life"
+    given seat 1 life: 2
+    and seat 1 hand: Test Bloody Wheel x2
+    and seat 1 library: Test Card x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Bloody Wheel
+    then seat 1 life is 0
+
+test "cycling triggers of the card itself and of permanents trigger once for each cycle"
+    given seat 1 battlefield: Test Forest x3, Test Rider x2
+    and seat 1 hand: Test X Wheel x1
+    and seat 1 library: Test Card x3
+    and seat 1 life: 20
+    and seat 2 battlefield: Test Rider x1, Test Onlooker x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test X Wheel
+    and seat 1 chooses X 2
+    and seat 1 pays automatically
+    and seat 1 orders triggers 0, 1
+    and all pass
+    then seat 1 life is 24
+    and seat 2 life is 30
+
+test "the trigger of a cycled card works from exile"
+    given seat 1 battlefield: Test Forest x1, Test Exile Rain x1
+    and seat 1 hand: Test Parting Bear x1
+    and seat 1 library: Test Card x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Parting Bear
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 exile has Test Parting Bear x1
+    and seat 1 life is 23
+
+test "the second half of a cycle and dies trigger"
+    given seat 1 battlefield: Test Parting Bear x1
+    and seat 1 hand: Test Kill x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Kill targeting seat 1 "Test Parting Bear"
+    and all pass
+    then seat 1 life is 23
+
+test "cycling is not a second discard for a card that watches both"
+    given seat 1 battlefield: Test Forest x1, Test Counter x1, Test Rider x1
+    and seat 1 hand: Test Wheel x1, Test Toss x1, Test Counter x1
+    and seat 1 library: Test Kill x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Wheel
+    and seat 1 pays automatically
+    and seat 1 orders triggers 0, 1
+    and all pass
+    then seat 1 life is 22
+    when seat 1 casts Test Toss
+    and all pass
+    and seat 1 discards Test Kill
+    and all pass
+    then seat 1 life is 23
+
+test "typecycling costs are cycling costs"
+    given seat 1 battlefield: Test Cheap Wheels x1
+    and seat 1 hand: Test Scout x1
+    and seat 1 library: Test Grove x1
+    and seat 2 battlefield: Test Forest x1
+    and seat 2 hand: Test Scout x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Scout
+    and all pass
+    and seat 1 chooses library cards Test Grove
+    then seat 1 hand has Test Grove x1
+
+test "an effect that stops cycling stops typecycling"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Scout x1
+    and seat 2 battlefield: Test Stopped Wheels x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Scout
+
+test "a search for a card with cycling finds a card with typecycling"
+    given seat 1 hand: Test Wheel Finder x1
+    and seat 1 library: Test Scout x1, Test Card x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wheel Finder
+    and all pass
+    and seat 1 chooses library cards Test Scout
+    then seat 1 hand has Test Scout x1

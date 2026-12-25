@@ -1,0 +1,64 @@
+rule 702.43a
+rule 702.43b
+title Modular enters with counters and passes them on when it dies
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Crawler" {1} Artifact Creature - Construct 0/0: Modular 2
+card "Test Twin Crawler" {1} Artifact Creature - Construct 0/0: Modular 1\nModular 2
+card "Test Golem" {3} Artifact Creature - Golem 1/1
+card "Test Bear" {1} Creature - Bear 2/2
+card "Test Blast" {1} Sorcery: Destroy target creature.
+card "Test Growth" {1} Sorcery: Put a +1/+1 counter on target creature.
+
+test "it enters with its counters and moves every +1/+1 counter it has"
+    given seat 1 battlefield: Test Wastes x3, Test Golem x1, Test Bear x1
+    and seat 1 hand: Test Crawler x1, Test Growth x1, Test Blast x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Crawler
+    and seat 1 pays automatically
+    and all pass
+    then Test Crawler is 2/2
+    when seat 1 casts Test Growth targeting seat 1 "Test Crawler"
+    and seat 1 pays automatically
+    and all pass
+    then Test Crawler is 3/3
+    when seat 1 casts Test Blast targeting seat 1 "Test Crawler"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 1 "Test Golem"
+    and all pass
+    and seat 1 accepts the optional effect
+    then Test Golem is 4/4
+    and Test Bear is 2/2
+
+test "the controller may leave the counters behind"
+    given seat 1 battlefield: Test Wastes x1, Test Golem x1, Test Crawler counters p1p1: 2 x1
+    and seat 1 hand: Test Blast x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blast targeting seat 1 "Test Crawler"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 1 "Test Golem"
+    and all pass
+    and seat 1 declines the optional effect
+    then Test Golem is 1/1
+
+test "each instance of modular works on its own"
+    given seat 1 battlefield: Test Wastes x2, Test Golem x1
+    and seat 1 hand: Test Twin Crawler x1, Test Blast x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Crawler
+    and seat 1 pays automatically
+    and all pass
+    then Test Twin Crawler is 3/3
+    when seat 1 casts Test Blast targeting seat 1 "Test Twin Crawler"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 1 "Test Golem"
+    then seat 1 is asked to choose targets
+    when seat 1 targets seat 1 "Test Golem"
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    and seat 1 accepts the optional effect
+    then Test Golem is 7/7

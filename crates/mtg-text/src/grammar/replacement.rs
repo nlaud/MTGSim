@@ -39,7 +39,9 @@ pub(crate) fn parse_enters_counters(
         return Err(ParseError::Unparsed(stream.remaining_span()));
     }
     if stream.match_word("on")
-        && !(stream.match_word("it") || stream.match_exact_token(&Token::SelfRef))
+        && !(stream.match_word("it")
+            || stream.match_word("them")
+            || stream.match_exact_token(&Token::SelfRef))
     {
         return Err(ParseError::Unparsed(stream.remaining_span()));
     }

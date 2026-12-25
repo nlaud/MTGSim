@@ -1,5 +1,8 @@
+use crate::cost::Cost;
 use crate::effect::Effect;
 use crate::filter::Filter;
+use crate::keyword::KeywordId;
+use crate::keyword_action::KeywordAction;
 use crate::obj_ref::{Cmp, CounterKind, ObjRef, PlayerRef, Value};
 use crate::zone::ZoneKind;
 use serde::{Deserialize, Serialize};
@@ -92,6 +95,7 @@ pub enum PlayerFilter {
     Defending,
     Triggering,
     ControllerOf(ObjRef),
+    Enchanted,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -138,6 +142,12 @@ pub enum Condition {
     /// A target the spell has matches the filter, as in "if it targets an attacking creature".
     /// It is checked when the cost is determined, after the targets are chosen (rule 601.2c).
     TargetsMatch(Filter),
+    /// One object that the effect named before matches the filter, as in "if you control that
+    /// creature".
+    ObjectMatches {
+        object: ObjRef,
+        filter: Filter,
+    },
     Not(Box<Condition>),
     LifeTotal {
         player: PlayerRef,
@@ -148,7 +158,17 @@ pub enum Condition {
         target: ObjRef,
         counter: CounterKind,
     },
-    WasKicked,
+    WasKicked {
+        #[serde(default)]
+        with: Option<Vec<Cost>>,
+        times: u32,
+    },
+    WasCastFor(KeywordId),
+    /// The additional cost of the spell was paid, or evidence was collected or a card was beheld
+    /// for it (rules 601.2b and 607.2).
+    AdditionalCostPaid {
+        action: Option<KeywordAction>,
+    },
     /// "if you attacked this turn": the controller declared attackers this turn (rule 508.6).
     AttackedThisTurn,
     /// "if it had to attack": an effect required the source to attack when attackers were
@@ -183,12 +203,44 @@ pub enum Condition {
     CanMeldWith {
         partner: String,
     },
+    WonClash,
+    WonVote {
+        choice: String,
+        or_tied: bool,
+    },
+    Monstrous,
+    Paired,
+    Attached,
+    CanPair(crate::keyword::SoulbondPartner),
+    EchoDue,
+    AsItTriggers(Box<Condition>),
     All(Vec<Condition>),
     /// The source of the ability is in this zone, as in "if this card is in your graveyard". An
     /// ability that says so works in that zone (rule 113.6b).
     SourceInZone(ZoneKind),
     /// The source of the ability is in any zone other than the listed zones (rule 113.6c).
     SourceNotInZones(Vec<ZoneKind>),
+}
+
+impl Condition {
+    pub fn max_speed() -> Self {
+        Self::Compare {
+            lhs: Value::PlayerStat {
+                stat: crate::player_stat::PlayerStat::Speed,
+                player: PlayerRef::You,
+            },
+            cmp: Cmp::GreaterOrEqual,
+            rhs: Value::Fixed(crate::player_stat::MAX_SPEED.into()),
+        }
+    }
+
+    pub fn as_it_resolves(&self) -> Self {
+        match self {
+            Self::AsItTriggers(_) => Self::All(Vec::new()),
+            Self::All(parts) => Self::All(parts.iter().map(Self::as_it_resolves).collect()),
+            other => other.clone(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -217,9 +269,19 @@ pub enum EventPattern {
         filter: Filter,
         not_mana: bool,
     },
+    KeywordActivated {
+        player: PlayerFilter,
+        keyword: crate::keyword::KeywordId,
+        of: Option<Filter>,
+    },
     Attacks {
         filter: Filter,
         alone: bool,
+    },
+    AttacksWith {
+        filter: Filter,
+        others: Filter,
+        count: u32,
     },
     AttacksTarget {
         attacker: Filter,
@@ -264,11 +326,19 @@ pub enum EventPattern {
     },
     Discards {
         player: PlayerFilter,
+        #[serde(default)]
+        filter: Option<Filter>,
     },
     BecomesTapped {
         filter: Filter,
     },
     BecomesUntapped {
+        filter: Filter,
+    },
+    PhasesOut {
+        filter: Filter,
+    },
+    PhasesIn {
         filter: Filter,
     },
     CounterAdded {
@@ -280,8 +350,15 @@ pub enum EventPattern {
         nth: Option<u32>,
     },
     CounterRemoved {
+        #[serde(default)]
+        in_exile: bool,
         filter: Filter,
         counter: Option<CounterKind>,
+        #[serde(default)]
+        last: bool,
+    },
+    Championed {
+        filter: Filter,
     },
     TokenCreated {
         filter: Filter,
@@ -314,6 +391,8 @@ pub enum EventPattern {
     },
     Transforms {
         filter: Filter,
+        #[serde(default)]
+        into: Option<Filter>,
     },
     TurnedFaceUp {
         filter: Filter,
@@ -336,6 +415,10 @@ pub enum EventPattern {
     BattleDefeated {
         filter: Filter,
     },
+    DayNightChanges,
+    Foretells {
+        player: PlayerFilter,
+    },
     Scry {
         player: PlayerFilter,
     },
@@ -345,12 +428,39 @@ pub enum EventPattern {
     Explore {
         filter: Filter,
     },
+    Mentors {
+        filter: Filter,
+    },
+    Connive {
+        filter: Filter,
+    },
+    KeywordAction {
+        action: KeywordAction,
+        player: PlayerFilter,
+    },
+    BecomesMonstrous {
+        filter: Filter,
+    },
+    KeywordDone {
+        keyword: KeywordId,
+        filter: Filter,
+        other: Option<Filter>,
+    },
+    Exert {
+        filter: Filter,
+        as_it_attacks: bool,
+    },
     Cycle {
         player: PlayerFilter,
         filter: Filter,
     },
     Crew {
         vehicle: Filter,
+    },
+    Crews {
+        creature: Filter,
+        #[serde(default)]
+        saddles: bool,
     },
     Equip {
         equipment: Filter,
@@ -447,6 +557,7 @@ pub enum DamageTargetFilter {
 pub enum AttackTargetFilter {
     Any,
     Player(PlayerFilter),
+    PlayerWithMostLife,
     Planeswalker,
     Battle,
 }

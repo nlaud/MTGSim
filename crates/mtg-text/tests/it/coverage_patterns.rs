@@ -322,7 +322,7 @@ fn equipment_grants_ward() {
     assert_eq!(s.modifications.len(), 2);
     assert!(matches!(
         &s.modifications[1],
-        ContinuousModification::AddAbility(a) if matches!(a.as_ref(), Ability::Ward(_))
+        ContinuousModification::AddAbility(a) if matches!(a.as_ref(), Ability::KeywordWith(ka) if ka.kind == mtg_ir::KeywordId::Ward)
     ));
 }
 
@@ -422,9 +422,9 @@ fn an_effect_that_happens_unless_its_controller_pays_life() {
             .expect("parse");
     match &face.abilities[0] {
         Ability::Triggered(t) => match &t.effects[0] {
-            Effect::UnlessPays { cost, effect, .. } => {
+            Effect::UnlessPays { cost, effects, .. } => {
                 assert_eq!(cost.len(), 1);
-                assert!(matches!(**effect, Effect::Sacrifice { .. }));
+                assert!(matches!(effects[..], [Effect::Sacrifice { .. }]));
             }
             other => panic!("{other:?}"),
         },
@@ -664,7 +664,7 @@ fn counter_all_other_spells_and_turn_long_restrictions() {
     let face = instant("Counter all other spells.").expect("parse");
     assert!(matches!(
         &face.abilities[0],
-        Ability::Spell(e) if matches!(e[0], Effect::CounterAllSpells { except_source: true })
+        Ability::Spell(e) if matches!(e[0], Effect::CounterAllSpells { except_source: true, filter: None })
     ));
     let face = sorcery("Creatures can't be blocked this turn.").expect("parse");
     match &face.abilities[0] {
@@ -755,17 +755,6 @@ fn diagnostic_pump_without_until_end_of_turn_shows_clause() {
             );
         }
         other => panic!("expected pump duration diagnostic, got {other:?}"),
-    }
-}
-
-#[test]
-fn diagnostic_keyword_filter_shows_clause() {
-    let result = instant("Destroy target creature with flying.");
-    match result {
-        Err(ParseError::Unparsed(msg)) => {
-            assert_eq!(msg, "keyword filter: \"creature with flying\"");
-        }
-        other => panic!("expected keyword filter diagnostic, got {other:?}"),
     }
 }
 

@@ -1,10 +1,11 @@
 use anyhow::{Result, anyhow};
+use mtg_ir::keyword::KeywordId;
 use mtg_ir::mana::ManaColor;
 use regex::Regex;
 use std::sync::LazyLock;
 
 static RE_CARD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^card\s+"([^"]+)"\s*(?:((?:\{[^}]+\})+)\s*)?([^:]+?)(?:\s+(\d+)/(\d+))?(?:\s+loyalty\s+(\d+))?(?:\s+defense\s+(\d+))?(?:\s*:\s*(.+))?$"#)
+    Regex::new(r#"^card\s+"([^"]+)"\s*(?:((?:\{[^}]+\})+)\s*)?([^:]+?)(?:\s+(-?\d+)/(-?\d+))?(?:\s+loyalty\s+(\d+))?(?:\s+defense\s+(\d+))?(?:\s*:\s*(.+))?$"#)
         .unwrap()
 });
 
@@ -187,43 +188,103 @@ pub struct ScenarioBlock {
     pub with: Option<usize>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CastMode {
     Fuse,
     Prototype,
     Kicked,
+    Buyback,
+    Entwined,
+    Offering,
+    Paying(Vec<u32>),
+    For(KeywordId),
     Alternative,
     FaceDown,
     Mutate,
 }
 
+fn cast_keyword(name: &str) -> Option<KeywordId> {
+    [
+        KeywordId::Flashback,
+        KeywordId::Evoke,
+        KeywordId::Overload,
+        KeywordId::Prowl,
+        KeywordId::Bestow,
+        KeywordId::Dash,
+        KeywordId::Surge,
+        KeywordId::Awaken,
+        KeywordId::Emerge,
+        KeywordId::Spectacle,
+        KeywordId::Disturb,
+        KeywordId::Cleave,
+        KeywordId::Blitz,
+        KeywordId::MoreThanMeetsTheEye,
+        KeywordId::Plot,
+        KeywordId::Freerunning,
+        KeywordId::Impending,
+        KeywordId::Harmonize,
+        KeywordId::Warp,
+        KeywordId::Mayhem,
+        KeywordId::WebSlinging,
+        KeywordId::Sneak,
+        KeywordId::BeamMeUp,
+    ]
+    .into_iter()
+    .find(|keyword| keyword.name().eq_ignore_ascii_case(name))
+}
+
 impl CastMode {
-    const ALL: [Self; 6] = [
+    const NAMED: [Self; 9] = [
         Self::Fuse,
         Self::Prototype,
         Self::Kicked,
+        Self::Buyback,
+        Self::Entwined,
+        Self::Offering,
         Self::Alternative,
         Self::FaceDown,
         Self::Mutate,
     ];
 
-    fn label(self) -> &'static str {
+    fn label(&self) -> &'static str {
         match self {
             Self::Fuse => "Fuse",
             Self::Prototype => "Prototype",
             Self::Kicked => "Kicked",
+            Self::Buyback => "Buyback",
+            Self::Entwined => "Entwined",
+            Self::Offering => "Offering",
+            Self::Paying(_) => "Paying",
+            Self::For(keyword) => keyword.name(),
             Self::Alternative => "Alternative",
             Self::FaceDown => "Face down",
             Self::Mutate => "Mutate",
         }
     }
 
-    pub fn face_option_name(self, card: &str) -> String {
+    pub fn face_option_name(&self, card: &str) -> String {
         format!("{card} ({})", self.label())
     }
 
     pub fn split_from(spell: &str) -> (String, Option<Self>) {
-        Self::ALL
+        if let Some((card, times)) = spell
+            .strip_suffix(')')
+            .and_then(|spell| spell.split_once(" (Paying "))
+            && let Ok(times) = times
+                .split(',')
+                .map(|times| times.trim().parse())
+                .collect::<Result<Vec<u32>, _>>()
+        {
+            return (card.to_string(), Some(Self::Paying(times)));
+        }
+        if let Some((card, keyword)) = spell
+            .strip_suffix(')')
+            .and_then(|spell| spell.rsplit_once(" ("))
+            .and_then(|(card, keyword)| Some((card, cast_keyword(keyword)?)))
+        {
+            return (card.to_string(), Some(Self::For(keyword)));
+        }
+        Self::NAMED
             .into_iter()
             .find_map(|mode| {
                 spell
@@ -241,6 +302,10 @@ pub enum ScenarioCmd {
         layout: String,
         name: String,
         faces: Vec<String>,
+    },
+    SetSpeed {
+        seat: usize,
+        speed: u32,
     },
     SetLife {
         seat: usize,
@@ -307,10 +372,12 @@ pub enum ScenarioCmd {
     },
     Attack {
         attacks: Vec<ScenarioAttack>,
+        bands: Vec<Vec<usize>>,
         refused: bool,
     },
     AttackTargets {
         attacks: Vec<(String, i64, ScenarioAttackTarget)>,
+        bands: Vec<Vec<usize>>,
         refused: bool,
     },
     Damage {
@@ -330,6 +397,10 @@ pub enum ScenarioCmd {
     CancelCast,
     Pass,
     PassAll,
+    AdvanceTo {
+        turn: u32,
+        step: String,
+    },
     ChooseTargets(Vec<TargetArg>),
     ExpectRefusedTargets(Vec<TargetArg>),
     ExpectRefusedColor(String),
@@ -375,9 +446,24 @@ pub enum ScenarioCmd {
         count: i64,
     },
     ChooseCopy(Option<(usize, String)>),
+    ChooseBehold(Option<String>),
+    ChooseProliferate(Vec<(TargetArg, Option<mtg_core::Qty>)>),
+    ChoosePermanent(usize, String),
+    ChooseVote(Option<usize>),
+    ChooseEffectOption(usize),
+    ChooseTimeTravel(Vec<(String, bool)>),
+    ChooseWaterbend(Vec<String>),
+    TeamUpWith(Vec<String>),
+    ChooseOptionalCosts(Vec<u32>),
+    ChooseExert(Vec<(String, u32)>),
+    ChoosePlayer(usize),
     ChooseNamed(String),
     ChooseNamedText(String),
     ChooseGraveyardCards(Vec<String>),
+    ChooseHandCards(Vec<String>),
+    ConvokeWith(Vec<String>),
+    PaySymbolWithLife(mtg_ir::mana::ManaColor),
+    ExpectSymbolNeedsMana(mtg_ir::mana::ManaColor),
     ChooseReplacement(String),
     ChooseDamageSource(usize, String),
     KeepLegend {
@@ -497,10 +583,40 @@ pub enum ScenarioCmd {
     ExpectDraw,
     SeparatePilesStep(Vec<usize>),
     ChoosePileStep(usize),
+    ArrangeLibraryStep {
+        top: Vec<String>,
+        other: Vec<String>,
+    },
+    ChooseLibraryCardsStep(Vec<String>),
+    ExpectShownLibraryCards(Vec<String>),
+    ExpectLibraryShuffled(usize),
+    ExpectScryEvent(usize),
+    ExpectSurveilEvent(usize),
+    ExpectSearchEvent(usize),
+    ExpectBottomLibrary {
+        seat: usize,
+        card_name: String,
+    },
     ChooseFaceStep(String),
+    PlotStep(String),
+    ExpectCannotPlot {
+        seat: usize,
+        name: String,
+    },
+    ForetellStep(String),
+    ExpectCannotForetell {
+        seat: usize,
+        name: String,
+    },
+    SuspendStep(String),
+    ExpectCannotSuspend {
+        seat: usize,
+        name: String,
+    },
     SpecialStep {
         name: String,
         door: Option<Door>,
+        cost: Option<String>,
     },
     ChooseDoorStep(Door),
     ExpectFaceDown {
@@ -588,6 +704,15 @@ pub enum ScenarioCmd {
         name: String,
         tapped: bool,
     },
+    ExpectAttachedTo {
+        item: String,
+        host: String,
+    },
+    ExpectAttachedToPlayer {
+        item: String,
+        seat: usize,
+    },
+    ExpectNotAttached(String),
     ExpectCounters {
         seat: Option<usize>,
         name: String,
@@ -737,6 +862,17 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
             continue;
         }
 
+        if let Some((seat, speed)) = line
+            .strip_prefix("seat ")
+            .and_then(|rest| rest.split_once(" speed: "))
+        {
+            cmds.push(ScenarioCmd::SetSpeed {
+                seat: seat.trim().parse()?,
+                speed: speed.trim().parse()?,
+            });
+            continue;
+        }
+
         if let Some(caps) = RE_LIFE.captures(line) {
             let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
             let life = caps.get(2).unwrap().as_str().parse::<i64>()?;
@@ -861,7 +997,11 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                     attacked_permanent: None,
                 });
             }
-            cmds.push(ScenarioCmd::Attack { attacks, refused });
+            cmds.push(ScenarioCmd::Attack {
+                attacks,
+                bands: Vec::new(),
+                refused,
+            });
             continue;
         }
 

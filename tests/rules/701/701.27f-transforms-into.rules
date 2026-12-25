@@ -1,0 +1,32 @@
+rule 701.27f
+title An ability that triggers when something transforms into an object looks at the face it has afterward
+
+card "Test Daywolf" {0} Creature - Human 2/2: {0}: Transform ~.
+card "Test Nightwolf" Creature - Werewolf 4/4: {0}: Transform ~.\nWhenever this creature transforms into Test Nightwolf, you gain 5 life.
+card "Test Hunter" {0} Enchantment: Whenever a permanent you control transforms into a Werewolf, you gain 1 life.
+card "Test Robot" {0} Creature - Robot 2/2: {0}: Convert ~.
+card "Test Robot Wolf" Creature - Werewolf 3/3: {0}: Convert ~.
+multiface transform "Test Daywolf // Test Nightwolf" = "Test Daywolf" + "Test Nightwolf"
+multiface transform "Test Robot // Test Robot Wolf" = "Test Robot" + "Test Robot Wolf"
+
+test "a transform into the named face and into its creature type triggers, and the way back does not"
+    given seat 1 battlefield: Test Daywolf // Test Nightwolf x1, Test Hunter x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Daywolf ability 0
+    and all pass
+    then seat 1 battlefield has Test Nightwolf x1
+    and seat 1 life is 26
+    when seat 1 activates Test Nightwolf ability 0
+    and all pass
+    then seat 1 battlefield has Test Daywolf x1
+    and seat 1 life is 26
+
+test "converting into an object with the characteristic triggers too"
+    given seat 1 battlefield: Test Robot // Test Robot Wolf x1, Test Hunter x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Robot ability 0
+    and all pass
+    then seat 1 battlefield has Test Robot Wolf x1
+    and seat 1 life is 21

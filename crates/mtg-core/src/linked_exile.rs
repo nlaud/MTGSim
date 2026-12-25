@@ -1,4 +1,4 @@
-use crate::decision::{Decision, DecisionError, DecisionRequest};
+use crate::decision::{Decision, DecisionError, DecisionRequest, GraveyardCardsPurpose};
 use crate::game::Game;
 use crate::object::{ExileLink, GroupId, ObjectKind};
 use crate::qty::Qty;
@@ -48,6 +48,7 @@ impl Game {
         group.state.exiled_with = link;
         group.state.exile_pile = exile_pile;
         let id = group.id;
+        self.bump_characteristics_generation();
         Some(
             self.exile
                 .insert(group.state, group.qty, crate::zone::PilePin::Pinned, id),
@@ -92,6 +93,24 @@ impl Game {
         if let Some(placed) = self.mark_exile_group(landed, qty, false, Some(link), None) {
             self.lki.record_move(old, ZoneId::Exile, placed);
         }
+        self.mark_other_parts(old, false, Some(link), None);
+    }
+
+    pub(crate) fn mark_other_parts(
+        &mut self,
+        old: GroupId,
+        face_down: bool,
+        link: Option<ExileLink>,
+        exile_pile: Option<u64>,
+    ) {
+        for (zone, part) in self.lki.other_parts_of(old) {
+            if zone == ZoneId::Exile
+                && let Some(placed) =
+                    self.mark_exile_group(part, &Qty::ONE, face_down, link, exile_pile)
+            {
+                self.lki.rename_moved(ZoneId::Exile, part, placed);
+            }
+        }
     }
 
     pub(crate) fn exile_cost_options(
@@ -118,13 +137,21 @@ impl Game {
     ) -> Result<crate::game::DecisionOutcome, DecisionError> {
         let wrong = |why: &str| DecisionError::InvalidDecision(why.to_string());
         let Some(DecisionRequest::ChooseGraveyardCards {
-            seat, options, max, ..
+            seat,
+            options,
+            max,
+            min_cards,
+            purpose,
+            ..
         }) = self.pending_request.clone()
         else {
             return Err(wrong("No choice of cards is pending"));
         };
         if max.is_some_and(|max| choices.len() > max as usize) {
             return Err(wrong("Too many cards"));
+        }
+        if choices.len() < min_cards as usize {
+            return Err(wrong("Too few cards"));
         }
         for id in &choices {
             let have = self.players[seat]
@@ -138,7 +165,11 @@ impl Game {
             }
         }
         if let Some(pending) = self.pending_cast.as_mut() {
-            pending.exile_cost = Some(choices.clone());
+            let paid = Some(choices.clone());
+            match purpose {
+                GraveyardCardsPurpose::Delve => pending.delved = paid,
+                _ => pending.exile_cost = paid,
+            }
         }
         let outcome = self.advance_cast(seat)?;
         self.decision_log

@@ -1,0 +1,42 @@
+rule 608.2c
+title "That player" in a later sentence of a spell or an activated ability is the player it targeted
+
+card "Test Pressure" {0} Sorcery: Target opponent discards a card. That player loses 3 life.
+card "Test Grim Scroll" {0} Artifact: {0}, Sacrifice ~: Target opponent discards a card. If you control a Bear, that player loses 4 life.
+card "Test Cruelty" {0} Sorcery: ~ deals 1 damage to target player. That player discards two cards.
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "the target loses the life"
+    given seat 2 hand: Test Bear x1
+    and seat 1 hand: Test Pressure x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pressure targeting seat 2
+    and all pass
+    then seat 2 life is 17
+    and seat 1 life is 20
+    and seat 2 graveyard has Test Bear x1
+
+test "a condition between the two sentences does not hide the player"
+    given seat 2 hand: Test Bear x1
+    and seat 1 battlefield: Test Bear x1, Test Grim Scroll x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Grim Scroll targeting seat 2
+    and all pass
+    then seat 2 life is 16
+
+test "nothing is lost when the condition is false"
+    given seat 2 hand: Test Bear x1
+    and seat 1 battlefield: Test Grim Scroll x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Grim Scroll targeting seat 2
+    and all pass
+    then seat 2 life is 20
+
+test "a player who was dealt damage discards the cards"
+    given seat 2 hand: Test Bear x2
+    and seat 1 hand: Test Cruelty x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cruelty targeting seat 2
+    and all pass
+    then seat 2 life is 19
+    and seat 2 graveyard has Test Bear x2

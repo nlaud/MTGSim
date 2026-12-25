@@ -1,3 +1,4 @@
+import { RING_EMBLEM_NAME } from './ringEmblem';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { CommanderView } from '../../generated/CommanderView';
 import type { Group } from '../../generated/Group';
@@ -74,6 +75,6 @@ export function seatEmblems(
     (g) =>
       g.state.owner === seat &&
       g.state.kind?.kind === 'token' &&
-      g.state.kind.value.name === 'Emblem',
+      (g.state.kind.value.name === 'Emblem' || g.state.kind.value.name === RING_EMBLEM_NAME),
   );
 }

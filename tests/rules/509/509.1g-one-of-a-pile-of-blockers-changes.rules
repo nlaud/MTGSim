@@ -1,0 +1,66 @@
+card "Test Ogre" {0} Creature - Ogre 3/3
+card "Test Wall" {0} Creature - Wall 0/4
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Rain" {0} Instant: Target creature gets +0/+1 until end of turn.
+card "Test Hulk" {0} Creature - Giant 4/5
+card "Test Burn" {0} Instant: Destroy target creature.
+card "Test Rage" {0} Instant: Target creature gets +4/-1 until end of turn.
+
+test "each of three blockers still faces one attacker after one of them grew"
+    given seat 1 battlefield: Test Ogre x3
+    and seat 2 battlefield: Test Wall x3
+    and seat 2 hand: Test Rain x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre x3 against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Wall x3
+    and seat 1 passes priority
+    and seat 2 casts Test Rain targeting seat 2 "Test Wall"
+    and all pass
+    then seat 2 battlefield has Test Wall x3
+    and Test Wall has 3 damage
+    and Test Wall #2 has 3 damage
+
+test "one grown blocker of three kills only the attacker that it blocks"
+    given seat 1 battlefield: Test Ogre x3
+    and seat 2 battlefield: Test Bear x3
+    and seat 2 hand: Test Rage x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre x3 against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Bear x3
+    and seat 1 passes priority
+    and seat 2 casts Test Rage targeting seat 2 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Ogre x2
+    and seat 2 graveyard has Test Bear x3
+
+test "a removed blocker of three leaves its attacker blocked, and the others one to one"
+    given seat 1 battlefield: Test Ogre x3
+    and seat 2 battlefield: Test Wall x3
+    and seat 2 hand: Test Burn x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre x3 against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Wall x3
+    and seat 1 passes priority
+    and seat 2 casts Test Burn targeting seat 2 "Test Wall"
+    and all pass
+    then seat 2 life is 20
+    and seat 2 battlefield has Test Wall x2
+    and Test Wall has 3 damage
+
+test "one grown blocker of four kills one of the two attackers that are blocked by two each"
+    given seat 1 battlefield: Test Hulk x2
+    and seat 2 battlefield: Test Bear x4
+    and seat 2 hand: Test Rage x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Hulk x2 against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Hulk with Test Bear x4
+    and seat 1 passes priority
+    and seat 2 casts Test Rage targeting seat 2 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Hulk x1
+    and seat 1 graveyard has Test Hulk x1
+    and Test Hulk has 4 damage

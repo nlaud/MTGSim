@@ -1,0 +1,85 @@
+rule 702.141a
+title Encore makes an attacking token copy for each opponent for one turn
+
+card "Test Pirate" {3}{R} Creature - Pirate 3/2: Encore {2}
+card "Test Mountain" Land - Mountain
+card "Test Junk" {5} Artifact
+card "Test Captain" {0} Artifact: Each Golem card in your graveyard has encore. Its encore cost is equal to its mana cost.
+card "Test Golem" {1} Artifact Creature - Golem 1/1
+card "Test Elk Nest" {0} Artifact: Each Elk creature card in your graveyard has encore {X}, where X is its mana value.
+card "Test Elk" {1}{G} Creature - Elk 2/2
+card "Test Twins" {0} Enchantment: If one or more tokens would be created, twice that many tokens are created instead.
+card "Test Census" {0} Artifact: {0}: You gain 1 life for each Pirate you control.
+card "Test Wall" {0} Creature - Wall 0/5
+
+test "each opponent gets a token that has to attack them, for one turn"
+    given seat 1 battlefield: Test Mountain x2, Test Census x1
+    and seat 1 graveyard: Test Pirate
+    and seat 2 library: Test Junk x3
+    and seat 4 battlefield: Test Junk x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Pirate
+    and all pass
+    then seat 1 battlefield has Test Pirate x3
+    and seat 1 exile has Test Pirate x1
+    when the game reaches turn 1 declareattackers
+    and the game reaches turn 1 main2
+    then seat 2 life is 17
+    and seat 3 life is 17
+    and seat 4 life is 17
+    when the game reaches turn 2 upkeep
+    when seat 2 passes priority
+    and seat 3 passes priority
+    and seat 4 passes priority
+    and seat 1 activates Test Census
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 passes priority
+    and seat 4 passes priority
+    then seat 1 life is 20
+
+test "a player who left does not count"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 graveyard: Test Pirate
+    and seat 3 battlefield: Test Junk x1
+    given turn 1 main1, seat 1
+    when seat 3 concedes
+    and seat 1 activates Test Pirate
+    and all pass
+    then seat 1 battlefield has Test Pirate x1
+
+test "doubled tokens attack the same player"
+    given seat 1 battlefield: Test Mountain x2, Test Twins x1
+    and seat 1 graveyard: Test Pirate
+    and seat 3 battlefield: Test Junk x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Pirate
+    and all pass
+    then seat 1 battlefield has Test Pirate x4
+    when the game reaches turn 1 main2
+    then seat 2 life is 14
+    and seat 3 life is 14
+
+test "only at sorcery speed"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 graveyard: Test Pirate
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    then seat 1 cannot activate Test Pirate
+
+test "a card can be given encore for its mana cost"
+    given seat 1 battlefield: Test Mountain x1, Test Captain x1
+    and seat 1 graveyard: Test Golem
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Golem
+    and all pass
+    then seat 1 battlefield has Test Golem x1
+
+test "a card can be given encore for its mana value"
+    given seat 1 battlefield: Test Mountain x2, Test Elk Nest x1
+    and seat 1 graveyard: Test Elk
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Elk
+    and all pass
+    then seat 1 battlefield has Test Elk x1
+    and seat 1 battlefield has Test Mountain tapped x2

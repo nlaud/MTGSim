@@ -239,6 +239,7 @@ impl Game {
             .battlefield
             .groups
             .iter()
+            .chain(self.phased_out.iter().map(|p| &p.group))
             .chain(self.command.groups.iter())
             .chain(self.exile.groups.iter())
             .chain(self.stack.iter_top_to_bottom())
@@ -656,6 +657,7 @@ impl Game {
         original_to: ZoneId,
         qty: Qty,
     ) {
+        self.note_left_battlefield(object);
         let new_split_id = self.gen_group_id();
         let Some(mut group) = self.battlefield.split_off(object, &qty, new_split_id) else {
             return;
@@ -808,6 +810,14 @@ impl Game {
             .chain(off_battlefield)
             .max()
             .map_or(Qty::ZERO, Qty::from)
+    }
+
+    pub(crate) fn stat_off_battlefield(
+        &self,
+        group: &crate::object::Group,
+        prop: mtg_ir::obj_ref::ObjProperty,
+    ) -> Option<i32> {
+        i32::try_from(self.commander_property_off_battlefield(group, prop)).ok()
     }
 
     fn commander_property_off_battlefield(

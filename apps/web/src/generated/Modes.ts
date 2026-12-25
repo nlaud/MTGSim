@@ -2,5 +2,6 @@
 import type { Mode } from "./Mode";
 import type { ModeChooser } from "./ModeChooser";
 import type { ModeSelection } from "./ModeSelection";
+import type { OtherSelection } from "./OtherSelection";
 
-export type Modes = { selection: ModeSelection, kickedSelection?: ModeSelection | null, allowRepeat: boolean, chooser: ModeChooser, modes: Array<Mode>, };
+export type Modes = { selection: ModeSelection, instead?: OtherSelection | null, allowRepeat: boolean, chooser: ModeChooser, modes: Array<Mode>, };

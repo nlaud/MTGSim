@@ -1,5 +1,5 @@
 import type { Cost } from '../../generated/Cost';
-import { describeCost } from './describeCost';
+import { costAction } from './describeCost';
 import { TableDialog } from './TableDialog';
 import type { AskerText } from './askerText';
 
@@ -11,10 +11,11 @@ export interface WardPayDialogProps {
 }
 
 export function WardPayDialog({ cost, sourceName, ability, onAnswer }: WardPayDialogProps) {
+  const action = costAction(cost);
   return (
     <TableDialog
       title={sourceName ? `Ward: ${sourceName}` : 'Ward'}
-      subtitle={`Pay ${describeCost(cost)} or your spell or ability is countered.`}
+      subtitle={`${action} or your spell or ability is countered.`}
       ability={ability}
       className="ward-pay-dialog"
     >
@@ -41,7 +42,7 @@ export function WardPayDialog({ cost, sourceName, ability, onAnswer }: WardPayDi
               onAnswer(true);
             }}
           >
-            Pay
+            {action}
             <kbd>Space</kbd>
           </button>
         </span>

@@ -39,6 +39,25 @@ pub struct ManaSource {
     pub limits: Vec<(ManaColor, ManaRestriction)>,
     pub keep_untapped: bool,
     pub snow: bool,
+    pub convoke: Option<Vec<ManaColor>>,
+}
+
+impl ManaSource {
+    pub(crate) fn adds_one_mana(&self) -> bool {
+        adds_one_mana(&self.mana)
+    }
+
+    pub(crate) fn allow_convoke(&mut self, colors: Vec<ManaColor>) {
+        let mut options = kinds_of(&self.mana);
+        for color in &colors {
+            if !options.contains(color) {
+                options.push(*color);
+            }
+        }
+        self.mana = SourceMana::Choice { amount: 1, options };
+        self.convoke = Some(colors);
+        self.keep_untapped = true;
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,6 +70,7 @@ pub struct Tap {
 pub struct PaymentPlan {
     pub from_pool: [u32; 6],
     pub taps: Vec<Tap>,
+    pub(crate) convokes: Vec<(GroupId, Pip)>,
     pub life: u32,
     pub snow_from_pool: u32,
 }
@@ -76,6 +96,7 @@ struct Unit {
     kinds: Vec<ManaColor>,
     origin: UnitOrigin,
     snow: bool,
+    convokes: bool,
 }
 
 pub(crate) const PHYREXIAN_LIFE: u32 = 2;
@@ -160,6 +181,7 @@ fn plan_payment_plain(
                 kinds: vec![*kind],
                 origin: UnitOrigin::Pool,
                 snow: false,
+                convokes: false,
             });
         }
     }
@@ -169,7 +191,10 @@ fn plan_payment_plain(
     let mut activations: Vec<(&ManaSource, Vec<Vec<ManaColor>>)> = Vec::new();
     for source in ordered {
         let objects = source.qty.to_usize().unwrap_or(usize::MAX).min(cap);
-        let mana = activation_units(&source.mana);
+        let mut mana = activation_units(&source.mana);
+        if mana.is_empty() && source.convoke.is_some() {
+            mana.push(Vec::new());
+        }
         if mana.is_empty() {
             continue;
         }
@@ -179,7 +204,8 @@ fn plan_payment_plain(
                 units.push(Unit {
                     kinds: kinds.clone(),
                     origin: UnitOrigin::Activation(index, place),
-                    snow: source.snow,
+                    snow: source.snow && source.convoke.is_none(),
+                    convokes: source.convoke.is_some(),
                 });
             }
             activations.push((source, mana.clone()));
@@ -192,6 +218,14 @@ fn plan_payment_plain(
     let mut chosen: Vec<Option<Vec<Option<ManaColor>>>> = vec![None; activations.len()];
     for (pip, unit_index) in pips.iter().zip(&matching) {
         let unit = &units[*unit_index];
+        if let UnitOrigin::Activation(index, _) = unit.origin
+            && let (source, _) = &activations[index]
+            && let Some(colors) = &source.convoke
+            && pip.payable_by_convoke(colors)
+        {
+            plan.convokes.push((source.group, *pip));
+            continue;
+        }
         let kind = pip.pick(&unit.kinds);
         match unit.origin {
             UnitOrigin::Pool => {
@@ -227,7 +261,9 @@ fn plan_payment_plain(
 }
 
 pub fn unpaid_part(pool: &ManaPool, cost: &ManaCost) -> ManaCost {
-    let pips = pips_of(cost);
+    let mut pips = pips_of(cost);
+    let phyrexian_from = pips.len();
+    pips.extend(cost.phyrexian.iter().copied().map(Pip::Exact));
     let mut units = Vec::new();
     for kind in [ManaColor::Colorless].iter().chain(ManaColor::FIVE.iter()) {
         for _ in 0..pool_amount(pool, *kind).min(pips.len()) {
@@ -235,6 +271,7 @@ pub fn unpaid_part(pool: &ManaPool, cost: &ManaCost) -> ManaCost {
                 kinds: vec![*kind],
                 origin: UnitOrigin::Pool,
                 snow: false,
+                convokes: false,
             });
         }
     }
@@ -244,6 +281,7 @@ pub fn unpaid_part(pool: &ManaPool, cost: &ManaCost) -> ManaCost {
         let mut visited = vec![false; units.len()];
         if !augment(index, &pips, &units, &mut owner, &mut visited) {
             match *pip {
+                Pip::Exact(color) if index >= phyrexian_from => unpaid.phyrexian.push(color),
                 Pip::Exact(ManaColor::White) => unpaid.white += 1,
                 Pip::Exact(ManaColor::Blue) => unpaid.blue += 1,
                 Pip::Exact(ManaColor::Black) => unpaid.black += 1,
@@ -259,7 +297,7 @@ pub fn unpaid_part(pool: &ManaPool, cost: &ManaCost) -> ManaCost {
     unpaid
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Pip {
     Exact(ManaColor),
     Hybrid(ManaColor, ManaColor),
@@ -273,6 +311,14 @@ impl Pip {
             Pip::Exact(c) => c == kind,
             Pip::Hybrid(a, b) => a == kind || b == kind,
             Pip::Generic | Pip::Snow => true,
+        }
+    }
+
+    pub(crate) fn payable_by_convoke(self, colors: &[ManaColor]) -> bool {
+        match self {
+            Pip::Generic => true,
+            Pip::Snow => false,
+            _ => colors.iter().any(|color| self.accepts(*color)),
         }
     }
 
@@ -304,6 +350,35 @@ pub(crate) fn pips_of(cost: &ManaCost) -> Vec<Pip> {
     pips
 }
 
+pub(crate) fn without_pip(cost: &ManaCost, pip: Pip) -> ManaCost {
+    let mut rest = cost.clone();
+    match pip {
+        Pip::Generic => rest.generic = rest.generic.saturating_sub(1),
+        Pip::Snow => rest.snow = rest.snow.saturating_sub(1),
+        Pip::Hybrid(a, b) => {
+            if let Some(place) = rest.hybrid.iter().position(|pair| *pair == (a, b)) {
+                rest.hybrid.remove(place);
+            }
+        }
+        Pip::Exact(kind) => {
+            let count = match kind {
+                ManaColor::White => &mut rest.white,
+                ManaColor::Blue => &mut rest.blue,
+                ManaColor::Black => &mut rest.black,
+                ManaColor::Red => &mut rest.red,
+                ManaColor::Green => &mut rest.green,
+                ManaColor::Colorless => &mut rest.colorless,
+            };
+            if *count > 0 {
+                *count -= 1;
+            } else if let Some(place) = rest.phyrexian.iter().position(|color| *color == kind) {
+                rest.phyrexian.remove(place);
+            }
+        }
+    }
+    rest
+}
+
 fn match_pips(pips: &[Pip], units: &[Unit]) -> Option<Vec<usize>> {
     let mut owner: Vec<Option<usize>> = vec![None; units.len()];
     for pip in 0..pips.len() {
@@ -330,7 +405,9 @@ fn augment(
 ) -> bool {
     for (unit_index, unit) in units.iter().enumerate() {
         let snow_ok = !matches!(pips[pip], Pip::Snow) || unit.snow;
-        if visited[unit_index] || !snow_ok || !unit.kinds.iter().any(|k| pips[pip].accepts(*k)) {
+        let pays = unit.kinds.iter().any(|k| pips[pip].accepts(*k))
+            || (unit.convokes && matches!(pips[pip], Pip::Generic));
+        if visited[unit_index] || !snow_ok || !pays {
             continue;
         }
         visited[unit_index] = true;
@@ -525,6 +602,7 @@ impl Game {
                     DecisionError::InvalidDecision("Insufficient mana in pool".to_string())
                 })?;
             let spent = self.pool_spent_since(seat, &before);
+            self.note_symbols_paid_with_life(life);
             self.pay_life(seat, &Qty::from(i64::from(life)));
             spent
         };
@@ -597,10 +675,8 @@ impl Game {
                 let snow = if tap.snow { amount } else { Qty::ZERO };
                 self.produce_mana(seat, &tap, mana, snow);
                 self.resolve_mana_triggers();
-                if let Some((eff_seat, mut eff_ctx, effs)) = self.pending_mana_effects.take() {
-                    for eff in &effs {
-                        self.execute_effect(eff, eff_seat, &mut eff_ctx);
-                    }
+                if let Some((seat, context, effects)) = self.pending_mana_effects.take() {
+                    self.finish_mana_effects(seat, context, &effects);
                 }
             }
             None => {
@@ -613,6 +689,9 @@ impl Game {
         }
         self.decision_log
             .push(Decision::ChooseColorChoice { choices });
+        if let Some(question) = self.next_color_question() {
+            return Ok(crate::game::DecisionOutcome::Ask(question));
+        }
         if let Some(after) = self.pending_after_color.take() {
             return Ok(crate::game::DecisionOutcome::Ask(*after));
         }
@@ -655,6 +734,7 @@ mod tests {
             limits: Vec::new(),
             keep_untapped: false,
             snow: false,
+            convoke: None,
         }
     }
 
@@ -718,6 +798,27 @@ mod tests {
     }
 
     #[test]
+    fn unpaid_phyrexian_mana_stays_in_the_unpaid_part() {
+        let cost = ManaCost {
+            generic: 1,
+            phyrexian: vec![ManaColor::Green, ManaColor::Blue],
+            ..Default::default()
+        };
+        let mut pool = ManaPool::new();
+        assert_eq!(unpaid_part(&pool, &cost), cost);
+
+        pool.add(ManaColor::Blue, &Qty::ONE);
+        pool.add(ManaColor::Red, &Qty::ONE);
+        assert_eq!(
+            unpaid_part(&pool, &cost),
+            ManaCost {
+                phyrexian: vec![ManaColor::Green],
+                ..Default::default()
+            }
+        );
+    }
+
+    #[test]
     fn a_huge_pile_adds_only_as_many_units_as_pips() {
         let three = ManaCost {
             green: 3,
@@ -764,6 +865,7 @@ mod tests {
             limits: Vec::new(),
             keep_untapped: false,
             snow: false,
+            convoke: None,
         };
         let plan = plan_payment(&ManaPool::new(), &[dual], &red).expect("payable");
         assert_eq!(plan.taps[0].mana, vec![(ManaColor::Red, None)]);

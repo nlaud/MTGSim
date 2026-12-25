@@ -5,6 +5,8 @@ title An effect can give extra turns, which come directly after the current turn
 card "Test Island" Land - Island
 card "Test Clock" {1} Artifact: At the beginning of your upkeep, you gain 3 life.
 card "Test Warp" {U} Sorcery: Take an extra turn after this one.
+card "Test Loan" {0} Sorcery: Gift an extra turn\nYou gain 1 life.
+card "Test Nap" {0} Instant: You skip your next turn.
 card "Test Filler" {0} Artifact - Token
 
 test "the player takes another turn directly after the current one"
@@ -32,3 +34,52 @@ test "without the effect the next turn belongs to the next player"
     when all pass
     then seat 1 life is 20
     and the stack is empty
+
+test "after the extra turn of an opponent the turn order goes on from the player before it"
+    given seat 1 hand: Test Loan x1
+    and seat 1 library: Test Filler x5
+    and seat 2 library: Test Filler x5
+    and seat 3 library: Test Filler x5
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Loan (Paying 1)"
+    and seat 1 chooses the player seat 3
+    and all pass
+    and the game reaches turn 2 main1
+    then seat 3 hand has Test Filler x1
+    and seat 2 hand is empty
+    when the game reaches turn 3 main1
+    then seat 2 hand has Test Filler x1
+    when the game reaches turn 4 main1
+    then seat 3 hand has Test Filler x2
+    when the game reaches turn 5 main1
+    then seat 1 hand has Test Filler x1
+
+test "with two players the opponent takes two turns in a row"
+    given seat 1 hand: Test Loan x1
+    and seat 1 library: Test Filler x5
+    and seat 2 library: Test Filler x5
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Loan (Paying 1)"
+    and all pass
+    and the game reaches turn 3 main1
+    then seat 2 hand has Test Filler x2
+    and seat 1 hand is empty
+
+test "an extra turn that is skipped leaves the turn order as it was"
+    given seat 1 hand: Test Loan x1
+    and seat 3 hand: Test Nap x1
+    and seat 1 library: Test Filler x5
+    and seat 2 library: Test Filler x5
+    and seat 3 library: Test Filler x5
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Loan (Paying 1)"
+    and seat 1 chooses the player seat 3
+    and all pass
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 casts Test Nap
+    and all pass
+    and the game reaches turn 2 main1
+    then seat 2 hand has Test Filler x1
+    when the game reaches turn 3 main1
+    then seat 3 hand has Test Filler x1

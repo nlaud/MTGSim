@@ -1,0 +1,98 @@
+rule 701.27a
+rule 701.27b
+rule 701.27c
+rule 701.27d
+rule 701.27e
+rule 701.27g
+rule 701.27h
+title Transforming turns a double-faced permanent over without becoming a new object
+
+card "Test Daywolf" {0} Creature - Human 2/2: {0}: Transform ~.
+card "Test Nightwolf" Creature - Werewolf 4/4: {0}: Transform ~.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Swap" {0} Instant: Transform target creature.
+card "Test Growth" {0} Instant: Target creature gets +5/+7 until end of turn.
+card "Test Watch" {0} Creature - Observer 1/1: Whenever a permanent is turned face up, you gain 3 life.
+card "Test Bolt" {0} Instant: ~ deals 2 damage to any target.
+card "Test Boost" {0} Enchantment: Other transformed permanents you control get +1/+1.
+card "Test Front" {0} Creature - Mage 1/2: {0}: Transform ~.
+card "Test FlipA" {0} Creature - Monk 1/1
+card "Test FlipB" Creature - Master 3/3
+card "Test Double" {0} Creature - Shape 0/0: You may have ~ enter the battlefield as a copy of any creature on the battlefield.
+multiface transform "Test Daywolf // Test Nightwolf" = "Test Daywolf" + "Test Nightwolf"
+multiface transform "Test Front // Test Bolt" = "Test Front" + "Test Bolt"
+multiface flip "Test FlipA // Test FlipB" = "Test FlipA" + "Test FlipB"
+
+test "transforming turns a double-faced permanent to its other face and keeps effects"
+    given seat 1 battlefield: Test Daywolf // Test Nightwolf x1
+    and seat 1 hand: Test Growth x1, Test Swap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Growth targeting seat 1 "Test Daywolf"
+    and all pass
+    then Test Daywolf is 7/9
+    when seat 1 casts Test Swap targeting seat 1 "Test Daywolf"
+    and all pass
+    then seat 1 battlefield has Test Nightwolf x1
+    and Test Nightwolf is 9/11
+
+test "transforming does not trigger turned-face-up abilities"
+    given seat 1 battlefield: Test Daywolf // Test Nightwolf x1, Test Watch x1
+    and seat 1 hand: Test Swap x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swap targeting seat 1 "Test Daywolf"
+    and all pass
+    then seat 1 battlefield has Test Nightwolf x1
+    and seat 1 life is 20
+
+test "a non-double-faced permanent ignores a transform instruction"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Swap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swap targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and Test Bear is 2/2
+
+test "a double-faced permanent cannot transform into an instant or sorcery face"
+    given seat 1 battlefield: Test Front // Test Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Front ability 0
+    and all pass
+    then seat 1 battlefield has Test Front x1
+    and seat 1 battlefield has Test Bolt x0
+
+test "a clone of a double-faced permanent cannot transform"
+    given seat 1 battlefield: Test Daywolf // Test Nightwolf x1
+    and seat 1 hand: Test Double x1, Test Swap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Double
+    and all pass
+    and seat 1 copies seat 1 "Test Daywolf"
+    and all pass
+    then seat 1 battlefield has Test Double x1
+    and Test Double is 2/2
+    when seat 1 casts Test Swap targeting seat 1 "Test Double"
+    and all pass
+    then seat 1 battlefield has Test Double x1
+    and Test Double is 2/2
+    and seat 1 battlefield has Test Nightwolf x0
+
+test "a transformed permanent matches transformed filters only with its back face up"
+    given seat 1 battlefield: Test Daywolf // Test Nightwolf x1, Test Boost x1
+    given turn 1 main1, seat 1
+    then Test Daywolf is 2/2
+    when seat 1 activates Test Daywolf ability 0
+    and all pass
+    then Test Nightwolf is 5/5
+    when seat 1 activates Test Nightwolf ability 0
+    and all pass
+    then Test Daywolf is 2/2
+
+test "transforming twice before a second transform ability resolves still blocks the second"
+    given seat 1 battlefield: Test Daywolf // Test Nightwolf x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Daywolf ability 0
+    and seat 1 activates Test Daywolf ability 0
+    and all pass
+    then seat 1 battlefield has Test Nightwolf x1

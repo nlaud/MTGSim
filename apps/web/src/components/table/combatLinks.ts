@@ -4,6 +4,7 @@ import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
 import { blockedPart, blockerPartKey } from './blockPlan';
 import type { PendingBlock } from './blockPlan';
+import type { PendingPart } from './types';
 
 export interface CombatLink {
   from: GroupId;
@@ -17,6 +18,8 @@ export function combatLinks(
   battlefield: readonly (GroupView | Group)[],
   pendingAttacks: ReadonlyMap<GroupId, { defender: AttackTarget }>,
   pendingBlocks: readonly PendingBlock[],
+  attackParts: ReadonlyMap<GroupId, readonly PendingPart[]> = new Map(),
+  blockedAttackers: readonly GroupId[] = [],
 ): CombatLink[] {
   const links: CombatLink[] = [];
   const present = new Set<GroupId>(battlefield.map((g) => g.id));
@@ -28,8 +31,18 @@ export function combatLinks(
   for (const g of battlefield) {
     if (g.state.blocking !== null) addBlock(g.state.blocking, g.qty);
   }
+  const stayBlocked = new Set(blockedAttackers);
+  const blockedBands = new Set(
+    battlefield
+      .filter((g) => g.state.band !== null && (blocked.has(g.id) || stayBlocked.has(g.id)))
+      .map((g) => g.state.band),
+  );
   for (const g of battlefield) {
-    if (g.state.attacking !== null && (blocked.get(g.id) ?? 0n) < BigInt(g.qty)) {
+    const isBlocked =
+      stayBlocked.has(g.id) ||
+      blockedBands.has(g.state.band) ||
+      (blocked.get(g.id) ?? 0n) >= BigInt(g.qty);
+    if (g.state.attacking !== null && !isBlocked) {
       const target = g.state.attacking;
       links.push({
         from: g.id,
@@ -51,16 +64,19 @@ export function combatLinks(
     }
   }
   for (const [id, attack] of pendingAttacks) {
-    links.push({
-      from: id,
-      fromPart: 'attack',
-      to:
-        attack.defender.kind === 'player'
-          ? { kind: 'player', seat: attack.defender.value }
-          : { kind: 'group', id: attack.defender.value },
-      role: 'attack',
-      pending: true,
-    });
+    const parts = attackParts.get(id) ?? [{ key: 'attack' }];
+    for (const { key } of parts) {
+      links.push({
+        from: id,
+        fromPart: key,
+        to:
+          attack.defender.kind === 'player'
+            ? { kind: 'player', seat: attack.defender.value }
+            : { kind: 'group', id: attack.defender.value },
+        role: 'attack',
+        pending: true,
+      });
+    }
   }
   for (const block of pendingBlocks) {
     links.push({

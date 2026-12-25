@@ -21,6 +21,9 @@ card "Test Bear" {1}{W} Creature - Bear 2/2: When ~ enters, target creature beco
 card "Test Wipe" {W} Instant: Target creature becomes unprepared.
 card "Test Draw" {W} Sorcery: Draw a card.
 card "Test Namer" {U} Sorcery: Choose a card name from among Test Boon and Test Bear. Create a copy of the card you named. You may cast the copy for free.
+card "Test Trick" {W} Instant: You gain 2 life.
+card "Test Scribe" {1}{W} Creature - Human 2/2: Vigilance
+multiface prepare "Test Scribe // Test Trick" = "Test Scribe" + "Test Trick"
 multiface prepare "Test Squire // Test Boon" = "Test Squire" + "Test Boon"
 
 test "a creature that enters prepared lets its controller cast a copy of the prepare spell once"
@@ -123,3 +126,9 @@ test "a copy of a preparation card made by naming the prepare spell is the creat
     and all pass
     and seat 1 accepts the optional effect
     then the stack has Test Squire
+
+test "an instant prepare spell does not let its card be cast at any time"
+    given seat 1 battlefield: Test Plains x4
+    and seat 1 hand: Test Scribe // Test Trick x1
+    given turn 1 upkeep, seat 1
+    then seat 1 cannot cast Test Scribe

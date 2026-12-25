@@ -1,0 +1,140 @@
+rule 701.57a
+rule 701.57b
+rule 701.57c
+title Discovering exiles until a nonland with mana value N or less, lets the player cast it free or put it in hand, bottoms the rest, and triggers even when impossible
+
+card "Test Dig" {0} Sorcery: Discover 3.
+card "Test Gleam" {0} Sorcery: Discover 3. You gain life equal to the discovered card's mana value.
+card "Test Ember" {X}{R} Instant: You gain X life.
+card "Test Aim" {1} Instant: Destroy target creature.
+card "Test Watch" {0} Enchantment: Whenever you discover, you gain 3 life.
+card "Test Big" {5} Creature - Giant 5/5
+card "Test Bear" {2} Creature - Bear 2/2
+card "Test Plains" Land - Plains
+card "Test Exact" {3} Creature - Bear 3/3
+card "Test Knight" {1}{W} Creature - Human Knight 2/2
+card "Test Charge" {4}{W} Instant - Adventure: You gain 7 life.
+card "Test Study" {0} Sorcery: Draw a card.
+card "Test Snipe" {1} Instant: Destroy target creature.
+card "Test Feast" {5} Instant: You gain 7 life.
+multiface adventure "Test Knight // Test Charge" = "Test Knight" + "Test Charge"
+multiface modal_dfc "Test Snipe // Test Feast" = "Test Snipe" + "Test Feast"
+
+test "discover skips lands and high mana value cards and puts the discovered card into hand when declined"
+    given seat 1 library: Test Bear x1, Test Big x1, Test Plains x1
+    and seat 1 battlefield: Test Watch x1
+    and seat 1 hand: Test Dig x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dig
+    and all pass
+    then seat 1 is asked to discover
+    when seat 1 chooses option 1
+    and all pass
+    then seat 1 hand has Test Bear x1
+    and seat 1 library has Test Big x1
+    and seat 1 library has Test Plains x1
+    and seat 1 life is 23
+
+test "discover casts the discovered card without paying its mana cost when chosen"
+    given seat 1 library: Test Bear x1, Test Plains x1
+    and seat 1 battlefield: Test Watch x1
+    and seat 1 hand: Test Dig x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dig
+    and all pass
+    then seat 1 is asked to discover
+    when seat 1 chooses option 0
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 life is 23
+
+test "discover triggers even when the library is empty"
+    given seat 1 battlefield: Test Watch x1
+    and seat 1 hand: Test Dig x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dig
+    and all pass
+    then seat 1 life is 23
+
+test "the discovered card is known after it was put into the hand"
+    given seat 1 library: Test Bear x1, Test Big x1
+    and seat 1 hand: Test Gleam x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gleam
+    and all pass
+    and seat 1 chooses option 1
+    then seat 1 hand has Test Bear x1
+    and seat 1 life is 22
+
+test "the discovered card is known after it was cast"
+    given seat 1 library: Test Bear x1, Test Big x1
+    and seat 1 hand: Test Gleam x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gleam
+    and all pass
+    and seat 1 chooses option 0
+    then seat 1 life is 22
+    and the stack has Test Bear
+    when all pass
+    then seat 1 battlefield has Test Bear x1
+
+test "there is no discovered card when every exiled card is a land or costs too much"
+    given seat 1 library: Test Big x2, Test Plains x1
+    and seat 1 hand: Test Gleam x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gleam
+    and all pass
+    then seat 1 life is 20
+    and seat 1 library has Test Big x2
+    and seat 1 library has Test Plains x1
+    and seat 1 exile is empty
+
+test "a discovered spell with no legal target goes to the hand without a question"
+    given seat 1 library: Test Aim x1
+    and seat 1 hand: Test Dig x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dig
+    and all pass
+    then seat 1 hand has Test Aim x1
+    and the stack is empty
+
+test "discover finds a card with exactly the mana value and puts the others under the library"
+    given seat 1 library: Test Plains x1, Test Exact x1, Test Big x1
+    and seat 1 hand: Test Dig x1, Test Study x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dig
+    and all pass
+    then seat 1 is asked to discover
+    when seat 1 chooses option 1
+    then seat 1 hand has Test Exact x1
+    when seat 1 casts Test Study
+    and all pass
+    then seat 1 hand has Test Plains x1
+    and seat 1 library has Test Big x1
+
+test "the resulting spell must also have the mana value or less"
+    given seat 1 library: Test Knight // Test Charge
+    and seat 1 hand: Test Dig x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dig
+    and all pass
+    and seat 1 chooses option 0
+    and all pass
+    then seat 1 battlefield has Test Knight x1
+    and seat 1 life is 20
+
+test "a card whose only castable face costs too much goes to the hand without a question"
+    given seat 1 library: Test Snipe // Test Feast
+    and seat 1 hand: Test Dig x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dig
+    and all pass
+    then seat 1 hand has Test Snipe // Test Feast x1
+    and the stack is empty

@@ -1,0 +1,132 @@
+rule 702.35a
+rule 702.35b
+rule 702.35c
+rule 400.7k
+title A discarded card with madness is exiled, and its owner may cast it for the madness cost
+
+card "Test Mountain" Basic Land - Mountain
+card "Test Rage" {4}{R} Instant: You gain 3 life.\nMadness {R}
+card "Test Fiend" {4}{R} Creature - Devil 3/3: Madness {R}
+card "Test Hurt" {4}{R} Creature - Devil 3/3: Madness—{R}, Pay 2 life.
+card "Test Toss" {0} Sorcery: Discard a card.
+card "Test Toss Two" {0} Sorcery: Discard two cards.
+card "Test Rain" {0} Sorcery: Target player discards a card.
+card "Test Study" {0} Creature - Human 1/1: Whenever you discard a card, you gain 10 life.
+card "Test Count" {R} Creature - Vampire 2/2: Madness {0}\nWhen Test Count enters, if its madness cost was paid, you gain 7 life.
+card "Test Keeper" {0} Creature - Vampire 1/1: Each Devil creature card you own that isn't on the battlefield has madness {0}.
+
+test "a discarded card with madness is exiled and cast for its madness cost"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Toss x1, Test Fiend x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Toss
+    and all pass
+    then seat 1 exile has Test Fiend x1
+    and seat 1 graveyard has Test Toss x1
+    and the stack entry from "Test Fiend" says: Madness: you may cast it for {R}. If you don't, it goes to your graveyard.
+    when all pass
+    and seat 1 accepts the optional effect
+    and seat 1 pays automatically
+    then the stack has Test Fiend
+    when all pass
+    then seat 1 battlefield has Test Fiend x1
+    and seat 1 graveyard has Test Toss x1
+
+test "a card that its owner does not cast goes to the graveyard"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Toss x1, Test Fiend x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Toss
+    and all pass
+    and all pass
+    and seat 1 declines the optional effect
+    then seat 1 graveyard has Test Fiend x1
+    and seat 1 exile is empty
+
+test "a card that its owner cannot pay for goes to the graveyard"
+    given seat 1 hand: Test Toss x1, Test Fiend x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Toss
+    and all pass
+    and all pass
+    then seat 1 graveyard has Test Fiend x1
+
+test "two copies discarded together are offered one after the other"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Toss Two x1, Test Rage x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Toss Two
+    and all pass
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23
+    when all pass
+    and seat 1 declines the optional effect
+    then seat 1 graveyard has Test Rage x2
+    and seat 1 exile is empty
+
+test "the owner casts the card, whoever made them discard it"
+    given seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Rage x1
+    and seat 1 hand: Test Rain x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rain targeting seat 2
+    and all pass
+    and all pass
+    and seat 2 accepts the optional effect
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 life is 23
+
+test "the card is still discarded for other abilities"
+    given seat 1 battlefield: Test Study x1
+    and seat 1 hand: Test Toss x1, Test Fiend x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Toss
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 30
+    and seat 1 graveyard has Test Fiend x1
+
+test "a madness cost can include life"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Toss x1, Test Hurt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Toss
+    and all pass
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 18
+    and seat 1 battlefield has Test Hurt x1
+
+test "the permanent knows that its madness cost was paid"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Toss x1, Test Count x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Toss
+    and all pass
+    and seat 1 discards Test Count
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 27
+    when seat 1 casts Test Count
+    and all pass
+    then seat 1 battlefield has Test Count x2
+    and the stack is empty
+
+test "a permanent can give madness to the cards of its controller"
+    given seat 1 battlefield: Test Keeper x1
+    and seat 1 hand: Test Toss x1, Test Fiend x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Toss
+    and all pass
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 battlefield has Test Fiend x1

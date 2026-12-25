@@ -1,0 +1,42 @@
+rule 702.77a
+rule 702.77b
+title Reinforce trades the card in hand for +1/+1 counters
+
+card "Test Reservist" {4}{W} Creature - Human Soldier 3/3: Reinforce 2-{1}{W}
+card "Test Volunteer" {4}{W} Creature - Human Soldier 1/1: Reinforce X-{X}{W}
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Discard Watcher" {0} Enchantment: Whenever you discard a card, you gain 1 life.
+
+test "the card is discarded and the target gets the counters"
+    given seat 1 battlefield: Test Bear x1, Test Discard Watcher x1
+    and seat 1 hand: Test Reservist x2
+    given turn 4 precombat main, seat 2
+    and seat 1 mana W: 2
+    when seat 2 passes priority
+    when seat 1 activates Test Reservist targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    then seat 1 graveyard has Test Reservist x1
+    and seat 1 hand has Test Reservist x1
+    when all pass
+    then Test Bear has 2 +1/+1 counters
+    and Test Bear is 4/4
+    and seat 1 life is 21
+
+test "X is chosen as the ability is activated"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Volunteer x1
+    given turn 3 precombat main, seat 1
+    and seat 1 mana W: 4
+    when seat 1 activates Test Volunteer
+    and seat 1 chooses X 3
+    and seat 1 targets seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear has 3 +1/+1 counters
+
+test "on the battlefield the ability exists and cannot be activated"
+    given seat 1 battlefield: Test Reservist x1, Test Bear x1
+    given turn 3 precombat main, seat 1
+    and seat 1 mana W: 2
+    then an ability of "Test Reservist" says: Reinforce 2-{1}{W}
+    and seat 1 cannot activate Test Reservist

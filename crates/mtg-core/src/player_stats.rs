@@ -1,4 +1,5 @@
 use crate::continuous::ComputedCharacteristics;
+use crate::day_night::DayNight;
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::object::{ObjectKind, ObjectState, TargetChoice};
@@ -12,7 +13,13 @@ pub struct TurnTally {
     pub descended: Qty,
     pub dilemmas: u64,
     pub crimes: u64,
+    pub exhaust_abilities: u64,
+    pub nonland_left_or_warped: bool,
+    pub freerunning: bool,
     pub spell_mana: u64,
+    pub damage_taken: Qty,
+    pub life_lost: Qty,
+    pub types_that_damaged_a_player: std::collections::BTreeSet<String>,
 }
 
 pub fn stat_is_plain(stat: &PlayerStat) -> bool {
@@ -21,10 +28,18 @@ pub fn stat_is_plain(stat: &PlayerStat) -> bool {
         PlayerStat::DescendedThisTurn
         | PlayerStat::DilemmasFacedThisTurn
         | PlayerStat::CrimesCommittedThisTurn
+        | PlayerStat::ExhaustAbilitiesActivatedThisTurn
+        | PlayerStat::NonlandLeftOrWarpedThisTurn
         | PlayerStat::ManaSpentOnSpellsThisTurn
+        | PlayerStat::DamageToOpponentsThisTurn
         | PlayerStat::Speed
         | PlayerStat::Monarch
         | PlayerStat::Initiative
+        | PlayerStat::CitysBlessing
+        | PlayerStat::EnduringStory
+        | PlayerStat::ItIsDay
+        | PlayerStat::ItIsNight
+        | PlayerStat::LifeLostThisTurn
         | PlayerStat::RadCounters => true,
     }
 }
@@ -121,7 +136,8 @@ impl Game {
             | PlayerRef::Owner(_)
             | PlayerRef::TriggeringPlayer
             | PlayerRef::DefendingPlayer(_)
-            | PlayerRef::Chosen => Vec::new(),
+            | PlayerRef::Chosen
+            | PlayerRef::Enchanted => Vec::new(),
         }
     }
 
@@ -146,9 +162,27 @@ impl Game {
             PlayerStat::DescendedThisTurn => tally.descended.clone(),
             PlayerStat::DilemmasFacedThisTurn => Qty::from(tally.dilemmas as i64),
             PlayerStat::CrimesCommittedThisTurn => Qty::from(tally.crimes as i64),
+            PlayerStat::ExhaustAbilitiesActivatedThisTurn => {
+                Qty::from(tally.exhaust_abilities as i64)
+            }
+            PlayerStat::NonlandLeftOrWarpedThisTurn => Qty::from(i64::from(
+                self.players
+                    .iter()
+                    .any(|player| player.tally.nonland_left_or_warped),
+            )),
             PlayerStat::ManaSpentOnSpellsThisTurn => Qty::from(tally.spell_mana as i64),
+            PlayerStat::DamageToOpponentsThisTurn => (0..self.players.len())
+                .filter(|other| *other != seat)
+                .fold(Qty::ZERO, |sum, other| {
+                    &sum + &self.players[other].tally.damage_taken
+                }),
             PlayerStat::Monarch => Qty::from(i64::from(self.monarch == Some(seat))),
             PlayerStat::Initiative => Qty::from(i64::from(self.initiative == Some(seat))),
+            PlayerStat::CitysBlessing => Qty::from(i64::from(self.players[seat].citys_blessing)),
+            PlayerStat::EnduringStory => Qty::from(i64::from(self.players[seat].enduring_story)),
+            PlayerStat::ItIsDay => Qty::from(i64::from(self.day_night == Some(DayNight::Day))),
+            PlayerStat::ItIsNight => Qty::from(i64::from(self.day_night == Some(DayNight::Night))),
+            PlayerStat::LifeLostThisTurn => tally.life_lost.clone(),
             PlayerStat::RadCounters => Qty::from(i64::from(self.rad_counters(seat))),
             PlayerStat::Speed => Qty::from(i64::from(self.players[seat].speed.unwrap_or(0))),
         }
@@ -169,7 +203,7 @@ impl Game {
             .map(|group| (&group.qty, self.compute_characteristics(group)))
             .collect();
         devotion_among(
-            permanents.iter().map(|(qty, chars)| (*qty, chars)),
+            permanents.iter().map(|(qty, chars)| (*qty, chars.as_ref())),
             seat,
             colors,
         )
@@ -177,6 +211,22 @@ impl Game {
 
     pub(crate) fn party_size_of(&self, seat: usize) -> usize {
         party_size(&self.party_candidates(seat))
+    }
+
+    pub(crate) fn note_left_battlefield(&mut self, permanent: crate::object::GroupId) {
+        let Some(group) = self.battlefield.find(permanent) else {
+            return;
+        };
+        let controller = self.effective_controller(group);
+        if self.players[controller].tally.nonland_left_or_warped {
+            return;
+        }
+        let land = self.with_characteristics(group, |c| {
+            c.card_types.contains(&mtg_ir::card_type::CardType::Land)
+        });
+        if !land {
+            self.tally_mut(controller).nonland_left_or_warped = true;
+        }
     }
 
     pub(crate) fn note_graveyard_entry(&mut self, owner: usize, state: &ObjectState, qty: &Qty) {
@@ -194,13 +244,14 @@ impl Game {
         }
     }
 
-    fn tally_mut(&mut self, seat: usize) -> &mut TurnTally {
+    pub(crate) fn tally_mut(&mut self, seat: usize) -> &mut TurnTally {
         self.bump_characteristics_generation();
         &mut self.players[seat].tally
     }
 
     pub(crate) fn targets_commit_crime(&self, actor: usize, targets: &[TargetChoice]) -> bool {
         targets.iter().any(|t| match t {
+            TargetChoice::Skipped => false,
             TargetChoice::Player(p) => p.0 != actor,
             TargetChoice::Object(gid) => {
                 if let Some(g) = self.battlefield.find(*gid) {
@@ -229,6 +280,9 @@ impl Game {
         if spent == 0 {
             return;
         }
+        if let Some(pending) = self.pending_cast.as_mut() {
+            pending.mana_spent += spent;
+        }
         let before = self.players[seat].tally.spell_mana;
         let after = before + spent;
         self.tally_mut(seat).spell_mana = after;
@@ -240,6 +294,10 @@ impl Game {
             },
             qty: Qty::ONE,
         });
+    }
+
+    pub(crate) fn note_damage_taken(&mut self, seat: usize, amount: &Qty) {
+        self.tally_mut(seat).damage_taken += amount;
     }
 
     pub(crate) fn note_dilemma(&mut self, seat: usize) {

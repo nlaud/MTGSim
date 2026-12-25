@@ -1,0 +1,116 @@
+rule 702.52a
+rule 702.52b
+title Dredge replaces one draw with milling and returning the card
+
+card "Test Forest" Basic Land - Forest
+card "Test Grub" {1}{G} Creature - Insect 1/1: Dredge 2
+card "Test Mole" {2}{G} Creature - Mole 2/2: Dredge 4
+card "Test Pebble" {1} Artifact
+card "Test Study" {1} Sorcery: Draw two cards.
+card "Test Fair" {1} Sorcery: Each player draws a card.
+card "Test Silt" {G} Enchantment: Land cards in your graveyard have dredge 1.
+card "Test Drought" {G} Enchantment: Players can't draw cards.
+card "Test Smith" {1}{G} Creature - Human 1/1: When this creature enters, it connives.
+
+test "in the draw step the player takes the card back and mills"
+    given seat 2 graveyard: Test Grub x2
+    and seat 2 library: Test Pebble x5
+    given turn 1 end step, seat 1
+    when all pass
+    and all pass
+    and all pass
+    then seat 2 is asked to choose graveyard cards
+    when seat 2 chooses the cards Test Grub
+    then seat 2 hand has Test Grub x1
+    and seat 2 graveyard has Test Pebble x2
+    and seat 2 graveyard has Test Grub x1
+    and seat 2 library has Test Pebble x3
+
+test "each draw of a spell is replaced on its own"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Study x1
+    and seat 1 graveyard: Test Grub x1
+    and seat 1 library: Test Pebble x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to choose graveyard cards
+    when seat 1 chooses no cards
+    then seat 1 hand has Test Pebble x1
+    and seat 1 is asked to choose graveyard cards
+    when seat 1 chooses the cards Test Grub
+    then seat 1 hand has Test Pebble x1
+    and seat 1 hand has Test Grub x1
+    and seat 1 library has Test Pebble x2
+    and seat 1 graveyard has Test Study x1
+
+test "a library with fewer cards than the number cannot be milled this way"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Study x1
+    and seat 1 graveyard: Test Grub x1
+    and seat 1 library: Test Pebble x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Pebble x1
+    and seat 1 graveyard has Test Grub x1
+
+test "each player answers for their own draw"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Fair x1
+    and seat 1 graveyard: Test Grub x1
+    and seat 1 library: Test Pebble x5
+    and seat 2 graveyard: Test Mole x1
+    and seat 2 library: Test Pebble x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Fair
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the cards Test Grub
+    and seat 2 chooses the cards Test Mole
+    then seat 1 hand has Test Grub x1
+    and seat 2 hand has Test Mole x1
+    and seat 2 library has Test Pebble x1
+
+test "a land card is given dredge and only its owner may use it"
+    given seat 1 battlefield: Test Forest x1, Test Silt x1
+    and seat 1 hand: Test Fair x1
+    and seat 1 graveyard: Test Forest x1
+    and seat 1 library: Test Pebble x5
+    and seat 2 graveyard: Test Forest x1
+    and seat 2 library: Test Pebble x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Fair
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the cards Test Forest
+    then seat 1 hand has Test Forest x1
+    and seat 2 hand has Test Pebble x1
+
+test "a player who cannot draw has no draw to replace"
+    given seat 1 battlefield: Test Forest x1, Test Drought x1
+    and seat 1 hand: Test Study x1
+    and seat 1 graveyard: Test Grub x1
+    and seat 1 library: Test Pebble x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Grub x1
+    and seat 1 library has Test Pebble x5
+
+test "a dredged card can be the card that connive discards"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Smith x1
+    and seat 1 graveyard: Test Grub x1
+    and seat 1 library: Test Pebble x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Smith
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    and seat 1 chooses the cards Test Grub
+    then seat 1 graveyard has Test Grub x1
+    and Test Smith is 2/2

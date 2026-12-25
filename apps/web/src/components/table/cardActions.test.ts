@@ -85,21 +85,38 @@ describe('splitAbilityText', () => {
 
 describe('permanentActions', () => {
   it('turns a face-down permanent face up with one click', () => {
-    const group = permanent({ faceDown: true, turnUpCost: mana(3) });
+    const group = permanent({ faceDown: true, turnUpCosts: [[{ mana: mana(3) }]] });
     const actions = permanentActions(
       group,
-      context({ legalActions: [special({ kind: 'turnFaceUp' })] }),
+      context({ legalActions: [special({ kind: 'turnFaceUp', cost: 0 })] }),
     );
     expect(actions.map((a) => [a.costText, a.effectText])).toEqual([['{3}', 'Turn it face up.']]);
     expect(directAction(group, actions, false)?.run).toEqual({
       kind: 'special',
-      action: { kind: 'turnFaceUp' },
+      action: { kind: 'turnFaceUp', cost: 0 },
     });
   });
 
+  it('offers each cost that turns a face-down permanent face up', () => {
+    const group = permanent({
+      faceDown: true,
+      turnUpCosts: [[{ mana: mana(3) }], [{ mana: mana(1) }]],
+    });
+    const legalActions = [special({ kind: 'turnFaceUp', cost: 1 })];
+    const actions = permanentActions(group, context({ legalActions }));
+    expect(actions.map((a) => [a.costText, a.isLegal])).toEqual([
+      ['{3}', false],
+      ['{1}', true],
+    ]);
+  });
+
   it('asks when a face-down permanent also has an ability', () => {
-    const group = permanent({ faceDown: true, turnUpCost: mana(3), abilities: [tapToDraw] });
-    const legalActions = [special({ kind: 'turnFaceUp' }), activate(0)];
+    const group = permanent({
+      faceDown: true,
+      turnUpCosts: [[{ mana: mana(3) }]],
+      abilities: [tapToDraw],
+    });
+    const legalActions = [special({ kind: 'turnFaceUp', cost: 0 }), activate(0)];
     const actions = permanentActions(group, context({ legalActions }));
     expect(actions).toHaveLength(2);
     expect(directAction(group, actions, false)).toBeNull();

@@ -63,6 +63,7 @@ pub fn basic_land_mana_ability(subtype: &str) -> Option<crate::Ability> {
         }],
         is_mana_ability: true,
         restrictions: Vec::new(),
+        keyword: None,
     })
 }
 const ARTIFACT_TYPES: &[&str] = &[
@@ -131,6 +132,12 @@ const DUNGEON_TYPES: &[&str] = &["undercity"];
 
 pub fn is_dungeon_type(subtype: &str) -> bool {
     DUNGEON_TYPES.contains(&subtype.to_ascii_lowercase().as_str())
+}
+
+/// Whether a subtype found on a creature can be a creature type (rule 205.3m). A Saga creature or
+/// a Forest creature has a subtype that is no creature type.
+pub fn is_creature_type(subtype: &str) -> bool {
+    subtype_fits(subtype, &[CardType::Creature])
 }
 
 pub fn subtype_fits(subtype: &str, card_types: &[CardType]) -> bool {
