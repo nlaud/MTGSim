@@ -6,6 +6,7 @@ import {
   fakeScryfallServer,
   type ServerOptions,
 } from './e2e/servers';
+import { sweepOldRecordings } from './verify/files';
 
 const REAL_CARDS = process.env.VERIFY_REAL_CARDS === '1';
 const SERVER_PORT = Number(process.env.VERIFY_SERVER_PORT ?? (REAL_CARDS ? '7840' : '7800'));
@@ -16,6 +17,7 @@ const rootDir = path.resolve(import.meta.dirname, '../..');
 buildServers();
 
 if (process.env.TEST_WORKER_INDEX === undefined) {
+  sweepOldRecordings();
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   process.env.VERIFY_RUN ??= stamp;
   if (REAL_CARDS) process.env.VERIFY_RUN += '-local-real-cards';
@@ -34,7 +36,6 @@ const serverOptions: ServerOptions = {
 export default defineConfig<{ serverOptions: ServerOptions }>({
   testDir: REAL_CARDS ? './verify/real' : './verify',
   testIgnore: REAL_CARDS ? [] : ['real/**'],
-  fullyParallel: false,
   workers: defaultWorkers(),
   retries: 0,
   reporter: 'list',
@@ -48,5 +49,14 @@ export default defineConfig<{ serverOptions: ServerOptions }>({
     launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] },
     trace: 'off',
   },
+  projects: [
+    { name: 'journeys', testMatch: '**/*.spec.ts' },
+    {
+      name: 'videos',
+      testMatch: '**/*.video.ts',
+      fullyParallel: true,
+      use: { actionTimeout: 15_000, screenshot: 'only-on-failure' },
+    },
+  ],
   webServer: REAL_CARDS ? [] : [fakeScryfallServer(FAKE_SCRYFALL_PORT)],
 });

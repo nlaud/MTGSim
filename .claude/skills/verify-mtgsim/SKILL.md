@@ -1,6 +1,6 @@
 ---
 name: verify-mtgsim
-description: Verify a change to MTGSim in the real web app and make the evidence for its pull request - screenshots of every new or changed UI state, the hover state of each control, and GIFs of animations. Covers every surface of the app: the game table at 2, 3 and 4 seats and in Commander, the hand and the cards cast from other zones, each kind of permanent (planeswalkers, battles, Auras, Equipment, Vehicles, Sagas, Classes, Rooms, dungeons), card faces, casting and mana, combat, dialogs, designations, the Sandbox, the New Game panel and the new run flow (deck tiles, the deck picker, More), the Decks screen (creating and editing decks), and the Replays screen (running simulations and reviewing their statistics and games). Use for every change before it is committed, and to update the pull request description. Also use to reproduce a UI bug end to end before fixing it.
+description: Verify a change to MTGSim in the real web app and make the evidence for its pull request - screenshots of every new or changed UI state, the hover state of each control, GIFs of animations, and captioned videos of a mechanic played from start to finish. Covers every surface of the app: the game table at 2, 3 and 4 seats and in Commander, the hand and the cards cast from other zones, each kind of permanent (planeswalkers, battles, Auras, Equipment, Vehicles, Sagas, Classes, Rooms, dungeons), card faces, casting and mana, combat, dialogs, designations, the Sandbox, the New Game panel and the new run flow (deck tiles, the deck picker, More), the Decks screen (creating and editing decks), and the Replays screen (running simulations and reviewing their statistics and games). Use for every change before it is committed, and to update the pull request description. Also use to reproduce a UI bug end to end before fixing it.
 ---
 
 # Verify MTGSim
@@ -8,6 +8,7 @@ description: Verify a change to MTGSim in the real web app and make the evidence
 This skill drives the real web app in a browser through user journeys, and captures evidence that a change works and looks right.
 Every change needs it (see `AGENTS.md`).
 The evidence goes in the pull request description: a screenshot of every new or changed UI state, the hover state of each control in it, and a GIF of anything that moves.
+A new game mechanic also gets a video that plays it from start to finish.
 
 The journeys are Playwright tests in `apps/web/verify/`.
 They are not the e2e suite: they do not assert every rule, they show the change to a reviewer.
@@ -21,6 +22,7 @@ Run from `apps/web`.
 FFMPEG=/path/to/ffmpeg pnpm verify                  # build the app, then run every journey
 FFMPEG=/path/to/ffmpeg pnpm verify combat           # only the journeys in files that match
 FFMPEG=/path/to/ffmpeg VERIFY_RUN=my-change pnpm verify   # name the evidence folder
+FFMPEG=/path/to/ffmpeg pnpm verify:videos actions      # record the videos in files that match
 ```
 
 `pnpm verify` builds the web app first, because the server serves the built files.
@@ -102,22 +104,83 @@ To check a GIF frame by frame, tile its distinct frames into one picture:
 ffmpeg -i clip.gif -vf "mpdecimate,scale=480:-1,tile=6x2" -frames:v 1 sheet.png
 ```
 
+### Videos of a mechanic
+
+A video shows a player use one mechanic from start to finish: the cards before, each click, the questions, and the result on the table.
+Each step has a caption, and the pointer and its clicks are drawn on the picture.
+The videos are in `apps/web/verify/videos/*.video.ts`, and only `pnpm verify:videos` records them.
+Declare each one with `film(setup, play)` from `play.ts`:
+
+```ts
+film(
+  {
+    rule: '701.14',
+    title: 'Fight',
+    caption: 'Each creature deals damage equal to its power to the other.',
+    me: { hand: ['brawl'], tokens: [token('Plain Ogre', 3, 3)] },
+    opp: { tokens: [token('Small Goat', 1, 1)] },
+  },
+  async (t) => {
+    await t.step('Cast a fight spell', () => t.cast('Brawl'));
+    await t.step('Pick your 3/3', () => t.my('Plain Ogre').click());
+    await t.step('Pick the 1/1 of Seat 2', () => t.their('Small Goat').click());
+    await t.step('They fight: the Goat dies', () => t.resolve());
+    await t.shows(t.their('Small Goat'), null);
+  },
+);
+```
+
+- `me` and `opp` say which cards are in each zone when the video starts. Name at most seven cards for one seat, because they all come from its opening hand.
+- `before` plays up to the start of the video, and is not in it.
+- `t.step(text, action)` shows the text, waits until a viewer can read it, and then does the action. Leave the action out to hold the result.
+- `t.nextTurn` and `t.nextUpkeep` leave the turns between out of the video. `t.skip(action)` does the same for any other action.
+- `t.lives`, `t.shows` and `expect` check that the game did what the captions say. Check the result in every video.
+- A token can attack at once. A card moved to the battlefield is summoning sick.
+- A keyword that triggers or has a value is an object in `token`, such as `{ kind: 'exalted' }` or `counted('bushido', 2)`. A plain string only shows its icon.
+
+For a mechanic that `film` cannot set up, call `video(page, { rule, title, caption }, play)` from `video.ts` in any test.
+
+A video is an animated AVIF file of 0.1 to 0.5 MB.
+GitHub shows it in a description as an image that plays in a loop.
+GitHub removes `<video>` tags, and shows a link to an MP4 file in a repository only as a link.
+
+To look at a video, tile its frames. Stream 1 is the video, and stream 0 is a still picture:
+
+```sh
+ffmpeg -i video.avif -map 0:v:1 -vf "fps=1,scale=480:-1,tile=4x4" -frames:v 1 sheet.png
+```
+
 ### Publish for a pull request
 
 ```sh
 node verify/publish.ts <run> --pr <number> --dry-run   # print the Markdown, publish nothing
 node verify/publish.ts <run> --pr <number>             # push the files and print the Markdown
+node verify/publish.ts <run> --pr <number> --describe-videos   # also put the videos in the description
 ```
 
 The helper commits the files to the orphan branch `verification-evidence` on origin, under `pr-<number>/<run>/`, without touching the working tree or the current branch.
 It prints the Markdown for the pull request description, with links that name the commit, and saves it as `pr-evidence.md` in the run folder.
 It refuses a `-local-real-cards` run.
-Put the Markdown under a `### Screenshots` heading in the Verification section of the description.
+
+Videos go to `pr-<number>/videos/`, one file for each mechanic, so a new recording replaces the old one.
+`pr-<number>/videos/index.json` lists all of them, and `pr-videos.md` in the run folder has the Markdown for the whole list.
+`--describe-videos` writes that Markdown in the description between `<!-- videos:start -->` and `<!-- videos:end -->`, and changes nothing outside these lines.
+It adds the lines at the end when the description does not have them.
+Each video takes about 185 of the 65,536 characters that GitHub allows in a description, so keep titles and captions short.
+
+Put the other Markdown under a `### Screenshots` heading in the Verification section of the description.
 
 ## Cleanup
 
 Each worker deletes its own folder in `target/verify-servers` when it starts.
-No run deletes `target/verify-evidence`, so the evidence of a run survives the next run.
+No run deletes the screenshots and GIFs in `target/verify-evidence`, so the evidence of a run survives the next run.
+Videos do not stay on the disk:
+
+- `publish.ts` downloads each video from GitHub after the push. When the bytes are the same, it deletes the local file and its line in the manifest.
+- The frames of a recording are in `target/verify-frames`, and are deleted when the video is made or fails.
+- Each verification run and each publish first deletes what an interrupted run left: frames older than one hour, and videos older than 24 hours.
+
+So publish the videos on the day you record them.
 When the pull request has its evidence, delete the run folders you no longer need, and `target/verify-output` (the Playwright results of failed journeys).
 Stop any server a run left behind (see Doctor), and only one a run started.
 
@@ -127,6 +190,10 @@ Stop any server a run left behind (see Doctor), and only one a run started.
 | --------------------------------------------- | ---------------------------------------------------------- |
 | `apps/web/playwright.verify.config.ts`        | The servers, ports, folders, and the real-card mode        |
 | `apps/web/verify/evidence.ts`                 | `shot`, `hoverShot`, `clip`                                |
+| `apps/web/verify/video.ts`                    | `video` records a mechanic in steps with captions          |
+| `apps/web/verify/videos/play.ts`              | `film` sets up a table, and `Table` plays on it            |
+| `apps/web/verify/videos/*.video.ts`           | The videos, one test for each mechanic                     |
+| `apps/web/verify/files.ts`                    | The evidence folders, the manifest, and the cleanup        |
 | `apps/web/verify/publish.ts`                  | Publishes a run and prints the Markdown                    |
 | `apps/web/verify/*.spec.ts`                   | The journeys, one file for each feature                    |
 | `apps/web/e2e/table_helpers.ts`               | Game setup and table helpers shared with the e2e suite     |
@@ -134,6 +201,7 @@ Stop any server a run left behind (see Doctor), and only one a run started.
 | `apps/web/verify/scene.ts`                    | `startScene` starts a game with a board already in place   |
 | `crates/fake-scryfall/src/commander_cards.rs` | The invented commanders                                    |
 | `crates/fake-scryfall/src/table_ui_cards.rs`  | The invented cards                                         |
+| `crates/fake-scryfall/src/video_cards.rs`     | The invented cards that only the videos use                |
 | [features/](features/README.md)               | The feature map                                            |
 
 ## Keep this skill up to date

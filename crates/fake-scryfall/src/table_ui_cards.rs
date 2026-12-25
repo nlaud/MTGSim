@@ -1,4 +1,4 @@
-fn table_ui_card(
+pub(crate) fn table_ui_card(
     base_url: &str,
     number: u32,
     name: &str,

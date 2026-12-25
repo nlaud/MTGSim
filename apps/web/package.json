@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "pnpm build && playwright test",
-    "verify": "pnpm build && playwright test -c playwright.verify.config.ts"
+    "verify": "pnpm build && playwright test -c playwright.verify.config.ts --project=journeys",
+    "verify:videos": "pnpm build && playwright test -c playwright.verify.config.ts --project=videos"
   },
   "dependencies": {
     "react": "^19.3.1",
